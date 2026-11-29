@@ -270,6 +270,7 @@ function criarTenantsIniciais(): SaasClientTenant[] {
         monthlyBudget: 450000,
         managerName: 'Julia Campos Santana',
         color: '#f59e0b',
+        units: ['Matriz Corporativa SP'],
       },
       {
         id: 'dep-ti',
@@ -279,6 +280,7 @@ function criarTenantsIniciais(): SaasClientTenant[] {
         monthlyBudget: 320000,
         managerName: 'Rafael Costa Mendes',
         color: '#644ef3',
+        units: ['Matriz Corporativa SP', 'Filial Curitiba'],
       },
       {
         id: 'dep-eng',
@@ -288,6 +290,7 @@ function criarTenantsIniciais(): SaasClientTenant[] {
         monthlyBudget: 680000,
         managerName: 'Carlos Eduardo Lima',
         color: '#10b981',
+        units: ['Matriz Corporativa SP', 'Filial Rio de Janeiro'],
       },
       {
         id: 'dep-op',
@@ -297,6 +300,7 @@ function criarTenantsIniciais(): SaasClientTenant[] {
         monthlyBudget: 290000,
         managerName: 'Mariana Alves Rocha',
         color: '#ec4899',
+        units: ['Matriz Corporativa SP', 'Filial Rio de Janeiro', 'Filial Curitiba'],
       },
       {
         id: 'dep-jur',
@@ -306,6 +310,7 @@ function criarTenantsIniciais(): SaasClientTenant[] {
         monthlyBudget: 150000,
         managerName: 'Dr. Henrique Vasconcelos',
         color: '#0284c7',
+        units: ['Matriz Corporativa SP'],
       },
       {
         id: 'dep-rh',
@@ -315,6 +320,7 @@ function criarTenantsIniciais(): SaasClientTenant[] {
         monthlyBudget: 220000,
         managerName: 'Ana Paula Nogueira',
         color: '#8b5cf6',
+        units: ['Matriz Corporativa SP', 'Filial Curitiba'],
       },
     ],
     employees: [
@@ -523,6 +529,7 @@ function criarTenantsIniciais(): SaasClientTenant[] {
         monthlyBudget: 850000,
         managerName: 'Roberto Takahashi',
         color: '#644ef3',
+        units: ['Matriz Corporativa SP'],
       },
       {
         id: 'nag-dep-eng',
@@ -532,6 +539,7 @@ function criarTenantsIniciais(): SaasClientTenant[] {
         monthlyBudget: 520000,
         managerName: 'Lucas Watanabe',
         color: '#10b981',
+        units: ['Matriz Corporativa SP', 'Filial Curitiba'],
       },
     ],
     employees: [
