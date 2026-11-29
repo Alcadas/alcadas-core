@@ -138,6 +138,101 @@ export function mapearRoleParaClaimBackend(
 }
 
 /**
+ * Reconcilia divergências entre o papel oficial do funcionário (role, definido na área de Funcionários)
+ * e o vínculo legado de profissão (profissaoId, antes editável na tela de Delegações).
+ * Regra de prevalência (#114 / RF01 / RF04): o papel configurado na área de Funcionários (employee.role)
+ * é a fonte única da verdade e prevalece sobre qualquer profissaoId divergente.
+ */
+export function reconciliarCargoUnicoFuncionario(
+  employee: OrganizationEmployee,
+  profissoes: TenantProfession[],
+): OrganizationEmployee {
+  const profissaoCanonicaId = mapearRoleParaProfissaoId(employee.role, profissoes);
+  if (employee.profissaoId === profissaoCanonicaId) {
+    return employee;
+  }
+  return {
+    ...employee,
+    profissaoId: profissaoCanonicaId,
+  };
+}
+
+/**
+ * Valida conflito de Segregação de Funções (SoD - RN03 / RN12 / RF04) nas permissões de um papel/profissão.
+ * Retorna a mensagem de erro de conflito SoD ou null quando a configuração é compatível.
+ */
+export function validarConflitoSodProfissao(
+  funcionalidades: string[],
+  papelOuSystemRole?: string,
+): string | null {
+  const normalizado = (papelOuSystemRole || '').toUpperCase();
+  const isAdmin = normalizado === 'ADMIN' || normalizado === 'ADMINISTRADOR' || normalizado === 'SUPER_USER';
+  if (isAdmin) {
+    return null;
+  }
+
+  const temSolicitacoes = funcionalidades.includes('solicitacoes');
+  const temAprovacoes = funcionalidades.includes('minhas_aprovacoes');
+
+  if (temSolicitacoes && temAprovacoes) {
+    return 'Conflito de Segregação de Funções (SoD): um mesmo papel não pode acumular emissão de solicitações e deliberação de aprovações.';
+  }
+
+  if (normalizado === 'AUDITOR' && (temSolicitacoes || temAprovacoes)) {
+    return 'Conflito de Segregação de Funções (SoD): o papel de Auditor não pode emitir solicitações nem deliberar aprovações.';
+  }
+
+  if (normalizado === 'SOLICITANTE' && temAprovacoes) {
+    return 'Conflito de Segregação de Funções (SoD): o papel de Solicitante não pode receber permissão de aprovação.';
+  }
+
+  const papeisAprovadores = ['DIRETOR_CFO', 'DIRETOR', 'CFO', 'APROVADOR_N2', 'GERENTE', 'APROVADOR_N1', 'ANALISTA'];
+  if (papeisAprovadores.includes(normalizado) && temSolicitacoes) {
+    return 'Conflito de Segregação de Funções (SoD): papéis aprovadores não podem receber permissão de emissão de solicitações.';
+  }
+
+  return null;
+}
+
+/**
+ * Valida conflito de papéis (SoD - RF04 / RN12) em delegação de competência entre dois funcionários,
+ * utilizando exclusivamente o papel único (role) definido na área de Funcionários.
+ */
+export function validarConflitoPapelDelegacao(
+  delegante: Pick<OrganizationEmployee, 'id' | 'email' | 'role'>,
+  delegado: Pick<OrganizationEmployee, 'id' | 'email' | 'role'>,
+): { valido: boolean; motivo?: string } {
+  const mesmoId = Boolean(delegante.id && delegado.id && delegante.id === delegado.id);
+  const mesmoEmail =
+    delegante.email.trim().toLowerCase() === delegado.email.trim().toLowerCase();
+  if (mesmoId || mesmoEmail) {
+    return {
+      valido: false,
+      motivo: 'Conflito de SoD: um funcionário não pode delegar alçada para si mesmo.',
+    };
+  }
+
+  const papeisSemAlcadaAprovacao: EmployeeRoleType[] = ['SOLICITANTE', 'AUDITOR'];
+  if (papeisSemAlcadaAprovacao.includes(delegante.role)) {
+    return {
+      valido: false,
+      motivo:
+        'Conflito de papéis (SoD): o delegante não possui papel de aprovação ativo na área de Funcionários.',
+    };
+  }
+
+  if (papeisSemAlcadaAprovacao.includes(delegado.role)) {
+    return {
+      valido: false,
+      motivo:
+        'Conflito de papéis (SoD): não é permitido delegar alçada de aprovação para funcionário com papel de Solicitante ou Auditor.',
+    };
+  }
+
+  return { valido: true };
+}
+
+/**
  * Retorna a lista de funcionalidades padrão por papel (RBAC / Segregação de Funções - SoD - RN03).
  * Princípio do Menor Privilégio: usuários desconhecidos ou novos recebem apenas acesso de Solicitante.
  */
@@ -382,7 +477,7 @@ function criarTenantsIniciais(): SaasClientTenant[] {
         status: 'ATIVO',
         joinedAt: '10/02/2024',
         password: '123456',
-        profissaoId: 2,
+        profissaoId: 5,
       },
       {
         id: 'emp-5',
@@ -636,9 +731,8 @@ function carregarTenantsSalvos(): SaasClientTenant[] {
           }
         }
       }
-      return lista.map((t) => ({
-        ...t,
-        profissoes: (t.profissoes || criarProfissoesPadrao()).map((p) => {
+      return lista.map((t) => {
+        const profissoesNormalizadas = (t.profissoes || criarProfissoesPadrao()).map((p) => {
           if (p.systemRole === 'APROVADOR_N2' || p.systemRole === 'DIRETOR_CFO') {
             return {
               ...p,
@@ -646,8 +740,18 @@ function carregarTenantsSalvos(): SaasClientTenant[] {
             };
           }
           return p;
-        }),
-      }));
+        });
+        return {
+          ...t,
+          profissoes: profissoesNormalizadas,
+          organization: {
+            ...t.organization,
+            employees: (t.organization?.employees || []).map((emp) =>
+              reconciliarCargoUnicoFuncionario(emp, profissoesNormalizadas),
+            ),
+          },
+        };
+      });
     }
     return iniciais;
   } catch {
@@ -925,7 +1029,17 @@ export class SettingsService {
             for (const l of locais) mapa.set(l.tenantId, l);
             for (const r of remotos) {
               if (r && r.tenantId && r.organization) {
-                mapa.set(r.tenantId, r);
+                const profs = r.profissoes || criarProfissoesPadrao();
+                mapa.set(r.tenantId, {
+                  ...r,
+                  profissoes: profs,
+                  organization: {
+                    ...r.organization,
+                    employees: (r.organization.employees || []).map((emp) =>
+                      reconciliarCargoUnicoFuncionario(emp, profs),
+                    ),
+                  },
+                });
               }
             }
             const mesclados = Array.from(mapa.values());
@@ -1000,13 +1114,16 @@ export class SettingsService {
         (e) => e.email.trim().toLowerCase() === emailLimpo,
       );
       if (emp) {
-        const profId =
-          emp.profissaoId ?? mapearRoleParaProfissaoId(emp.role, tenant.profissoes);
+        const profId = mapearRoleParaProfissaoId(emp.role, tenant.profissoes);
         const profissao =
           tenant.profissoes.find((p) => p.id === profId) ??
           tenant.profissoes[0] ??
           criarProfissoesPadrao()[0];
-        return { tenant, employee: emp, profissao };
+        return {
+          tenant,
+          employee: reconciliarCargoUnicoFuncionario(emp, tenant.profissoes),
+          profissao,
+        };
       }
     }
     return null;
@@ -1403,7 +1520,7 @@ export class SettingsService {
 
   addEmployee(emp: Omit<OrganizationEmployee, 'id' | 'joinedAt'>): OrganizationEmployee {
     const profissoes = this.activeProfissoes();
-    const profissaoId = emp.profissaoId ?? mapearRoleParaProfissaoId(emp.role, profissoes);
+    const profissaoId = mapearRoleParaProfissaoId(emp.role, profissoes);
     const created: OrganizationEmployee = {
       ...emp,
       id: `emp-${Date.now()}`,
@@ -1425,17 +1542,45 @@ export class SettingsService {
       employees: prev.employees.map((e) => {
         if (e.id !== id) return e;
         const nextRole = patch.role ?? e.role;
-        const nextProfissaoId =
-          patch.profissaoId ??
-          (patch.role ? mapearRoleParaProfissaoId(nextRole, profissoes) : e.profissaoId);
+        const nextProfissaoId = mapearRoleParaProfissaoId(nextRole, profissoes);
         return {
           ...e,
           ...patch,
+          role: nextRole,
           profissaoId: nextProfissaoId,
           password: patch.password || e.password || '123456',
         };
       }),
     }));
+  }
+
+  /**
+   * Valida se a delegação de alçada entre dois funcionários do tenant ativo respeita a
+   * Segregação de Funções (SoD - RF04 / RN12) usando a fonte única de cargo/papel (employee.role).
+   */
+  validarDelegacaoEntreFuncionarios(
+    deleganteIdOuEmail: string,
+    delegadoIdOuEmail: string,
+  ): { valido: boolean; motivo?: string } {
+    const employees = this.organization().employees;
+    const chaveDelegante = deleganteIdOuEmail.trim().toLowerCase();
+    const chaveDelegado = delegadoIdOuEmail.trim().toLowerCase();
+
+    const delegante = employees.find(
+      (e) => e.id.toLowerCase() === chaveDelegante || e.email.trim().toLowerCase() === chaveDelegante,
+    );
+    const delegado = employees.find(
+      (e) => e.id.toLowerCase() === chaveDelegado || e.email.trim().toLowerCase() === chaveDelegado,
+    );
+
+    if (!delegante || !delegado) {
+      return {
+        valido: false,
+        motivo: 'Funcionário delegante ou delegado não encontrado na organização ativa.',
+      };
+    }
+
+    return validarConflitoPapelDelegacao(delegante, delegado);
   }
 
   removeEmployee(id: string): void {
