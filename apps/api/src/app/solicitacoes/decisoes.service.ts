@@ -297,14 +297,21 @@ export class DecisoesService {
     );
     const agoraMs = Date.parse(agora);
 
-    const outrasMesmoCentroECategoria30d = outrasSolicitacoes.filter((outra) => {
-      if (outra.centroCustoId !== novoCentroCustoId || outra.categoria !== novaCategoria) {
-        return false;
-      }
-      const criadaMs = Date.parse(outra.createdAt || agora);
-      const diffMs = Number.isNaN(criadaMs) ? 0 : Math.abs(agoraMs - criadaMs);
-      return diffMs <= JANELA_ANTI_FRACIONAMENTO_MS;
-    });
+    const outrasMesmoCentroECategoria30d =
+      dto.valor !== undefined
+        ? outrasSolicitacoes.filter((outra) => {
+            if (
+              outra.solicitanteId !== solicitacao.solicitanteId ||
+              outra.centroCustoId !== novoCentroCustoId ||
+              outra.categoria !== novaCategoria
+            ) {
+              return false;
+            }
+            const criadaMs = Date.parse(outra.createdAt || agora);
+            const diffMs = Number.isNaN(criadaMs) ? 0 : Math.abs(agoraMs - criadaMs);
+            return diffMs <= JANELA_ANTI_FRACIONAMENTO_MS;
+          })
+        : [];
 
     if (outrasMesmoCentroECategoria30d.length > 0) {
       const somaAnterior30d = outrasMesmoCentroECategoria30d.reduce(
