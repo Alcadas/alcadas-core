@@ -180,7 +180,6 @@ export class DecisoesService {
       justificativa?: string;
       fornecedor?: string | null;
       rascunho?: boolean;
-      limiteAlcada?: number | null;
     },
   ): Promise<SolicitacaoResponseDto> {
     const { solicitacao, collectionUsed } = await this.maquinaEstados.buscarNoTenant(
@@ -224,7 +223,6 @@ export class DecisoesService {
       },
       novoCentroCustoId,
       novaCategoria,
-      dto.limiteAlcada,
     );
 
     const agora = new Date().toISOString();
@@ -359,7 +357,7 @@ export class DecisoesService {
       }
       const criadaMs = Date.parse(outra.createdAt || agora);
       const diffMs = Number.isNaN(criadaMs) ? 0 : Math.abs(agoraMs - criadaMs);
-      if (diffMs > JANELA_DUPLICIDADE_MS) {
+      if (diffMs >= JANELA_DUPLICIDADE_MS) {
         return false;
       }
       if (novoFornecedor && novoFornecedor.trim()) {
@@ -678,11 +676,7 @@ export class DecisoesService {
     },
     centroCustoId: string,
     categoria: string,
-    limiteDto?: number | null,
   ): Promise<number> {
-    if (typeof limiteDto === 'number' && Number.isFinite(limiteDto) && limiteDto > 0) {
-      return limiteDto;
-    }
     if (typeof solicitacao.limiteAlcada === 'number' && solicitacao.limiteAlcada > 0) {
       return solicitacao.limiteAlcada;
     }

@@ -618,6 +618,7 @@ describe('DecisoesService — decisões via máquina de estados', () => {
         centroCustoId: 'cc-clinica-centro',
         solicitanteId: 'ana',
         valor: 5000,
+        limiteAlcada: 10000,
         categoria: 'EQUIPAMENTOS',
         fornecedor: 'Dell Computadores',
         justificativa: 'Pedido devolvido para ajuste de valor',
@@ -630,7 +631,6 @@ describe('DecisoesService — decisões via máquina de estados', () => {
       // Ao ajustar para R$ 3.000 (mesmo centro de custo, valor e fornecedor em < 7 dias, e acumulado 6.000 <= limite 10.000)
       const reenviada = await service.atualizarOuReenviarSolicitacao(ana, 'sol-109-dup', {
         valor: 3000,
-        limiteAlcada: 10000,
       });
 
       expect(reenviada.status).toBe('PENDENTE');
@@ -641,6 +641,21 @@ describe('DecisoesService — decisões via máquina de estados', () => {
         'REENVIO_SOLICITACAO',
         'ALERTA_DUPLICIDADE',
       ]);
+    });
+
+    it('ignora tentativa de injeção de limiteAlcada no payload do cliente (segurança / #110)', async () => {
+      await criarSolicitacao('sol-110-sec', 10000);
+      await service.solicitarAjuste(aprovadorLimite10k, 'sol-110-sec', {
+        versao: 1,
+        motivo: 'Revisar orçamento antes de reenviar',
+      });
+
+      await expect(
+        service.atualizarOuReenviarSolicitacao(ana, 'sol-110-sec', {
+          valor: 20000,
+          ...({ limiteAlcada: 999999 } as Record<string, unknown>),
+        }),
+      ).rejects.toThrow(UnprocessableEntityException);
     });
   });
 });
