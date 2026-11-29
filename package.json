@@ -29,7 +29,8 @@
     "seed:prod": "ts-node -T -O '{\"module\":\"NodeNext\",\"moduleResolution\":\"NodeNext\"}' scripts/seed-producao.ts",
     "firestore:export": "ts-node -T -O '{\"module\":\"NodeNext\",\"moduleResolution\":\"NodeNext\"}' scripts/export-firestore.ts",
     "test:rules": "nx e2e api-e2e --testFile=firestore-rules.spec.ts",
-    "test:e2e:emulated": "firebase emulators:exec --project demo-alcadas \"nx e2e api-e2e\""
+    "test:e2e:emulated": "firebase emulators:exec --project demo-alcadas \"nx e2e api-e2e\"",
+    "test:carga": "node scripts/carga-local.mjs"
   },
   "private": true,
   "devDependencies": {
