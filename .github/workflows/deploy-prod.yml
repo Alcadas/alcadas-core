@@ -3,6 +3,7 @@ name: Deploy Automático em Produção (Main)
 on:
   push:
     branches: [ "main" ]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -27,11 +28,14 @@ jobs:
       - name: Instalar Dependências
         run: npm ci
 
+      - name: Executar Linting (Bloqueia Build)
+        run: npx nx run-many --target=lint --all --parallel=3
+
+      - name: Compilar Frontend e Backend (Bloqueia Testes)
+        run: npx nx run-many --target=build --all --parallel=3
+
       - name: Executar Testes Unitários
         run: npx nx run-many --target=test --all --parallel=3
-
-      - name: Compilar Frontend e Backend
-        run: npx nx run-many --target=build --all --parallel=3
 
   deploy-frontend:
     name: Deploy do Frontend (Firebase Hosting Live)
@@ -70,3 +74,19 @@ jobs:
           echo "::warning::O segredo FIREBASE_SERVICE_ACCOUNT (ou FIREBASE_SERVICE_ACCOUNT_ALCADAS_PRODUCAO_F40EC) não está configurado no GitHub Secrets. O deploy no canal live do Firebase Hosting não foi executado."
         env:
           FIREBASE_SA: "${{ secrets.FIREBASE_SERVICE_ACCOUNT || secrets.FIREBASE_SERVICE_ACCOUNT_ALCADAS_PRODUCAO_F40EC }}"
+
+  smoke-post-deploy:
+    name: Smoke Test Pós-Deploy (Produção)
+    needs: [deploy-frontend]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout do Repositório
+        uses: actions/checkout@v4
+
+      - name: Configurar Node.js (v24)
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Executar Smoke Test contra Produção (Web + API /healthz + /readyz + RBAC)
+        run: node scripts/smoke-prod.mjs
