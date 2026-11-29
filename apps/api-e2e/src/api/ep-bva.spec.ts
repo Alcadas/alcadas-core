@@ -55,16 +55,30 @@ interface Solicitacao {
   etapaAtual?: number;
   totalEtapas?: number;
   aprovadorEsperadoPapel?: string;
+  splitSuspected?: boolean;
+  suspiciousDuplicate?: boolean;
+  somaJanela30Dias?: number;
+  alertaRisco?: string | null;
 }
+
+let contadorCentroCusto = 0;
 
 async function criarSolicitacao(
   valor: number,
   categoria = 'MATERIAL_ESCRITORIO',
   justificativa = JUSTIFICATIVA_LONGA,
+  opcoes?: { centroCustoId?: string; fornecedor?: string },
 ): Promise<Solicitacao> {
+  const centroCustoId = opcoes?.centroCustoId ?? `${CENTRO_CUSTO}-iso-${++contadorCentroCusto}`;
   const res = await axios.post(
     '/api/solicitacoes',
-    { centroCustoId: CENTRO_CUSTO, valor, categoria, justificativa },
+    {
+      centroCustoId,
+      valor,
+      categoria,
+      justificativa,
+      ...(opcoes?.fornecedor ? { fornecedor: opcoes.fornecedor } : {}),
+    },
     comToken(TOKENS.solicitante),
   );
   if (res.status !== 201) {
@@ -180,8 +194,85 @@ describe('[CP2] EP/BVA — US-01 a US-05', () => {
     });
   });
 
-  describe('CT-05 — Janela de 30 dias (CA-06.2)', () => {
-    it.todo('CT-05: pedido anterior há 30 / 31 dias → bloqueia / não bloqueia (US-06, fora do escopo do CP2)');
+  describe('CT-05 — Motor de Riscos: Anti-Fracionamento 30d (CA-06.2), Duplicidade 7d (RF06) e Exportação (RF09)', () => {
+    it('CT-05: dois pedidos na janela de 30 dias somando R$ 5.000,01 sinalizam fracionamento, bloqueiam N1/N2 (403) e liberam ao Diretor/CFO (CA-06.2 / #138)', async () => {
+      const ccFracionamento = `cc-ct05-split-${Date.now()}`;
+
+      // 1º pedido de R$ 2.500,00 -> sem fracionamento
+      const primeira = await criarSolicitacao(2500, 'EQUIPAMENTOS', JUSTIFICATIVA_LONGA, {
+        centroCustoId: ccFracionamento,
+      });
+      expect(primeira.splitSuspected).toBe(false);
+
+      // 2º pedido de R$ 2.500,01 no mesmo CC + categoria -> soma 5.000,01 > 5.000 -> fracionamento sinalizado
+      const segunda = await criarSolicitacao(2500.01, 'EQUIPAMENTOS', JUSTIFICATIVA_LONGA, {
+        centroCustoId: ccFracionamento,
+      });
+      expect(segunda.splitSuspected).toBe(true);
+      expect(segunda.somaJanela30Dias).toBe(5000.01);
+      expect(segunda.alertaRisco).toContain('Suspeita de fracionamento');
+
+      // Trilha deve conter o elo BLOQUEIO_FRACIONAMENTO
+      const trilha = await axios.get(`/api/solicitacoes/${segunda.id}/trilha`, comToken(TOKENS.diretorCfo));
+      expect(trilha.status).toBe(200);
+      expect((trilha.data as Array<{ tipoEvento: string }>).some((e) => e.tipoEvento === 'BLOQUEIO_FRACIONAMENTO')).toBe(true);
+
+      // Coordenador N1 e Gerente N2 são bloqueados com 403
+      const tentN1 = await decidir(segunda.id, 'aprovar', TOKENS.coordenadorN1, { versao: segunda.versao });
+      expect(tentN1.status).toBe(403);
+
+      const tentN2 = await decidir(segunda.id, 'aprovar', TOKENS.gerenteN2, { versao: segunda.versao });
+      expect(tentN2.status).toBe(403);
+
+      // Diretor/CFO (N3) consegue aprovar
+      const aprovDir = await decidir(segunda.id, 'aprovar', TOKENS.diretorCfo, { versao: segunda.versao });
+      expect(aprovDir.status).toBe(200);
+      expect(aprovDir.data.status).toBe('APROVADA');
+
+      // Exportação da trilha em JSON e CSV (RF09 / US-13)
+      const expJson = await axios.get(
+        `/api/solicitacoes/${segunda.id}/trilha/exportar?formato=json`,
+        comToken(TOKENS.diretorCfo),
+      );
+      expect(expJson.status).toBe(200);
+      expect(expJson.data.extractedAtUtc).toBeDefined();
+      expect(expJson.data.totalElos).toBeGreaterThanOrEqual(3);
+
+      const expCsv = await axios.get(
+        `/api/solicitacoes/${segunda.id}/trilha/exportar?formato=csv`,
+        comToken(TOKENS.diretorCfo),
+      );
+      expect(expCsv.status).toBe(200);
+      expect(String(expCsv.data)).toContain('BLOQUEIO_FRACIONAMENTO');
+
+      // Solicitante não pode exportar trilha (403)
+      const expSolic = await axios.get(
+        `/api/solicitacoes/${segunda.id}/trilha/exportar?formato=json`,
+        comToken(TOKENS.solicitante),
+      );
+      expect(expSolic.status).toBe(403);
+    });
+
+    it('CT-05 / RF06: lançamento duplicado (< 7 dias, mesmo valor + CC + fornecedor) sinaliza alerta sem bloquear decisão (#138)', async () => {
+      const ccDup = `cc-ct05-dup-${Date.now()}`;
+      const primeira = await criarSolicitacao(400, 'MATERIAL_ESCRITORIO', JUSTIFICATIVA_LONGA, {
+        centroCustoId: ccDup,
+        fornecedor: 'Papelaria Central LTDA',
+      });
+      expect(primeira.suspiciousDuplicate).toBe(false);
+
+      const segunda = await criarSolicitacao(400, 'MATERIAL_ESCRITORIO', JUSTIFICATIVA_LONGA, {
+        centroCustoId: ccDup,
+        fornecedor: 'Papelaria Central LTDA',
+      });
+      expect(segunda.suspiciousDuplicate).toBe(true);
+      expect(segunda.alertaRisco).toContain('Suspeita de duplicidade');
+
+      // Duplicidade apenas alerta, não bloqueia aprovação pelo nível competente
+      const aprov = await decidir(segunda.id, 'aprovar', TOKENS.coordenadorN1, { versao: segunda.versao });
+      expect(aprov.status).toBe(200);
+      expect(aprov.data.status).toBe('APROVADA');
+    });
   });
 
   describe('CT-06 — Transição de estado inválida (CA-03.4)', () => {
