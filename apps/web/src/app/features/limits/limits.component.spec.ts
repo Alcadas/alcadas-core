@@ -40,7 +40,7 @@ describe('LimitsComponent', () => {
     limitsService.createRule({
       id: 'ALC-TEST',
       title: 'Fluxo Existente Teste',
-      department: 'Compras & Suprimentos',
+      department: 'Operações & Logística',
       locationOrCenter: 'Filial Curitiba',
       status: 'ACTIVE',
       ceilingAmount: 50000,
@@ -62,7 +62,7 @@ describe('LimitsComponent', () => {
   it('deve carregar dados da regra existente pelo ID da rota', () => {
     expect(component.currentRuleId()).toBe('ALC-TEST');
     expect(component.currentRuleTitle()).toBe('Fluxo Existente Teste');
-    expect(component.flowDepartment()).toBe('Compras & Suprimentos');
+    expect(component.flowDepartment()).toBe('Operações & Logística');
   });
 
   it('deve disponibilizar pelo menos 4 modelos de mercado na biblioteca', () => {

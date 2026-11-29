@@ -467,7 +467,7 @@ export class LimitsComponent {
         this.flowCompany.set(ruleUnit);
 
         const permitidos = this.availableDepartments();
-        if (rule.department && (permitidos.includes(rule.department) || ruleUnit !== 'Filial Rio de Janeiro')) {
+        if (rule.department && permitidos.includes(rule.department)) {
           this.flowDepartment.set(rule.department);
         } else {
           this.flowDepartment.set(permitidos[0] ?? '');
