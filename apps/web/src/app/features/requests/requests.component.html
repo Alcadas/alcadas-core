@@ -613,6 +613,12 @@
       </div>
 
       <div class="modal-edit-body">
+        @if (editFormErrors()['geral']) {
+          <div class="alert-error" role="alert">
+            <span class="error-msg">{{ editFormErrors()['geral'] }}</span>
+          </div>
+        }
+
         <!-- Campo: Título -->
         <div class="form-group">
           <label for="editTituloInput" class="form-label">Título da Demanda <span class="required">*</span></label>

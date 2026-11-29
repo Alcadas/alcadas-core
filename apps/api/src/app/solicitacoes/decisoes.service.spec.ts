@@ -1,4 +1,10 @@
-import { ConflictException, ForbiddenException, NotFoundException, BadRequestException } from '@nestjs/common';
+import {
+  ConflictException,
+  ForbiddenException,
+  NotFoundException,
+  BadRequestException,
+  UnprocessableEntityException,
+} from '@nestjs/common';
 import { AuthenticatedUser } from '@alcadas-core/models';
 import { AuditoriaService } from '../auditoria/auditoria.service';
 import { FirestoreService } from '../database/firestore.service';
@@ -448,6 +454,208 @@ describe('DecisoesService — decisões via máquina de estados', () => {
         versao: 2,
         aprovadorId: 'super-geral',
       });
+    });
+  });
+
+  describe('Bloqueio de Reenvio Acima do Limite, Anti-Fracionamento e Duplicidade (Issue #109 / US-11)', () => {
+    const aprovadorLimite10k: AuthenticatedUser = {
+      userId: 'aprov-10k',
+      tenantId: TENANT_A,
+      role: 'APROVADOR_N2',
+      level: 'N2',
+      maxApprovalLimit: 10000,
+    };
+
+    it('R$ 10 mil -> ajuste (EM_AJUSTE) -> reenvio com R$ 20 mil é bloqueado (422), mantém EM_AJUSTE e grava na trilha; reenvio com R$ 9 mil é aceito', async () => {
+      await criarSolicitacao('sol-109-1', 10000);
+
+      const emAjuste = await service.solicitarAjuste(aprovadorLimite10k, 'sol-109-1', {
+        versao: 1,
+        motivo: 'Apresentar cotação detalhada dos fornecedores homologados',
+      });
+      expect(emAjuste.status).toBe('EM_AJUSTE');
+
+      // 1. Tentativa de reenvio acima do limite (R$ 20.000 > R$ 10.000) -> 422 UnprocessableEntityException
+      await expect(
+        service.atualizarOuReenviarSolicitacao(ana, 'sol-109-1', {
+          valor: 20000,
+          justificativa: 'Tentativa de elevar valor acima do limite durante ajuste',
+        }),
+      ).rejects.toThrow(UnprocessableEntityException);
+
+      // Status e versão permanecem intactos (EM_AJUSTE, versão 2)
+      const aposBloqueio = await firestore.getTenantDocument<{
+        status: string;
+        valor: number;
+        versao: number;
+      }>(TENANT_A, 'requests', 'sol-109-1');
+      expect(aposBloqueio).toMatchObject({
+        status: 'EM_AJUSTE',
+        valor: 10000,
+        versao: 2,
+      });
+
+      // Bloqueio registrado na trilha de auditoria com integridade SHA-256 preservada
+      const trilhaAposBloqueio = await auditoria.getAuditTrail(TENANT_A, 'sol-109-1');
+      const ultimoElo = trilhaAposBloqueio[trilhaAposBloqueio.length - 1];
+      expect(ultimoElo).toMatchObject({
+        tipoEvento: 'BLOQUEIO_FRACIONAMENTO',
+        authorId: 'ana',
+      });
+      expect(ultimoElo.payload).toMatchObject({
+        bloqueado: true,
+        motivoBloqueio: 'VALOR_ACIMA_DO_LIMITE',
+        valorTentado: 20000,
+        limiteAplicavel: 10000,
+      });
+
+      // 2. Reenvio dentro do limite (R$ 9.000 <= R$ 10.000) -> aceito, volta para PENDENTE
+      const reenviada = await service.atualizarOuReenviarSolicitacao(ana, 'sol-109-1', {
+        valor: 9000,
+        justificativa: 'Valor ajustado para R$ 9.000 conforme negociação comercial',
+      });
+      expect(reenviada).toMatchObject({
+        status: 'PENDENTE',
+        valor: 9000,
+        versao: 3,
+        etapaAtual: 1,
+      });
+
+      const verificacao = await service.verificarTrilha(ana, 'sol-109-1');
+      expect(verificacao.status).toBe('INTEGRA');
+    });
+
+    it('permite salvar edição acima do limite como rascunho (EM_AJUSTE), mas bloqueia no momento do reenvio', async () => {
+      await criarSolicitacao('sol-109-rascunho', 10000);
+      await service.solicitarAjuste(aprovadorLimite10k, 'sol-109-rascunho', {
+        versao: 1,
+        motivo: 'Revisar planilha de custos unitários anexada',
+      });
+
+      const rascunho = await service.atualizarOuReenviarSolicitacao(ana, 'sol-109-rascunho', {
+        valor: 20000,
+        rascunho: true,
+      });
+      expect(rascunho.status).toBe('EM_AJUSTE');
+      expect(rascunho.valor).toBe(20000);
+
+      // Ao tentar reenviar o rascunho acima do limite original (R$ 10.000), bloqueia com 422
+      await expect(
+        service.atualizarOuReenviarSolicitacao(ana, 'sol-109-rascunho', {
+          justificativa: 'Tentando reenviar o rascunho de 20 mil',
+        }),
+      ).rejects.toThrow(UnprocessableEntityException);
+    });
+
+    it('reavalia anti-fracionamento (RF05 / RN05 — janela de 30 dias) no reenvio e bloqueia se acumulado exceder o limite', async () => {
+      // Outra solicitação ativa no mesmo centro de custo e categoria dentro de 30 dias (R$ 4.000)
+      await firestore.setTenantDocument(TENANT_A, 'requests', 'sol-109-previa', {
+        id: 'sol-109-previa',
+        tenantId: TENANT_A,
+        centroCustoId: 'cc-clinica-centro',
+        solicitanteId: 'ana',
+        valor: 4000,
+        categoria: 'SERVICOS_TERCEIROS',
+        justificativa: 'Primeira parcela de serviços técnicos no mês',
+        status: 'APROVADA',
+        versao: 2,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      });
+
+      await firestore.setTenantDocument(TENANT_A, 'requests', 'sol-109-frac', {
+        id: 'sol-109-frac',
+        tenantId: TENANT_A,
+        centroCustoId: 'cc-clinica-centro',
+        solicitanteId: 'ana',
+        valor: 10000,
+        categoria: 'SERVICOS_TERCEIROS',
+        justificativa: 'Segunda solicitação devolvida para ajuste',
+        status: 'EM_AJUSTE',
+        versao: 2,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      });
+
+      // Novo valor individual R$ 7.000 <= R$ 10.000, mas acumulado 30d = R$ 4.000 + R$ 7.000 = R$ 11.000 > R$ 10.000
+      await expect(
+        service.atualizarOuReenviarSolicitacao(ana, 'sol-109-frac', {
+          valor: 7000,
+        }),
+      ).rejects.toThrow(UnprocessableEntityException);
+
+      const trilha = await auditoria.getAuditTrail(TENANT_A, 'sol-109-frac');
+      expect(trilha[trilha.length - 1]).toMatchObject({
+        tipoEvento: 'BLOQUEIO_FRACIONAMENTO',
+      });
+      expect(trilha[trilha.length - 1].payload).toMatchObject({
+        motivoBloqueio: 'ANTI_FRACIONAMENTO_30_DIAS',
+        somaAcumulada30Dias: 11000,
+        limiteAplicavel: 10000,
+      });
+    });
+
+    it('reavalia duplicidade (RF06 — janela de 7 dias) no reenvio e registra ALERTA_DUPLICIDADE', async () => {
+      const agora = new Date().toISOString();
+      await firestore.setTenantDocument(TENANT_A, 'requests', 'sol-109-existente', {
+        id: 'sol-109-existente',
+        tenantId: TENANT_A,
+        centroCustoId: 'cc-clinica-centro',
+        solicitanteId: 'ana',
+        valor: 3000,
+        categoria: 'EQUIPAMENTOS',
+        fornecedor: 'Dell Computadores',
+        justificativa: 'Compra de monitores para recepção',
+        status: 'PENDENTE',
+        versao: 1,
+        createdAt: agora,
+        updatedAt: agora,
+      });
+
+      await firestore.setTenantDocument(TENANT_A, 'requests', 'sol-109-dup', {
+        id: 'sol-109-dup',
+        tenantId: TENANT_A,
+        centroCustoId: 'cc-clinica-centro',
+        solicitanteId: 'ana',
+        valor: 5000,
+        limiteAlcada: 10000,
+        categoria: 'EQUIPAMENTOS',
+        fornecedor: 'Dell Computadores',
+        justificativa: 'Pedido devolvido para ajuste de valor',
+        status: 'EM_AJUSTE',
+        versao: 2,
+        createdAt: agora,
+        updatedAt: agora,
+      });
+
+      // Ao ajustar para R$ 3.000 (mesmo centro de custo, valor e fornecedor em < 7 dias, e acumulado 6.000 <= limite 10.000)
+      const reenviada = await service.atualizarOuReenviarSolicitacao(ana, 'sol-109-dup', {
+        valor: 3000,
+      });
+
+      expect(reenviada.status).toBe('PENDENTE');
+      expect(reenviada.alertaRisco).toContain('Suspeita de duplicidade');
+
+      const trilha = await auditoria.getAuditTrail(TENANT_A, 'sol-109-dup');
+      expect(trilha.map((e) => e.tipoEvento)).toEqual([
+        'REENVIO_SOLICITACAO',
+        'ALERTA_DUPLICIDADE',
+      ]);
+    });
+
+    it('ignora tentativa de injeção de limiteAlcada no payload do cliente (segurança / #110)', async () => {
+      await criarSolicitacao('sol-110-sec', 10000);
+      await service.solicitarAjuste(aprovadorLimite10k, 'sol-110-sec', {
+        versao: 1,
+        motivo: 'Revisar orçamento antes de reenviar',
+      });
+
+      await expect(
+        service.atualizarOuReenviarSolicitacao(ana, 'sol-110-sec', {
+          valor: 20000,
+          ...({ limiteAlcada: 999999 } as Record<string, unknown>),
+        }),
+      ).rejects.toThrow(UnprocessableEntityException);
     });
   });
 });
