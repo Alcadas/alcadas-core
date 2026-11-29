@@ -2,6 +2,7 @@ import {
   BadRequestException,
   ForbiddenException,
   Injectable,
+  UnprocessableEntityException,
 } from '@nestjs/common';
 import {
   ApprovalLevel,
@@ -15,9 +16,17 @@ import {
 } from '@alcadas-core/models';
 import { AuditoriaService, VerificacaoTrilhaResultado } from '../auditoria/auditoria.service';
 import { FirestoreService } from '../database/firestore.service';
-import { MaquinaEstadosService } from './maquina-estados.service';
+import {
+  MaquinaEstadosService,
+  REQUESTS_COLLECTION,
+  SOLICITACOES_COLLECTION_ALIAS,
+  normalizarSolicitacao,
+} from './maquina-estados.service';
 
 const APPROVAL_TIERS_COLLECTION = 'approval_tiers';
+const WORKFLOWS_COLLECTION = 'workflows';
+const JANELA_ANTI_FRACIONAMENTO_MS = 30 * 24 * 60 * 60 * 1000;
+const JANELA_DUPLICIDADE_MS = 7 * 24 * 60 * 60 * 1000;
 
 export const APPROVER_ROLES = new Set([
   'APROVADOR_N1',
@@ -170,6 +179,8 @@ export class DecisoesService {
       valor?: number;
       justificativa?: string;
       fornecedor?: string | null;
+      rascunho?: boolean;
+      limiteAlcada?: number | null;
     },
   ): Promise<SolicitacaoResponseDto> {
     const { solicitacao, collectionUsed } = await this.maquinaEstados.buscarNoTenant(
@@ -183,18 +194,187 @@ export class DecisoesService {
       );
     }
 
+    if (dto.valor !== undefined) {
+      if (typeof dto.valor !== 'number' || !Number.isFinite(dto.valor) || dto.valor <= 0) {
+        throw new BadRequestException('CA-02.3: O valor da solicitação deve ser maior que zero.');
+      }
+      const partesValor = dto.valor.toString().split('.');
+      if (partesValor.length > 1 && partesValor[1].length > 2) {
+        throw new BadRequestException(
+          'CA-02.3: O valor da solicitação deve possuir no máximo duas casas decimais.',
+        );
+      }
+    }
+
+    const novoCentroCustoId = dto.centroCustoId ?? solicitacao.centroCustoId;
+    const novaCategoria = dto.categoria ?? solicitacao.categoria;
+    const novoValor = dto.valor !== undefined ? dto.valor : solicitacao.valor;
+    const novaJustificativa =
+      typeof dto.justificativa === 'string' && dto.justificativa.trim()
+        ? dto.justificativa.trim()
+        : solicitacao.justificativa;
+    const novoFornecedor =
+      dto.fornecedor !== undefined ? (dto.fornecedor ?? undefined) : solicitacao.fornecedor;
+
+    const limiteAplicavel = await this.resolverLimiteAplicavel(
+      user.tenantId,
+      solicitacao as SolicitacaoResponseDto & {
+        limiteAlcada?: number | null;
+        tetoMaximo?: number | null;
+      },
+      novoCentroCustoId,
+      novaCategoria,
+      dto.limiteAlcada,
+    );
+
     const agora = new Date().toISOString();
+
+    // Edição como rascunho mantém a solicitação em EM_AJUSTE sem transicionar para PENDENTE (#109).
+    if (dto.rascunho === true) {
+      const rascunhoSalvo: SolicitacaoResponseDto & { limiteAlcada?: number } = {
+        ...solicitacao,
+        centroCustoId: novoCentroCustoId,
+        categoria: novaCategoria,
+        valor: novoValor,
+        justificativa: novaJustificativa,
+        fornecedor: novoFornecedor,
+        status: 'EM_AJUSTE',
+        limiteAlcada: limiteAplicavel,
+        updatedAt: agora,
+      };
+
+      await this.firestore.setTenantDocument(
+        user.tenantId,
+        collectionUsed,
+        solicitacao.id,
+        rascunhoSalvo,
+      );
+      if (collectionUsed !== REQUESTS_COLLECTION) {
+        await this.firestore.setTenantDocument(
+          user.tenantId,
+          REQUESTS_COLLECTION,
+          solicitacao.id,
+          rascunhoSalvo,
+        );
+      }
+      return rascunhoSalvo;
+    }
+
+    // 1. Validação de teto/limite aplicável no reenvio (EM_AJUSTE -> PENDENTE) (RF01, RF03, US-11, #109)
+    if (novoValor > limiteAplicavel) {
+      const mensagemBloqueio = `Reenvio bloqueado: valor acima do limite permitido para a alçada (solicitado: R$ ${novoValor.toFixed(2)}, limite: R$ ${limiteAplicavel.toFixed(2)}). A solicitação permanece EM_AJUSTE.`;
+      await this.auditoria.recordEvent({
+        tenantId: user.tenantId,
+        requestId: solicitacao.id,
+        tipoEvento: 'BLOQUEIO_FRACIONAMENTO',
+        authorId: user.userId,
+        authorRole: user.role,
+        timestampUtc: agora,
+        payload: {
+          transicao: 'T05',
+          solicitacaoId: solicitacao.id,
+          de: solicitacao.status,
+          para: 'EM_AJUSTE',
+          bloqueado: true,
+          motivoBloqueio: 'VALOR_ACIMA_DO_LIMITE',
+          motivo: mensagemBloqueio,
+          valorOriginal: solicitacao.valor,
+          valorTentado: novoValor,
+          limiteAplicavel,
+        },
+      });
+
+      throw new UnprocessableEntityException({
+        error: 'VALOR_ACIMA_DO_LIMITE',
+        message: mensagemBloqueio,
+      });
+    }
+
+    // 2. Reavaliação de Anti-Fracionamento (RF05 / RN05 — janela móvel de 30 dias) e Duplicidade (RF06 — 7 dias)
+    const outrasSolicitacoes = await this.listarOutrasSolicitacoesAtivasDoTenant(
+      user.tenantId,
+      solicitacao.id,
+    );
+    const agoraMs = Date.parse(agora);
+
+    const outrasMesmoCentroECategoria30d = outrasSolicitacoes.filter((outra) => {
+      if (outra.centroCustoId !== novoCentroCustoId || outra.categoria !== novaCategoria) {
+        return false;
+      }
+      const criadaMs = Date.parse(outra.createdAt || agora);
+      const diffMs = Number.isNaN(criadaMs) ? 0 : Math.abs(agoraMs - criadaMs);
+      return diffMs <= JANELA_ANTI_FRACIONAMENTO_MS;
+    });
+
+    if (outrasMesmoCentroECategoria30d.length > 0) {
+      const somaAnterior30d = outrasMesmoCentroECategoria30d.reduce(
+        (acc, item) => acc + Number(item.valor || 0),
+        0,
+      );
+      const somaAcumulada30d = Number((somaAnterior30d + novoValor).toFixed(2));
+
+      if (somaAcumulada30d > limiteAplicavel) {
+        const mensagemFracionamento = `Reenvio bloqueado por anti-fracionamento (RF05/RN05): valor acima do limite acumulado na janela móvel de 30 dias (acumulado: R$ ${somaAcumulada30d.toFixed(2)}, limite: R$ ${limiteAplicavel.toFixed(2)}). A solicitação permanece EM_AJUSTE.`;
+        await this.auditoria.recordEvent({
+          tenantId: user.tenantId,
+          requestId: solicitacao.id,
+          tipoEvento: 'BLOQUEIO_FRACIONAMENTO',
+          authorId: user.userId,
+          authorRole: user.role,
+          timestampUtc: agora,
+          payload: {
+            transicao: 'T05',
+            solicitacaoId: solicitacao.id,
+            de: solicitacao.status,
+            para: 'EM_AJUSTE',
+            bloqueado: true,
+            motivoBloqueio: 'ANTI_FRACIONAMENTO_30_DIAS',
+            motivo: mensagemFracionamento,
+            centroCustoId: novoCentroCustoId,
+            categoria: novaCategoria,
+            valorTentado: novoValor,
+            somaAnterior30Dias: somaAnterior30d,
+            somaAcumulada30Dias: somaAcumulada30d,
+            limiteAplicavel,
+          },
+        });
+
+        throw new UnprocessableEntityException({
+          error: 'BLOQUEIO_FRACIONAMENTO',
+          message: mensagemFracionamento,
+        });
+      }
+    }
+
+    const duplicada7d = outrasSolicitacoes.find((outra) => {
+      if (outra.centroCustoId !== novoCentroCustoId || Number(outra.valor) !== novoValor) {
+        return false;
+      }
+      const criadaMs = Date.parse(outra.createdAt || agora);
+      const diffMs = Number.isNaN(criadaMs) ? 0 : Math.abs(agoraMs - criadaMs);
+      if (diffMs > JANELA_DUPLICIDADE_MS) {
+        return false;
+      }
+      if (novoFornecedor && novoFornecedor.trim()) {
+        return (
+          (outra.fornecedor ?? '').trim().toLowerCase() === novoFornecedor.trim().toLowerCase()
+        );
+      }
+      return outra.categoria === novaCategoria && !outra.fornecedor;
+    });
+
+    const alertaRisco = duplicada7d
+      ? 'Suspeita de duplicidade detectada em intervalo inferior a 7 dias.'
+      : null;
+
     const atualizada: SolicitacaoResponseDto = {
       ...solicitacao,
-      centroCustoId: dto.centroCustoId ?? solicitacao.centroCustoId,
-      categoria: dto.categoria ?? solicitacao.categoria,
-      valor: typeof dto.valor === 'number' && dto.valor > 0 ? dto.valor : solicitacao.valor,
-      justificativa:
-        typeof dto.justificativa === 'string' && dto.justificativa.trim()
-          ? dto.justificativa.trim()
-          : solicitacao.justificativa,
-      fornecedor:
-        dto.fornecedor !== undefined ? (dto.fornecedor ?? undefined) : solicitacao.fornecedor,
+      centroCustoId: novoCentroCustoId,
+      categoria: novaCategoria,
+      valor: novoValor,
+      justificativa: novaJustificativa,
+      fornecedor: novoFornecedor,
+      alertaRisco,
       status: 'PENDENTE',
       etapaAtual: 1,
       aprovadorEsperadoPapel: 'APROVADOR_N1',
@@ -209,8 +389,13 @@ export class DecisoesService {
       solicitacao.id,
       atualizada,
     );
-    if (collectionUsed !== 'requests') {
-      await this.firestore.setTenantDocument(user.tenantId, 'requests', solicitacao.id, atualizada);
+    if (collectionUsed !== REQUESTS_COLLECTION) {
+      await this.firestore.setTenantDocument(
+        user.tenantId,
+        REQUESTS_COLLECTION,
+        solicitacao.id,
+        atualizada,
+      );
     }
 
     await this.auditoria.recordEvent({
@@ -226,13 +411,35 @@ export class DecisoesService {
         para: 'PENDENTE',
         versao: atualizada.versao,
         valor: atualizada.valor,
+        limiteAplicavel,
         categoria: atualizada.categoria,
         centroCustoId: atualizada.centroCustoId,
         justificativa: atualizada.justificativa,
+        alertaRisco,
         etapaAtual: 1,
         fluxoReiniciado: true,
       },
     });
+
+    if (duplicada7d) {
+      await this.auditoria.recordEvent({
+        tenantId: user.tenantId,
+        requestId: solicitacao.id,
+        tipoEvento: 'ALERTA_DUPLICIDADE',
+        authorId: user.userId,
+        authorRole: user.role,
+        timestampUtc: agora,
+        payload: {
+          solicitacaoId: solicitacao.id,
+          solicitacaoDuplicadaId: duplicada7d.id,
+          centroCustoId: novoCentroCustoId,
+          categoria: novaCategoria,
+          valor: novoValor,
+          fornecedor: novoFornecedor ?? null,
+          motivo: alertaRisco,
+        },
+      });
+    }
 
     return atualizada;
   }
@@ -451,5 +658,134 @@ export class DecisoesService {
         );
       }
     }
+  }
+
+  /**
+   * Resolve o limite máximo aplicável à solicitação em ajuste (RF01, RF03, US-11, #109).
+   */
+  private async resolverLimiteAplicavel(
+    tenantId: string,
+    solicitacao: SolicitacaoResponseDto & {
+      limiteAlcada?: number | null;
+      tetoMaximo?: number | null;
+    },
+    centroCustoId: string,
+    categoria: string,
+    limiteDto?: number | null,
+  ): Promise<number> {
+    if (typeof limiteDto === 'number' && Number.isFinite(limiteDto) && limiteDto > 0) {
+      return limiteDto;
+    }
+    if (typeof solicitacao.limiteAlcada === 'number' && solicitacao.limiteAlcada > 0) {
+      return solicitacao.limiteAlcada;
+    }
+    if (typeof solicitacao.tetoMaximo === 'number' && solicitacao.tetoMaximo > 0) {
+      return solicitacao.tetoMaximo;
+    }
+
+    // 1. Verifica fluxos customizados ativos do tenant (coleção 'workflows')
+    const workflows = await this.firestore.listTenantCollection<Record<string, unknown>>(
+      tenantId,
+      WORKFLOWS_COLLECTION,
+    );
+    if (workflows.length > 0) {
+      const wfPorId = solicitacao.fluxoId
+        ? workflows.find((w) => w['id'] === solicitacao.fluxoId)
+        : undefined;
+      const wfCompativel =
+        wfPorId ??
+        workflows.find((w) => {
+          if (w['status'] !== 'ACTIVE') return false;
+          const config = (w['config'] as Record<string, unknown>) ?? {};
+          if (config['costCenter'] && config['costCenter'] === centroCustoId) return true;
+          if (config['category'] && config['category'] === categoria) return true;
+          return false;
+        });
+
+      if (wfCompativel) {
+        const tetoWf = this.extrairTetoDeWorkflow(wfCompativel);
+        if (tetoWf !== null) {
+          return tetoWf;
+        }
+      }
+    }
+
+    // 2. Verifica faixas de alçada específicas do centro de custo (coleção 'approval_tiers')
+    const tiers = await this.firestore.listTenantCollection<ApprovalTier>(
+      tenantId,
+      APPROVAL_TIERS_COLLECTION,
+    );
+    const tiersDoCentro = tiers.filter((t) => t.costCenterId === centroCustoId);
+    if (tiersDoCentro.length > 0) {
+      const ordenadas = [...tiersDoCentro].sort((a, b) => {
+        const ordem: Record<ApprovalLevel, number> = { N1: 1, N2: 2, N3: 3 };
+        return (ordem[a.level] ?? 99) - (ordem[b.level] ?? 99);
+      });
+      const tierCompativel = ordenadas.find(
+        (t) => !t.unlimited && typeof t.maxAmount === 'number' && solicitacao.valor <= t.maxAmount,
+      );
+      if (tierCompativel && typeof tierCompativel.maxAmount === 'number') {
+        return tierCompativel.maxAmount;
+      }
+    }
+
+    // 3. Faixas padrão de alçada (N1 <= 1.000, N2 <= 5.000) ou limite original da solicitação submetida
+    if (solicitacao.valor <= 1000) {
+      return 1000;
+    }
+    if (solicitacao.valor <= 5000) {
+      return 5000;
+    }
+    return solicitacao.valor;
+  }
+
+  private extrairTetoDeWorkflow(wf: Record<string, unknown>): number | null {
+    if (Array.isArray(wf['nodes'])) {
+      for (const rawNode of wf['nodes']) {
+        const node = rawNode as Record<string, unknown>;
+        const config = (node['config'] as Record<string, unknown>) ?? {};
+        if (
+          node['type'] === 'CONDITION_VALUE' &&
+          typeof config['valueMax'] === 'number' &&
+          Number.isFinite(config['valueMax']) &&
+          config['valueMax'] > 0
+        ) {
+          return config['valueMax'];
+        }
+      }
+    }
+    if (
+      typeof wf['ceilingAmount'] === 'number' &&
+      Number.isFinite(wf['ceilingAmount']) &&
+      wf['ceilingAmount'] > 0
+    ) {
+      return wf['ceilingAmount'];
+    }
+    return null;
+  }
+
+  private async listarOutrasSolicitacoesAtivasDoTenant(
+    tenantId: string,
+    solicitacaoAtualId: string,
+  ): Promise<SolicitacaoResponseDto[]> {
+    const [canonicas, alias] = await Promise.all([
+      this.firestore.listTenantCollection<Record<string, unknown>>(tenantId, REQUESTS_COLLECTION),
+      this.firestore.listTenantCollection<Record<string, unknown>>(
+        tenantId,
+        SOLICITACOES_COLLECTION_ALIAS,
+      ),
+    ]);
+
+    const porId = new Map<string, SolicitacaoResponseDto>();
+    for (const raw of [...alias, ...canonicas]) {
+      const id = String(raw['id'] ?? '');
+      if (!id || id === solicitacaoAtualId) continue;
+      if (raw['tenantId'] && raw['tenantId'] !== tenantId) continue;
+      const norm = normalizarSolicitacao(raw, id, tenantId);
+      if (norm.status === 'PENDENTE' || norm.status === 'APROVADA') {
+        porId.set(id, norm);
+      }
+    }
+    return Array.from(porId.values());
   }
 }

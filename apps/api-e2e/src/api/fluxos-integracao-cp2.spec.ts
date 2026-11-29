@@ -215,4 +215,91 @@ describe('Integração Ponta a Ponta: Fluxos ↔ Solicitações ↔ Aprovações
     expect(aprovaRes.status).toBe(200);
     expect(aprovaRes.data.status).toBe('APROVADA');
   });
+
+  it('6. Bloqueio de Reenvio Acima do Limite (Issue #109 / US-11): R$ 10 mil -> ajuste -> R$ 20 mil (bloqueado 422 e registrado na trilha) -> R$ 9 mil (aceito 200)', async () => {
+    const tokenAprovador10k = criarTokenTeste({
+      uid: 'usr-gerente-10k',
+      tenantId: 'startop',
+      role: 'APROVADOR_N2',
+      level: 'N2',
+      maxApprovalLimit: 10000,
+    });
+
+    // 6.1 Solicitante cria solicitação de R$ 10.000
+    const criaRes = await axios.post(
+      '/api/solicitacoes',
+      {
+        centroCustoId: 'cc-109-e2e',
+        valor: 10000,
+        categoria: 'EQUIPAMENTOS',
+        justificativa: 'Aquisição de equipamentos homologados dentro do limite de R$ 10 mil',
+      },
+      {
+        headers: { Authorization: `Bearer ${TOKEN_SOLICITANTE}` },
+      },
+    );
+    expect(criaRes.status).toBe(201);
+    const id = criaRes.data.id;
+
+    // 6.2 Aprovador solicita ajuste (status -> EM_AJUSTE)
+    const ajusteRes = await axios.post(
+      `/api/solicitacoes/${id}/ajuste`,
+      { versao: 1, motivo: 'Detalhar especificações técnicas e prazo de entrega' },
+      {
+        headers: { Authorization: `Bearer ${tokenAprovador10k}` },
+      },
+    );
+    expect(ajusteRes.status).toBe(200);
+    expect(ajusteRes.data.status).toBe('EM_AJUSTE');
+
+    // 6.3 Solicitante edita o valor para R$ 20.000 e tenta reenviar -> Bloqueado com HTTP 422
+    const bloqueioRes = await axios.put(
+      `/api/solicitacoes/${id}`,
+      {
+        valor: 20000,
+        justificativa: 'Tentativa de reenviar com valor elevado para R$ 20 mil',
+      },
+      {
+        headers: { Authorization: `Bearer ${TOKEN_SOLICITANTE}` },
+        validateStatus: () => true,
+      },
+    );
+    expect(bloqueioRes.status).toBe(422);
+    expect(bloqueioRes.data.message).toContain('valor acima do limite');
+
+    // Confere que o status permaneceu EM_AJUSTE e o bloqueio foi registrado na trilha
+    const detalheAposBloqueio = await axios.get(`/api/solicitacoes/${id}`, {
+      headers: { Authorization: `Bearer ${TOKEN_SOLICITANTE}` },
+    });
+    expect(detalheAposBloqueio.status).toBe(200);
+    expect(detalheAposBloqueio.data.status).toBe('EM_AJUSTE');
+
+    const trilhaAposBloqueio = await axios.get(`/api/solicitacoes/${id}/trilha`, {
+      headers: { Authorization: `Bearer ${TOKEN_SOLICITANTE}` },
+    });
+    expect(trilhaAposBloqueio.status).toBe(200);
+    const ultimoElo = trilhaAposBloqueio.data[trilhaAposBloqueio.data.length - 1];
+    expect(ultimoElo).toMatchObject({
+      tipoEvento: 'BLOQUEIO_FRACIONAMENTO',
+      authorId: 'usr-solicitante-cp2',
+    });
+
+    // 6.4 Solicitante ajusta o valor para R$ 9.000 (dentro do limite) e reenvia -> Aceito com HTTP 200
+    const aceitoRes = await axios.put(
+      `/api/solicitacoes/${id}`,
+      {
+        valor: 9000,
+        justificativa: 'Valor renegociado para R$ 9.000 com especificações completas anexas',
+      },
+      {
+        headers: { Authorization: `Bearer ${TOKEN_SOLICITANTE}` },
+      },
+    );
+    expect(aceitoRes.status).toBe(200);
+    expect(aceitoRes.data).toMatchObject({
+      status: 'PENDENTE',
+      valor: 9000,
+      etapaAtual: 1,
+    });
+  });
 });

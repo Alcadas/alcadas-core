@@ -732,27 +732,39 @@ export class RequestsComponent implements OnInit, OnDestroy {
     if (Object.keys(errors).length > 0) return;
 
     this.isSavingEdit.set(true);
-    const atualizado = this.requestsService.updateRequest(req.id, {
-      titulo,
-      descricao: justificativa,
-      categoria: this.editFormCategoria(),
-      centroCustoId: this.editFormCentroCustoId(),
-      valor: valor ?? req.valor,
-      fornecedor: this.editFormFornecedor().trim() || undefined,
-    });
-
-    this.isSavingEdit.set(false);
-    this.closeEditModal();
-    if (atualizado) {
-      if (this.selectedRequest()?.id === req.id) {
-        this.selectedRequest.set(atualizado);
-        this.loadTrail(atualizado.id);
-      }
-      this.showToast(
-        `Solicitação ${atualizado.codigo} atualizada e reenviada com sucesso para a esteira!`,
-        'success',
-      );
-    }
+    this.requestsService
+      .resubmit(req.id, {
+        titulo,
+        descricao: justificativa,
+        categoria: this.editFormCategoria(),
+        centroCustoId: this.editFormCentroCustoId(),
+        valor: valor ?? req.valor,
+        fornecedor: this.editFormFornecedor().trim() || undefined,
+      })
+      .subscribe({
+        next: (atualizado) => {
+          this.isSavingEdit.set(false);
+          this.closeEditModal();
+          if (this.selectedRequest()?.id === req.id) {
+            this.selectedRequest.set(atualizado);
+            this.loadTrail(atualizado.id);
+          }
+          this.showToast(
+            `Solicitação ${atualizado.codigo} atualizada e reenviada com sucesso para a esteira!`,
+            'success',
+          );
+        },
+        error: (erro: unknown) => {
+          this.isSavingEdit.set(false);
+          const mensagem = mensagemDeErroDaApi(erro);
+          this.editFormErrors.set({
+            geral: mensagem,
+            ...(mensagem.toLowerCase().includes('valor') || mensagem.toLowerCase().includes('limite')
+              ? { valor: mensagem }
+              : {}),
+          });
+        },
+      });
   }
 
   // Apresentação
