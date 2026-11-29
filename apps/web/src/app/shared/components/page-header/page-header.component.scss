@@ -425,10 +425,18 @@
 .tabs-container {
   display: flex;
   align-items: center;
-  justify-content: center;
+  justify-content: safe center;
   gap: 0.45rem;
   height: 100%;
-  margin: 0 auto;
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
 }
 
 .tab-button {
@@ -492,14 +500,9 @@
 }
 
 .tier2-custom-actions {
-  position: absolute;
-  right: 1.5rem;
   display: flex;
   align-items: center;
   gap: 0.65rem;
   flex-shrink: 0;
-
-  @media (max-width: 768px) {
-    position: static;
-  }
+  margin-left: auto;
 }
