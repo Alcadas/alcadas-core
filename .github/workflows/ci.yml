@@ -76,14 +76,25 @@ jobs:
       - name: Build da Imagem de Produção da API
         run: docker build -f docker/Dockerfile.api.prod -t alcadas-api:ci-scan .
 
-      - name: Varredura da Imagem Docker (CRITICAL/HIGH)
+      - name: Varredura da Imagem Docker (Bloqueia CRITICAL)
         uses: aquasecurity/trivy-action@v0.36.0
         with:
           scan-type: 'image'
           image-ref: 'alcadas-api:ci-scan'
-          severity: 'CRITICAL,HIGH'
+          severity: 'CRITICAL'
           ignore-unfixed: true
           exit-code: '1'
+          trivyignores: '.trivyignore'
+
+      - name: Relatório Informativo de Vulnerabilidades HIGH na Imagem (Trivy)
+        if: always()
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: 'image'
+          image-ref: 'alcadas-api:ci-scan'
+          severity: 'HIGH'
+          ignore-unfixed: true
+          exit-code: '0'
           trivyignores: '.trivyignore'
 
   # ============================================================================

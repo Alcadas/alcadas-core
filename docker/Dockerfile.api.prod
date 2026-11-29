@@ -28,10 +28,11 @@ ENV PORT=3000
 # Copia artefato compilado e o package.json podado pelo Nx
 COPY --chown=node:node --from=builder /app/dist/apps/api ./
 
-# Instalação apenas das dependências de runtime e higienização de cache
-RUN npm install --omit=dev --no-audit && \
+# Instalação apenas das dependências de runtime, patch de segurança do SO e remoção do npm CLI no runtime
+RUN apk upgrade --no-cache && \
+    npm install --omit=dev --no-audit && \
     npm cache clean --force && \
-    rm -rf /root/.npm && \
+    rm -rf /root/.npm /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx && \
     chown -R node:node /app
 
 # Execução estrita sob usuário não-root (UID 1000)
