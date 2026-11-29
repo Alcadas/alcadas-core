@@ -157,54 +157,9 @@
         }
       </nav>
     </div>
-
-    <!-- 3. Departamentos & Centros de Custo -->
-    <div class="menu-group" data-tour="sidebar-departments">
-      @if (!isCollapsed()) {
-        <div class="group-title group-title-action">
-          <span>Departamentos</span>
-          @if (canManageDepartments()) {
-            <a
-              routerLink="/configuracoes/organizacao"
-              class="btn-add-action"
-              title="Gerir Departamentos e Centros de Custo"
-            >
-              <span class="material-symbols-rounded btn-add-icon">add</span>
-            </a>
-          }
-        </div>
-      }
-
-      <div class="dept-list">
-        @for (dept of departments(); track dept.id) {
-          <div
-            class="dept-item"
-            [class.pinned]="dept.isPinned"
-            [title]="isCollapsed() ? dept.name : ''"
-          >
-            <span class="dept-avatar" [style.background-color]="dept.color + '22'" [style.color]="dept.color">
-              {{ dept.code }}
-            </span>
-
-            @if (!isCollapsed()) {
-              <span class="dept-name">{{ dept.name }}</span>
-              <button
-                type="button"
-                class="btn-pin"
-                [class.active]="dept.isPinned"
-                [title]="dept.isPinned ? 'Desafixar departamento' : 'Fixar departamento'"
-                (click)="togglePin(dept.id, $event)"
-              >
-                <span class="material-symbols-rounded pin-icon">push_pin</span>
-              </button>
-            }
-          </div>
-        }
-      </div>
-    </div>
   </div>
 
-  <!-- 4. User & System Footer -->
+  <!-- 3. User & System Footer -->
   <div class="sidebar-footer" data-tour="sidebar-user">
   <div class="user-card" [class.user-card-collapsed]="isCollapsed()">
 
