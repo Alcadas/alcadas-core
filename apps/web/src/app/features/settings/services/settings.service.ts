@@ -5,6 +5,8 @@ import { lerClaimsDoJwt } from '../../../core/auth/jwt';
 import { UserProfile } from '../models/user-profile.model';
 import {
   ApiKeyItem,
+  DepartmentMemberView,
+  DepartmentMembersQuery,
   EmployeeRoleType,
   IntegrationConnector,
   NotificationChannelItem,
@@ -12,6 +14,7 @@ import {
   OrganizationDepartment,
   OrganizationEmployee,
   OrganizationPolicies,
+  PaginatedDepartmentMembers,
   SaasClientTenant,
   SaasPlanType,
   SaasTenantStatus,
@@ -429,6 +432,7 @@ function criarTenantsIniciais(): SaasClientTenant[] {
         role: 'GERENTE',
         departmentId: 'dep-fin',
         departmentName: 'Controladoria & Finanças',
+        unit: 'Matriz Corporativa SP',
         approvalLimit: 50000,
         status: 'ATIVO',
         joinedAt: '12/03/2023',
@@ -445,6 +449,7 @@ function criarTenantsIniciais(): SaasClientTenant[] {
         role: 'DIRETOR',
         departmentId: 'dep-op',
         departmentName: 'Operações & Logística',
+        unit: 'Matriz Corporativa SP',
         approvalLimit: 200000,
         status: 'ATIVO',
         joinedAt: '05/01/2022',
@@ -462,6 +467,7 @@ function criarTenantsIniciais(): SaasClientTenant[] {
         role: 'ADMINISTRADOR',
         departmentId: 'dep-ti',
         departmentName: 'Tecnologia & Infraestrutura',
+        unit: 'Matriz Corporativa SP',
         approvalLimit: 75000,
         status: 'ATIVO',
         joinedAt: '19/08/2023',
@@ -479,6 +485,7 @@ function criarTenantsIniciais(): SaasClientTenant[] {
         role: 'ANALISTA',
         departmentId: 'dep-eng',
         departmentName: 'Engenharia & Obras',
+        unit: 'Filial Rio de Janeiro',
         approvalLimit: 15000,
         status: 'ATIVO',
         joinedAt: '10/02/2024',
@@ -495,6 +502,7 @@ function criarTenantsIniciais(): SaasClientTenant[] {
         role: 'SOLICITANTE',
         departmentId: 'dep-op',
         departmentName: 'Operações & Logística',
+        unit: 'Filial Curitiba',
         approvalLimit: 0,
         status: 'ATIVO',
         joinedAt: '03/06/2024',
@@ -511,6 +519,7 @@ function criarTenantsIniciais(): SaasClientTenant[] {
         role: 'AUDITOR',
         departmentId: 'dep-jur',
         departmentName: 'Jurídico & Compliance',
+        unit: 'Matriz Corporativa SP',
         approvalLimit: 30000,
         status: 'FERIAS',
         joinedAt: '14/05/2022',
@@ -1596,6 +1605,126 @@ export class SettingsService {
       ...prev,
       employees: prev.employees.filter((e) => e.id !== id),
     }));
+  }
+
+  /**
+   * Consulta os membros (funcionários) de um departamento da organização ativa,
+   * respeitando o isolamento por organização (RNF07) e aplicando filtros e paginação (#116).
+   */
+  getDepartmentMembers(
+    departmentId: string,
+    query: DepartmentMembersQuery = {},
+  ): PaginatedDepartmentMembers {
+    const activeTenant = this.activeTenant();
+    const requestedTenantId = query.tenantId?.trim();
+    if (
+      requestedTenantId &&
+      !this.isPlatformSuperAdmin() &&
+      requestedTenantId !== activeTenant.tenantId
+    ) {
+      throw new Error(
+        'RNF07: Acesso negado. Não é permitido consultar membros de departamento de outra organização.',
+      );
+    }
+
+    const targetTenant =
+      requestedTenantId && this.isPlatformSuperAdmin()
+        ? (this.tenants().find((t) => t.tenantId === requestedTenantId) ?? activeTenant)
+        : activeTenant;
+
+    const deptIdClean = (departmentId || '').trim();
+    const department = targetTenant.organization.departments.find(
+      (d) =>
+        d.id === deptIdClean ||
+        d.code.trim().toLowerCase() === deptIdClean.toLowerCase(),
+    );
+
+    const page = Math.max(1, Math.floor(Number(query.page ?? 1)));
+    const limit = Math.min(100, Math.max(1, Math.floor(Number(query.limit ?? 10))));
+
+    if (!department) {
+      return {
+        departmentId: deptIdClean,
+        departmentName: '',
+        tenantId: targetTenant.tenantId,
+        items: [],
+        total: 0,
+        page,
+        limit,
+        totalPages: 1,
+      };
+    }
+
+    const defaultUnit =
+      Array.isArray(department.units) && department.units.length > 0
+        ? department.units[0]
+        : 'Matriz Corporativa SP';
+
+    const search = (query.search ?? '').trim().toLowerCase();
+    const roleFilter = (query.role ?? '').trim().toUpperCase();
+    const unitFilter = (query.unit ?? '').trim().toLowerCase();
+
+    const members: DepartmentMemberView[] = targetTenant.organization.employees
+      .filter(
+        (emp) =>
+          emp.departmentId === department.id ||
+          emp.departmentName.trim().toLowerCase() === department.name.trim().toLowerCase(),
+      )
+      .map((emp) => ({
+        id: emp.id,
+        employeeCode: emp.employeeCode,
+        fullName: emp.fullName,
+        email: emp.email,
+        jobTitle: emp.jobTitle,
+        role: emp.role,
+        unit: emp.unit?.trim() || defaultUnit,
+        departmentId: department.id,
+        departmentName: department.name,
+        status: emp.status,
+        approvalLimit: emp.approvalLimit,
+      }));
+
+    const filtered = members.filter((m) => {
+      if (roleFilter && roleFilter !== 'TODOS' && m.role.toUpperCase() !== roleFilter) {
+        return false;
+      }
+      if (
+        unitFilter &&
+        unitFilter !== 'todas' &&
+        unitFilter !== 'todos' &&
+        m.unit.toLowerCase() !== unitFilter
+      ) {
+        return false;
+      }
+      if (search) {
+        const matches =
+          m.fullName.toLowerCase().includes(search) ||
+          m.jobTitle.toLowerCase().includes(search) ||
+          m.role.toLowerCase().includes(search) ||
+          m.unit.toLowerCase().includes(search) ||
+          m.email.toLowerCase().includes(search) ||
+          m.employeeCode.toLowerCase().includes(search);
+        if (!matches) return false;
+      }
+      return true;
+    });
+
+    const total = filtered.length;
+    const totalPages = Math.max(1, Math.ceil(total / limit));
+    const safePage = Math.min(page, totalPages);
+    const offset = (safePage - 1) * limit;
+    const items = filtered.slice(offset, offset + limit);
+
+    return {
+      departmentId: department.id,
+      departmentName: department.name,
+      tenantId: targetTenant.tenantId,
+      items,
+      total,
+      page: safePage,
+      limit,
+      totalPages,
+    };
   }
 
   updatePolicies(policies: OrganizationPolicies): void {

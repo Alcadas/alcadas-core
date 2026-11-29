@@ -14,10 +14,12 @@ import {
   formatCnpj,
 } from '../../validators/cnpj.validator';
 import {
+  DepartmentMemberView,
   EmployeeRoleType,
   EmployeeStatusType,
   OrganizationDepartment,
   OrganizationEmployee,
+  PaginatedDepartmentMembers,
 } from '../../models/organization.model';
 
 export type OrganizationTabType =
@@ -46,6 +48,11 @@ export class OrganizationComponent {
   readonly editingDepartmentId = signal<string | null>(null);
   readonly expandedDepartmentId = signal<string | null>(null);
   readonly deptError = signal('');
+  readonly deptMemberSearch = signal('');
+  readonly deptMemberUnitFilter = signal('TODAS');
+  readonly deptMemberRoleFilter = signal('TODOS');
+  readonly deptMemberPage = signal(1);
+  readonly deptMemberLimit = signal(6);
 
   readonly deptColors = [
     '#644ef3',
@@ -407,11 +414,83 @@ export class OrganizationComponent {
   }
 
   toggleDepartmentExpansion(deptId: string): void {
-    this.expandedDepartmentId.update((curr) => (curr === deptId ? null : deptId));
+    this.expandedDepartmentId.update((curr) => {
+      const next = curr === deptId ? null : deptId;
+      this.deptMemberSearch.set('');
+      this.deptMemberUnitFilter.set('TODAS');
+      this.deptMemberRoleFilter.set('TODOS');
+      this.deptMemberPage.set(1);
+      return next;
+    });
   }
 
   getDepartmentEmployees(deptId: string): OrganizationEmployee[] {
     return this.org().employees.filter((emp) => emp.departmentId === deptId);
+  }
+
+  getDepartmentMembersPaginated(deptId: string): PaginatedDepartmentMembers {
+    return this.settingsService.getDepartmentMembers(deptId, {
+      search: this.deptMemberSearch(),
+      unit: this.deptMemberUnitFilter() === 'TODAS' ? undefined : this.deptMemberUnitFilter(),
+      role: this.deptMemberRoleFilter() === 'TODOS' ? undefined : this.deptMemberRoleFilter(),
+      page: this.deptMemberPage(),
+      limit: this.deptMemberLimit(),
+    });
+  }
+
+  getEmployeeUnit(
+    emp: Pick<OrganizationEmployee, 'unit' | 'departmentId'> | DepartmentMemberView,
+    dept?: OrganizationDepartment,
+  ): string {
+    if (emp.unit?.trim()) {
+      return emp.unit.trim();
+    }
+    const resolvedDept =
+      dept ?? this.org().departments.find((d) => d.id === emp.departmentId);
+    if (resolvedDept?.units?.length) {
+      return resolvedDept.units[0];
+    }
+    return 'Matriz Corporativa SP';
+  }
+
+  getDepartmentAvailableUnits(dept: OrganizationDepartment): string[] {
+    const unitsSet = new Set<string>(dept.units ?? []);
+    for (const emp of this.getDepartmentEmployees(dept.id)) {
+      unitsSet.add(this.getEmployeeUnit(emp, dept));
+    }
+    if (unitsSet.size === 0) {
+      unitsSet.add('Matriz Corporativa SP');
+    }
+    return Array.from(unitsSet);
+  }
+
+  setDeptMemberSearch(term: string): void {
+    this.deptMemberSearch.set(term);
+    this.deptMemberPage.set(1);
+  }
+
+  setDeptMemberUnitFilter(unit: string): void {
+    this.deptMemberUnitFilter.set(unit);
+    this.deptMemberPage.set(1);
+  }
+
+  setDeptMemberRoleFilter(role: string): void {
+    this.deptMemberRoleFilter.set(role);
+    this.deptMemberPage.set(1);
+  }
+
+  changeDeptMemberPage(nextPage: number, totalPages: number): void {
+    if (nextPage >= 1 && nextPage <= totalPages) {
+      this.deptMemberPage.set(nextPage);
+    }
+  }
+
+  editMemberById(memberId: string): void {
+    const emp = this.org().employees.find((e) => e.id === memberId);
+    if (emp) {
+      this.editEmployee(emp);
+      this.selectTab('employees');
+    }
   }
 
   employeesCountByDept(deptId: string): number {
