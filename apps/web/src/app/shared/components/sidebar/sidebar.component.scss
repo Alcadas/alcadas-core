@@ -24,23 +24,9 @@ $border: #eef2f6;
       padding: 0 0.5rem;
     }
 
-    .search-section {
-      padding: 0 0.75rem;
-    }
-
-    .search-input-wrap {
-      justify-content: center;
-      padding: 0.6rem 0;
-    }
-
     .nav-item {
       justify-content: center;
       padding: 0.65rem 0;
-    }
-
-    .dept-item {
-      justify-content: center;
-      padding: 0.5rem 0;
     }
   }
 }
@@ -317,62 +303,12 @@ $border: #eef2f6;
   }
 }
 
-/* 2. Search */
-.search-section {
-  padding: 0.85rem 1rem 0.5rem;
-
-  .search-input-wrap {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    background: #f1f5f9;
-    border: 1px solid #e2e8f0;
-    border-radius: 8px;
-    padding: 0.45rem 0.65rem;
-    transition: border-color 0.15s, box-shadow 0.15s;
-
-    &:focus-within {
-      background: #ffffff;
-      border-color: $primary;
-      box-shadow: 0 0 0 3px rgba($primary, 0.12);
-    }
-
-    .search-icon {
-      font-size: 18px;
-      color: #94a3b8;
-      flex-shrink: 0;
-    }
-
-    input {
-      flex: 1;
-      border: none;
-      background: transparent;
-      outline: none;
-      font-size: 0.825rem;
-      color: $text;
-      min-width: 0;
-
-      &::placeholder { color: #94a3b8; }
-    }
-
-    .kbd-badge {
-      font-family: inherit;
-      font-size: 0.68rem;
-      background: #ffffff;
-      border: 1px solid #cbd5e1;
-      border-radius: 4px;
-      padding: 0.1rem 0.35rem;
-      color: #64748b;
-    }
-  }
-}
-
-/* 3. Scrollable List */
+/* 2. Scrollable List */
 .sidebar-scrollable {
   flex: 1;
   overflow-y: auto;
   overflow-x: hidden;
-  padding: 0.5rem 0.85rem;
+  padding: 0.85rem 0.85rem 0.5rem;
   display: flex;
   flex-direction: column;
   gap: 1.15rem;
@@ -393,30 +329,6 @@ $border: #eef2f6;
     text-transform: uppercase;
     letter-spacing: 0.05em;
     padding: 0.25rem 0.5rem;
-  }
-
-  .group-title-action {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-
-    .btn-add-action {
-      background: transparent;
-      border: none;
-      color: #94a3b8;
-      cursor: pointer;
-      padding: 0 0.2rem;
-      border-radius: 4px;
-      display: inline-flex;
-      align-items: center;
-
-      .btn-add-icon { font-size: 16px; }
-
-      &:hover {
-        color: $primary;
-        background: #f1f5f9;
-      }
-    }
   }
 }
 
@@ -608,74 +520,7 @@ $border: #eef2f6;
   }
 }
 
-/* 4. Departamentos */
-.dept-list {
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-}
-
-.dept-item {
-  display: flex;
-  align-items: center;
-  gap: 0.65rem;
-  padding: 0.45rem 0.65rem;
-  border-radius: 8px;
-  cursor: pointer;
-  transition: background 0.15s;
-
-  &:hover {
-    background: #f1f5f9;
-    .btn-pin { opacity: 1; }
-  }
-
-  .dept-avatar {
-    width: 24px;
-    height: 24px;
-    border-radius: 6px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 0.72rem;
-    font-weight: 700;
-    flex-shrink: 0;
-  }
-
-  .dept-name {
-    flex: 1;
-    font-size: 0.825rem;
-    color: #334155;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-
-  .btn-pin {
-    background: transparent;
-    border: none;
-    padding: 0.15rem;
-    cursor: pointer;
-    color: #94a3b8;
-    opacity: 0.35;
-    transition: all 0.15s;
-    display: inline-flex;
-    align-items: center;
-
-    .pin-icon { font-size: 16px; }
-
-    &.active {
-      opacity: 1;
-      color: $primary;
-    }
-
-    &:hover {
-      color: $primary;
-      opacity: 1;
-    }
-  }
-}
-
-/* 5. Footer */
+/* 3. Footer */
 .sidebar-footer {
   padding: 0.85rem;
   border-top: 1px solid rgba(226, 232, 240, 0.7);

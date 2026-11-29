@@ -189,16 +189,6 @@ export class TourService {
         actionHint: 'Ative ou desative regras corporativas a qualquer momento.',
       },
       {
-        targetSelector: '[data-tour="sidebar-departments"]',
-        route: '/dashboard',
-        title: 'Departamentos & Centros de Custo',
-        description: 'Visualize os departamentos ativos (TI, Marketing, RH, Financeiro) e fixe seus centros de custo preferidos para acompanhar o consumo com facilidade.',
-        badge: 'Organização',
-        icon: 'group',
-        position: 'right',
-        actionHint: 'Clique no ícone de alfinete para fixar ou desafixar.',
-      },
-      {
         targetSelector: '.btn-tutorials-help',
         route: '/dashboard',
         title: 'Central de Apoio & Trilha Concluída!',
