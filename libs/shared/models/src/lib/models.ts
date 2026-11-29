@@ -180,6 +180,8 @@ export interface SolicitacaoResponseDto {
   observacaoDecisao?: string;
   fluxoId?: string | null;
   fluxoNome?: string | null;
+  /** Como o fluxo foi escolhido: `CATEGORIA` ou `PADRAO` (#119). */
+  origemFluxo?: 'CATEGORIA' | 'PADRAO' | null;
   etapaAtual?: number;
   totalEtapas?: number;
   aprovadorEsperadoPapel?: string | null;
