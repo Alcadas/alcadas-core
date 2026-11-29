@@ -6,6 +6,7 @@ import {
   SettingsService,
   mapearProfissaoParaRole,
   mapearRoleParaProfissaoId,
+  validarConflitoSodProfissao,
 } from '../settings/services/settings.service';
 import { OrganizationDepartment } from '../settings/models/organization.model';
 
@@ -153,7 +154,7 @@ const ITENS_POR_PAGINA = 6;
           <div>
             <h3>Funcionários da Empresa e Controle de Acesso</h3>
             <p>
-              Vincule cada funcionário de <strong>{{ nomeEmpresaAtiva }}</strong> a uma função/profissão para definir as ferramentas liberadas.
+              Consulte o papel de cada funcionário definido na área de Funcionários de <strong>{{ nomeEmpresaAtiva }}</strong> e as ferramentas liberadas.
             </p>
           </div>
           <span class="contador">{{ perfis.length }} funcionários</span>
@@ -190,16 +191,13 @@ const ITENS_POR_PAGINA = 6;
                     <td><code>{{ perfil.email }}</code></td>
                     <td>{{ perfil.departamento || 'Geral' }}</td>
                     <td>
-                      <select
-                        class="select-profissao-inline"
-                        [ngModel]="perfil.profissaoId"
-                        (ngModelChange)="trocarProfissaoDireto(perfil, $event)"
-                        aria-label="Alterar profissão do funcionário"
+                      <span
+                        [class]="'badge ' + classeDaProfissao(perfil.profissaoId)"
+                        data-testid="badge-papel-funcionario"
+                        title="Cargo/papel definido exclusivamente na área de Funcionários (Organização)"
                       >
-                        @for (prof of profissoes; track prof.id) {
-                          <option [ngValue]="prof.id">{{ prof.nome }}</option>
-                        }
-                      </select>
+                        {{ nomeDaProfissao(perfil.profissaoId) }}
+                      </span>
                     </td>
                     <td class="col-acoes">
                       <button type="button" class="btn-icone" title="Ver permissões" (click)="abrirVisualizacao(perfil)">
@@ -673,7 +671,7 @@ export class DelegationsComponent {
       employeeId: emp.id,
       nome: emp.fullName,
       email: emp.email,
-      profissaoId: emp.profissaoId ?? mapearRoleParaProfissaoId(emp.role, profs),
+      profissaoId: mapearRoleParaProfissaoId(emp.role, profs),
       departamento: emp.departmentName,
       departamentoId: emp.departmentId,
       cargo: emp.jobTitle,
@@ -729,15 +727,25 @@ export class DelegationsComponent {
   }
 
   alternarFuncionalidade(prof: Profissao, chave: string): void {
-    this.profissoes = this.profissoes.map((p) => {
-      if (p.id !== prof.id) {
-        return p;
-      }
-      if (p.funcionalidades.includes(chave)) {
-        return { ...p, funcionalidades: p.funcionalidades.filter((c) => c !== chave) };
-      }
-      return { ...p, funcionalidades: [...p.funcionalidades, chave] };
-    });
+    const alvo = this.profissoes.find((p) => p.id === prof.id);
+    if (!alvo) return;
+    const novasFuncionalidades = alvo.funcionalidades.includes(chave)
+      ? alvo.funcionalidades.filter((c) => c !== chave)
+      : [...alvo.funcionalidades, chave];
+
+    const conflitoSod = validarConflitoSodProfissao(
+      novasFuncionalidades,
+      mapearProfissaoParaRole(alvo.nome),
+    );
+    if (conflitoSod) {
+      this.erro = conflitoSod;
+      return;
+    }
+
+    this.erro = '';
+    this.profissoes = this.profissoes.map((p) =>
+      p.id === prof.id ? { ...p, funcionalidades: novasFuncionalidades } : p,
+    );
     this.settingsService.updateActiveProfissoes(this.profissoes);
     this.exibirFeedback(`Permissões da profissão "${prof.nome}" atualizadas para a empresa.`);
   }
@@ -782,6 +790,15 @@ export class DelegationsComponent {
     );
     if (repetida) {
       this.erro = 'Já existe uma profissão com esse nome.';
+      return;
+    }
+
+    const conflitoSod = validarConflitoSodProfissao(
+      this.checksDoForm,
+      mapearProfissaoParaRole(nomeLimpo),
+    );
+    if (conflitoSod) {
+      this.erro = conflitoSod;
       return;
     }
 
@@ -846,21 +863,23 @@ export class DelegationsComponent {
 
   // ---------- Tabela de pessoas: ações ----------
 
-  trocarProfissaoDireto(perfil: Perfil, novaProfissaoId: number): void {
-    const idNum = Number(novaProfissaoId);
-    perfil.profissaoId = idNum;
-    const nomeProf = this.nomeDaProfissao(idNum);
-    const novoRole = mapearProfissaoParaRole(nomeProf);
+  trocarProfissaoDireto(perfil?: Perfil, novaProfissaoId?: number): void {
+    void perfil;
+    void novaProfissaoId;
+    this.erro =
+      'O cargo/papel do funcionário é editável apenas na área de Funcionários (Organização).';
+  }
 
-    if (perfil.employeeId) {
-      this.settingsService.updateEmployee(perfil.employeeId, {
-        profissaoId: idNum,
-        role: novoRole,
-      });
-      this.exibirFeedback(
-        `Acesso de ${perfil.nome} alterado para "${nomeProf}" na empresa ${this.nomeEmpresaAtiva}.`,
-      );
-    }
+  validarDelegacaoEntreFuncionarios(
+    deleganteIdOuEmail: string,
+    delegadoIdOuEmail: string,
+  ): { valido: boolean; motivo?: string } {
+    const resultado = this.settingsService.validarDelegacaoEntreFuncionarios(
+      deleganteIdOuEmail,
+      delegadoIdOuEmail,
+    );
+    this.erro = resultado.valido ? '' : (resultado.motivo ?? '');
+    return resultado;
   }
 
   abrirNovoPerfil(): void {
@@ -951,12 +970,10 @@ export class DelegationsComponent {
     } else {
       const alvo = this.perfis.find((p) => p.id === this.editandoPerfilId);
       if (alvo?.employeeId) {
+        // O cargo/papel é gerenciado exclusivamente na área de Funcionários (#114)
         this.settingsService.updateEmployee(alvo.employeeId, {
           fullName: nomeLimpo,
           email: emailLimpo,
-          jobTitle: this.cargoPerfil.trim() || alvo.cargo || nomeProf,
-          role: roleMapeado,
-          profissaoId: idDaProfissao,
           password: this.senhaPerfil.trim() || '123456',
           departmentId: deptEscolhido?.id ?? alvo.departamentoId ?? 'dep-geral',
           departmentName: deptEscolhido?.name ?? alvo.departamento ?? 'Geral',
