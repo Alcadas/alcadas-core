@@ -140,4 +140,31 @@ describe('LimitsComponent', () => {
     expect(deleteSpy).toHaveBeenCalledWith('ALC-TEST');
     expect(navSpy).toHaveBeenCalledWith(['/alcadas/minhas-alcadas']);
   });
+
+  describe('Associação entre departamento e unidade filial (Issue #110)', () => {
+    it('ao selecionar Filial Rio de Janeiro, exibe apenas departamentos vinculados a ela e remove departamento não associado', () => {
+      component.flowDepartment.set('Tecnologia & Infraestrutura');
+      component.onCompanyChange('Filial Rio de Janeiro');
+      fixture.detectChanges();
+
+      const disponiveis = component.availableDepartments();
+      expect(disponiveis).toEqual(['Engenharia & Obras', 'Operações & Logística']);
+      expect(disponiveis).not.toContain('Tecnologia & Infraestrutura');
+      expect(disponiveis).not.toContain('Controladoria & Finanças');
+      expect(disponiveis).not.toContain('Jurídico & Compliance');
+      expect(disponiveis).not.toContain('Recursos Humanos');
+      expect(disponiveis).not.toContain('Compras & Suprimentos');
+
+      // O departamento selecionado deve ter sido atualizado para um departamento válido da Filial Rio de Janeiro
+      expect(disponiveis).toContain(component.flowDepartment());
+
+      // Confere que o <select id="flowDeptSelect"> no DOM reflete apenas as opções da Filial Rio de Janeiro
+      const options = Array.from(
+        (fixture.nativeElement as HTMLElement).querySelectorAll<HTMLOptionElement>(
+          '#flowDeptSelect option',
+        ),
+      ).map((opt) => opt.textContent?.trim());
+      expect(options).toEqual(['Engenharia & Obras', 'Operações & Logística']);
+    });
+  });
 });

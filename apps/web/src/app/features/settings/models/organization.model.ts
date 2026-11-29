@@ -17,6 +17,8 @@ export interface OrganizationDepartment {
   managerName: string;
   color: string;
   employeeCount?: number;
+  /** Unidades/filiais às quais este departamento está associado (modelagem N:N — #110). */
+  units?: string[];
 }
 
 export type EmployeeRoleType =
