@@ -12,6 +12,7 @@ import {
   DecisaoAprovacaoDto,
   DecisaoRejeicaoDto,
   EloAuditoriaDto,
+  OrigemFluxo,
   SolicitacaoResponseDto,
   resolverFluxoPorCategoria,
 } from '@alcadas-core/models';
@@ -226,12 +227,26 @@ export class DecisoesService {
       novaCategoria,
     );
 
+    const categoriaMudou = novaCategoria !== solicitacao.categoria;
+    const camposFluxoAtualizado = categoriaMudou
+      ? await this.resolverFluxoParaNovaCategoria(
+          user.tenantId,
+          novoCentroCustoId,
+          novaCategoria,
+          novoValor,
+        )
+      : {};
+
     const agora = new Date().toISOString();
 
     // Edição como rascunho mantém a solicitação em EM_AJUSTE sem transicionar para PENDENTE (#109).
     if (dto.rascunho === true) {
-      const rascunhoSalvo: SolicitacaoResponseDto & { limiteAlcada?: number } = {
+      const rascunhoSalvo: SolicitacaoResponseDto & {
+        limiteAlcada?: number | null;
+        tetoMaximo?: number | null;
+      } = {
         ...solicitacao,
+        ...camposFluxoAtualizado,
         centroCustoId: novoCentroCustoId,
         categoria: novaCategoria,
         valor: novoValor,
@@ -373,8 +388,12 @@ export class DecisoesService {
       ? 'Suspeita de duplicidade detectada em intervalo inferior a 7 dias.'
       : null;
 
-    const atualizada: SolicitacaoResponseDto = {
+    const atualizada: SolicitacaoResponseDto & {
+      limiteAlcada?: number | null;
+      tetoMaximo?: number | null;
+    } = {
       ...solicitacao,
+      ...camposFluxoAtualizado,
       centroCustoId: novoCentroCustoId,
       categoria: novaCategoria,
       valor: novoValor,
@@ -664,6 +683,85 @@ export class DecisoesService {
         );
       }
     }
+  }
+
+  /**
+   * Recalcula fluxo, origem e teto quando o reenvio altera a categoria da solicitação (#119).
+   */
+  private async resolverFluxoParaNovaCategoria(
+    tenantId: string,
+    centroCustoId: string,
+    categoria: string,
+    valor: number,
+  ): Promise<{
+    fluxoId: string;
+    fluxoNome: string;
+    origemFluxo: OrigemFluxo;
+    totalEtapas: number;
+    tetoMaximo: number | null;
+    limiteAlcada: number | null;
+  }> {
+    const workflows = await this.firestore.listTenantCollection<Record<string, unknown>>(
+      tenantId,
+      WORKFLOWS_COLLECTION,
+    );
+    const centro = centroCustoId.toLowerCase().trim();
+    const { fluxo: ativo } = resolverFluxoPorCategoria(workflows, categoria, (w) =>
+      ['locationOrCenter', 'department', 'costCenter']
+        .map((campo) => String(w[campo] ?? '').toLowerCase())
+        .some((v) => Boolean(centro) && v.includes(centro)),
+    );
+
+    if (ativo) {
+      const tetoWf = this.extrairTetoDeWorkflow(ativo);
+      const totalEtapas =
+        Array.isArray(ativo['steps']) && ativo['steps'].length > 1
+          ? ativo['steps'].length
+          : valor > 5000
+            ? 3
+            : valor > 1000
+              ? 2
+              : 1;
+      return {
+        fluxoId: String(ativo['id'] ?? 'wf-custom'),
+        fluxoNome: String(ativo['title'] ?? 'Fluxo Customizado de Alçada'),
+        origemFluxo: 'CATEGORIA',
+        totalEtapas,
+        tetoMaximo: tetoWf,
+        limiteAlcada: tetoWf,
+      };
+    }
+
+    if (valor <= 1000) {
+      return {
+        fluxoId: 'tier-n1',
+        fluxoNome: 'Alçada N1 — Coordenação',
+        origemFluxo: 'PADRAO',
+        totalEtapas: 1,
+        tetoMaximo: null,
+        limiteAlcada: null,
+      };
+    }
+
+    if (valor <= 5000) {
+      return {
+        fluxoId: 'tier-n2',
+        fluxoNome: 'Alçada N2 — Gerência',
+        origemFluxo: 'PADRAO',
+        totalEtapas: 2,
+        tetoMaximo: null,
+        limiteAlcada: null,
+      };
+    }
+
+    return {
+      fluxoId: 'tier-n3',
+      fluxoNome: 'Alçada N3 — Diretoria Executiva / CFO',
+      origemFluxo: 'PADRAO',
+      totalEtapas: 3,
+      tetoMaximo: null,
+      limiteAlcada: null,
+    };
   }
 
   /**
