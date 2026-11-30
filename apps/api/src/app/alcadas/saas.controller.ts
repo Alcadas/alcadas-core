@@ -11,6 +11,7 @@ import {
   Param,
   Post,
   Put,
+  Query,
   UseGuards,
 } from '@nestjs/common';
 import {
@@ -47,6 +48,7 @@ interface DepartmentPayload {
   monthlyBudget: number;
   managerName: string;
   color: string;
+  units?: string[];
 }
 
 interface EmployeePayload {
@@ -62,9 +64,45 @@ interface EmployeePayload {
   approvalLimit: number;
   status: string;
   joinedAt: string;
+  unit?: string;
   password?: string;
   profissaoId?: number;
   isCompanyAdmin?: boolean;
+}
+
+export interface DepartmentMemberDto {
+  id: string;
+  employeeCode: string;
+  fullName: string;
+  email: string;
+  jobTitle: string;
+  role: string;
+  unit: string;
+  departmentId: string;
+  departmentName: string;
+  status: string;
+  approvalLimit: number;
+}
+
+export interface DepartmentMembersQueryDto {
+  tenantId?: string;
+  search?: string;
+  q?: string;
+  role?: string;
+  unit?: string;
+  page?: string | number;
+  limit?: string | number;
+}
+
+export interface PaginatedDepartmentMembersDto {
+  departmentId: string;
+  departmentName: string;
+  tenantId: string;
+  items: DepartmentMemberDto[];
+  total: number;
+  page: number;
+  limit: number;
+  totalPages: number;
 }
 
 interface SaasTenantPayload {
@@ -387,6 +425,175 @@ export class SaasController {
     const tenantId = user.tenantId || 'startop';
     await this.firestore.deleteTenantDocument(tenantId, WORKFLOWS_COLLECTION, id);
     return { success: true, deletedId: id };
+  }
+
+  // ===========================================================================
+  // MEMBROS DO DEPARTAMENTO COM ISOLAMENTO MULTI-TENANT (RNF07) E PAGINAÇÃO (#116)
+  // ===========================================================================
+
+  /**
+   * Lista os funcionários vinculados a um departamento da organização do usuário autenticado,
+   * retornando nome, cargo/papel e unidade com suporte a filtro e paginação (#116 / RNF07).
+   */
+  @Get('organizacao/departamentos/:departmentId/membros')
+  async getDepartmentMembers(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('departmentId') departmentId: string,
+    @Query() query: DepartmentMembersQueryDto = {},
+  ): Promise<PaginatedDepartmentMembersDto> {
+    if (!user?.tenantId && user?.role !== 'SUPER_USER') {
+      throw new ForbiddenException(
+        'RNF07: Contexto de organização (tenantId) ausente no token de autenticação.',
+      );
+    }
+
+    const requestedTenantId = typeof query.tenantId === 'string' ? query.tenantId.trim() : '';
+    if (
+      requestedTenantId &&
+      user.role !== 'SUPER_USER' &&
+      requestedTenantId !== user.tenantId
+    ) {
+      throw new ForbiddenException(
+        'RNF07: Acesso negado. Não é permitido consultar membros de departamento de outra organização.',
+      );
+    }
+
+    const tenantId =
+      user.role === 'SUPER_USER' && requestedTenantId
+        ? requestedTenantId
+        : user.tenantId || 'startop';
+
+    const deptIdClean = (departmentId || '').trim();
+    if (!deptIdClean) {
+      throw new BadRequestException('O identificador do departamento (departmentId) é obrigatório.');
+    }
+
+    const tenantDoc =
+      (await this.firestore.getTenantDocument<SaasTenantPayload>(
+        tenantId,
+        'organization',
+        'config',
+      )) ??
+      (await this.firestore.getTenantDocument<SaasTenantPayload>(
+        PLATFORM_TENANT_ID,
+        SAAS_TENANTS_COLLECTION,
+        tenantId,
+      ));
+
+    if (!tenantDoc || !tenantDoc.organization) {
+      throw new NotFoundException('Organização ou departamento não encontrado para o tenant ativo.');
+    }
+
+    const departments = Array.isArray(tenantDoc.organization.departments)
+      ? tenantDoc.organization.departments
+      : [];
+    const department = departments.find(
+      (d) =>
+        d.id === deptIdClean ||
+        d.code?.trim().toLowerCase() === deptIdClean.toLowerCase(),
+    );
+
+    if (!department) {
+      throw new NotFoundException(
+        `Departamento "${deptIdClean}" não encontrado na organização "${tenantId}".`,
+      );
+    }
+
+    const rawPage = Number(query.page ?? 1);
+    const rawLimit = Number(query.limit ?? 10);
+    if (
+      !Number.isFinite(rawPage) ||
+      rawPage < 1 ||
+      !Number.isFinite(rawLimit) ||
+      rawLimit < 1 ||
+      rawLimit > 100
+    ) {
+      throw new BadRequestException(
+        'Parâmetros de paginação inválidos: page deve ser >= 1 e limit entre 1 e 100.',
+      );
+    }
+    const page = Math.floor(rawPage);
+    const limit = Math.floor(rawLimit);
+
+    const search = String(query.search ?? query.q ?? '')
+      .trim()
+      .toLowerCase();
+    const roleFilter = String(query.role ?? '')
+      .trim()
+      .toUpperCase();
+    const unitFilter = String(query.unit ?? '')
+      .trim()
+      .toLowerCase();
+
+    const defaultUnit =
+      Array.isArray(department.units) && department.units.length > 0
+        ? department.units[0]
+        : 'Matriz Corporativa SP';
+
+    const employees = Array.isArray(tenantDoc.organization.employees)
+      ? tenantDoc.organization.employees
+      : [];
+
+    const membersOfDept: DepartmentMemberDto[] = employees
+      .filter(
+        (emp) =>
+          emp.departmentId === department.id ||
+          emp.departmentName?.trim().toLowerCase() === department.name.trim().toLowerCase(),
+      )
+      .map((emp) => ({
+        id: emp.id,
+        employeeCode: emp.employeeCode,
+        fullName: emp.fullName,
+        email: emp.email,
+        jobTitle: emp.jobTitle,
+        role: emp.role,
+        unit: emp.unit?.trim() || defaultUnit,
+        departmentId: department.id,
+        departmentName: department.name,
+        status: emp.status,
+        approvalLimit: Number(emp.approvalLimit ?? 0),
+      }));
+
+    const filtered = membersOfDept.filter((member) => {
+      if (roleFilter && roleFilter !== 'TODOS' && member.role.toUpperCase() !== roleFilter) {
+        return false;
+      }
+      if (
+        unitFilter &&
+        unitFilter !== 'todas' &&
+        unitFilter !== 'todos' &&
+        member.unit.toLowerCase() !== unitFilter
+      ) {
+        return false;
+      }
+      if (search) {
+        const matches =
+          member.fullName.toLowerCase().includes(search) ||
+          member.jobTitle.toLowerCase().includes(search) ||
+          member.role.toLowerCase().includes(search) ||
+          member.unit.toLowerCase().includes(search) ||
+          member.email.toLowerCase().includes(search) ||
+          member.employeeCode.toLowerCase().includes(search);
+        if (!matches) return false;
+      }
+      return true;
+    });
+
+    const total = filtered.length;
+    const totalPages = Math.max(1, Math.ceil(total / limit));
+    const offset = (page - 1) * limit;
+    const items = filtered.slice(offset, offset + limit);
+
+    return {
+      departmentId: department.id,
+      departmentName: department.name,
+      tenantId,
+      items,
+      total,
+      page,
+      limit,
+      totalPages,
+    };
   }
 
   /**

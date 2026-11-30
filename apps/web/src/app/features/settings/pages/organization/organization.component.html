@@ -489,11 +489,13 @@
 
             <!-- Colaboradores que fazem parte deste departamento -->
             @if (expandedDepartmentId() === dept.id) {
-              <div class="dept-expanded-panel">
+              @let membersPage = getDepartmentMembersPaginated(dept.id);
+              @let totalAllMembers = getDepartmentEmployees(dept.id).length;
+              <div class="dept-expanded-panel" data-testid="dept-expanded-panel">
                 <div class="panel-header">
                   <div class="panel-header-title">
                     <span class="material-symbols-rounded">group</span>
-                    <span>Colaboradores em {{ dept.name }} ({{ getDepartmentEmployees(dept.id).length }})</span>
+                    <span>Colaboradores em {{ dept.name }} ({{ totalAllMembers }})</span>
                   </div>
                   <button
                     type="button"
@@ -505,35 +507,94 @@
                   </button>
                 </div>
 
-                @if (getDepartmentEmployees(dept.id).length > 0) {
-                  <div class="dept-members-grid">
-                    @for (emp of getDepartmentEmployees(dept.id); track emp.id) {
-                      <div class="dept-member-card">
-                        <span class="member-avatar">{{ employeeInitials(emp.fullName) }}</span>
-                        <div class="member-info">
-                          <strong class="member-name">{{ emp.fullName }}</strong>
-                          <span class="member-job">{{ emp.jobTitle }}</span>
-                          <span class="member-email">{{ emp.email }}</span>
+                @if (totalAllMembers > 0) {
+                  <div class="dept-members-filters">
+                    <input
+                      type="text"
+                      class="settings-input dept-member-search"
+                      placeholder="Filtrar membro por nome, cargo, papel ou unidade..."
+                      [ngModel]="deptMemberSearch()"
+                      (ngModelChange)="setDeptMemberSearch($event)"
+                      aria-label="Filtrar membros do departamento"
+                    />
+                    <select
+                      class="settings-select dept-member-filter-select"
+                      [ngModel]="deptMemberUnitFilter()"
+                      (ngModelChange)="setDeptMemberUnitFilter($event)"
+                      aria-label="Filtrar membros por unidade"
+                    >
+                      <option value="TODAS">Todas as unidades</option>
+                      @for (u of getDepartmentAvailableUnits(dept); track u) {
+                        <option [value]="u">{{ u }}</option>
+                      }
+                    </select>
+                  </div>
+
+                  @if (membersPage.items.length > 0) {
+                    <div class="dept-members-grid" data-testid="dept-members-grid">
+                      @for (emp of membersPage.items; track emp.id) {
+                        <div class="dept-member-card" data-testid="dept-member-card">
+                          <span class="member-avatar">{{ employeeInitials(emp.fullName) }}</span>
+                          <div class="member-info">
+                            <strong class="member-name" data-testid="member-name">{{ emp.fullName }}</strong>
+                            <span class="member-job" data-testid="member-job">{{ emp.jobTitle }}</span>
+                            <span class="member-unit" data-testid="member-unit">
+                              <span class="material-symbols-rounded" style="font-size: 13px; vertical-align: middle">location_on</span>
+                              {{ emp.unit }}
+                            </span>
+                            <span class="member-email">{{ emp.email }}</span>
+                          </div>
+                          <div class="member-badge-col">
+                            <span class="role-pill" data-testid="member-role">{{ emp.role }}</span>
+                            <span class="limit-info">
+                              {{ emp.approvalLimit > 0 ? formatCurrency(emp.approvalLimit) : 'Sem alçada' }}
+                            </span>
+                          </div>
+                          <button
+                            type="button"
+                            class="btn-settings ghost"
+                            title="Editar este colaborador"
+                            (click)="editMemberById(emp.id)"
+                          >
+                            <span class="material-symbols-rounded" style="font-size: 18px">edit</span>
+                          </button>
                         </div>
-                        <div class="member-badge-col">
-                          <span class="role-pill">{{ emp.role }}</span>
-                          <span class="limit-info">
-                            {{ emp.approvalLimit > 0 ? formatCurrency(emp.approvalLimit) : 'Sem alçada' }}
-                          </span>
+                      }
+                    </div>
+
+                    @if (membersPage.totalPages > 1) {
+                      <div class="dept-members-pagination" data-testid="dept-members-pagination">
+                        <span class="pagination-summary">
+                          Página {{ membersPage.page }} de {{ membersPage.totalPages }} ({{ membersPage.total }} membro(s))
+                        </span>
+                        <div class="pagination-buttons">
+                          <button
+                            type="button"
+                            class="btn-settings ghost"
+                            [disabled]="membersPage.page <= 1"
+                            (click)="changeDeptMemberPage(membersPage.page - 1, membersPage.totalPages)"
+                          >
+                            Anterior
+                          </button>
+                          <button
+                            type="button"
+                            class="btn-settings ghost"
+                            [disabled]="membersPage.page >= membersPage.totalPages"
+                            (click)="changeDeptMemberPage(membersPage.page + 1, membersPage.totalPages)"
+                          >
+                            Próxima
+                          </button>
                         </div>
-                        <button
-                          type="button"
-                          class="btn-settings ghost"
-                          title="Editar este colaborador"
-                          (click)="editEmployee(emp); selectTab('employees')"
-                        >
-                          <span class="material-symbols-rounded" style="font-size: 18px">edit</span>
-                        </button>
                       </div>
                     }
-                  </div>
+                  } @else {
+                    <div class="dept-empty-members" data-testid="dept-empty-members">
+                      <span class="material-symbols-rounded">search_off</span>
+                      <span>Nenhum membro encontrado para o filtro selecionado neste departamento.</span>
+                    </div>
+                  }
                 } @else {
-                  <div class="dept-empty-members">
+                  <div class="dept-empty-members" data-testid="dept-empty-members">
                     <span class="material-symbols-rounded">group_off</span>
                     <span>Nenhum colaborador alocado neste departamento ainda.</span>
                   </div>

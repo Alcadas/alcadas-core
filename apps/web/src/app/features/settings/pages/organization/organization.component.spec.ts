@@ -130,4 +130,63 @@ describe('OrganizationComponent', () => {
     expect(settingsService.organization().policies.autoApproveBelow).toBe(1000);
     expect(settingsService.organization().policies.defaultSlaHours).toBe(12);
   });
+
+  describe('#116: membros do departamento (nome, cargo/papel, unidade), estado vazio e isolamento RNF07', () => {
+    const elemento = () => fixture.nativeElement as HTMLElement;
+
+    it('ao abrir um departamento com colaboradores, exibe nome, cargo/papel e unidade de cada membro', () => {
+      component.selectTab('departments');
+      component.toggleDepartmentExpansion('dep-op');
+      fixture.detectChanges();
+
+      const cards = elemento().querySelectorAll('[data-testid="dept-member-card"]');
+      expect(cards.length).toBeGreaterThan(0);
+
+      const primeiroNome = cards[0].querySelector('[data-testid="member-name"]')?.textContent?.trim();
+      const primeiroCargo = cards[0].querySelector('[data-testid="member-job"]')?.textContent?.trim();
+      const primeiroPapel = cards[0].querySelector('[data-testid="member-role"]')?.textContent?.trim();
+      const primeiraUnidade = cards[0].querySelector('[data-testid="member-unit"]')?.textContent?.trim();
+
+      expect(primeiroNome).toBeTruthy();
+      expect(primeiroCargo).toBeTruthy();
+      expect(primeiroPapel).toBeTruthy();
+      expect(primeiraUnidade).toContain('Matriz Corporativa SP');
+    });
+
+    it('filtra e pagina membros dentro do departamento aberto', () => {
+      component.selectTab('departments');
+      component.toggleDepartmentExpansion('dep-op');
+      component.setDeptMemberUnitFilter('Filial Curitiba');
+      fixture.detectChanges();
+
+      const cards = elemento().querySelectorAll('[data-testid="dept-member-card"]');
+      expect(cards.length).toBe(1);
+      expect(cards[0].textContent).toContain('Ana Clara Souza');
+      expect(cards[0].textContent).toContain('Filial Curitiba');
+    });
+
+    it('exibe estado vazio claro quando o departamento não possui membros', () => {
+      component.selectTab('departments');
+      // dep-rh (Recursos Humanos) não possui membros alocados por padrão
+      component.toggleDepartmentExpansion('dep-rh');
+      fixture.detectChanges();
+
+      const emptyBox = elemento().querySelector('[data-testid="dept-empty-members"]');
+      expect(emptyBox).not.toBeNull();
+      expect(emptyBox?.textContent).toContain(
+        'Nenhum colaborador alocado neste departamento ainda.',
+      );
+    });
+
+    it('respeita o isolamento por organização (RNF07) ao listar membros de departamento', () => {
+      // Membros da Nagoya Corp (nag-dep-dir) não aparecem no tenant ativo startop
+      const resultadoCruzado = settingsService.getDepartmentMembers('nag-dep-dir');
+      expect(resultadoCruzado.items).toEqual([]);
+      expect(resultadoCruzado.total).toBe(0);
+
+      expect(() =>
+        settingsService.getDepartmentMembers('nag-dep-dir', { tenantId: 'nagoya-corp' }),
+      ).toThrow(/RNF07/);
+    });
+  });
 });

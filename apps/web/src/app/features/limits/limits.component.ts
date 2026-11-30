@@ -34,22 +34,12 @@ export class LimitsComponent {
   // Identificação e Metadados de Edição do Fluxo
   readonly currentRuleId = signal<string | null>(null);
   readonly currentRuleTitle = signal<string>('Fluxo de Compras & Capex de TI');
-  readonly flowDepartment = signal<string>('Tecnologia da Informação');
+  readonly flowDepartment = signal<string>('Tecnologia & Infraestrutura');
   readonly flowCompany = signal<string>('Matriz Corporativa SP');
   readonly flowCategory = signal<string>('Licenciamento & Cloud');
   readonly flowStatus = signal<'ATIVO' | 'RASCUNHO' | 'HOMOLOGACAO'>('ATIVO');
   readonly flowThreshold = signal<number>(150000);
   readonly flowVersion = signal<string>('v2.4');
-
-  // Departamentos e Unidades para Seleção
-  readonly departmentsList = [
-    'Tecnologia da Informação',
-    'Compras & Suprimentos',
-    'Finanças & Controladoria',
-    'Recursos Humanos',
-    'Jurídico & Compliance',
-    'Operações & Logística',
-  ];
 
   readonly companiesList = [
     'Matriz Corporativa SP',
@@ -57,6 +47,30 @@ export class LimitsComponent {
     'Filial Curitiba',
     'Todas as Unidades (Global)',
   ];
+
+  /**
+   * Departamentos disponíveis filtrados estritamente pela Unidade selecionada (`flowCompany`)
+   * e pelo tenant ativo (RNF07 / Issue #110).
+   */
+  readonly availableDepartments = computed<string[]>(() => {
+    const unit = this.flowCompany();
+    const fromTenant = this.limitsService
+      .getDepartmentsByUnit(unit)
+      .map((d) => d.name);
+    return Array.from(new Set(fromTenant));
+  });
+
+  get departmentsList(): string[] {
+    return this.availableDepartments();
+  }
+
+  onCompanyChange(novaUnidade: string): void {
+    this.flowCompany.set(novaUnidade);
+    const permitidos = this.availableDepartments();
+    if (!permitidos.includes(this.flowDepartment())) {
+      this.flowDepartment.set(permitidos[0] ?? '');
+    }
+  }
 
   readonly categoriesList = [
     'Licenciamento & Cloud',
@@ -445,8 +459,19 @@ export class LimitsComponent {
       const rule = this.limitsService.getRuleById(id);
       if (rule) {
         this.currentRuleTitle.set(rule.title);
-        if (rule.department) this.flowDepartment.set(rule.department);
-        if (rule.locationOrCenter) this.flowCompany.set(rule.locationOrCenter);
+        const ruleUnit =
+          rule.company ||
+          (rule.locationOrCenter && this.companiesList.includes(rule.locationOrCenter)
+            ? rule.locationOrCenter
+            : 'Matriz Corporativa SP');
+        this.flowCompany.set(ruleUnit);
+
+        const permitidos = this.availableDepartments();
+        if (rule.department && permitidos.includes(rule.department)) {
+          this.flowDepartment.set(rule.department);
+        } else {
+          this.flowDepartment.set(permitidos[0] ?? '');
+        }
         if (rule.category) this.flowCategory.set(rule.category);
         if (rule.status) {
           this.flowStatus.set(

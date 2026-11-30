@@ -423,4 +423,75 @@ describe('RequestsComponent', () => {
       expect(component.isCreateModalOpen()).toBe(false);
     });
   });
+
+  describe('reenvio após ajuste e bloqueio acima do limite (US-11 / Issue #109)', () => {
+    beforeEach(() => {
+      usuario = { id: 'ana', email: 'ana@startop.test', role: 'SOLICITANTE', tenantId: 'startop' };
+      iniciar();
+      responderCarga([
+        solicitacaoDaApi({
+          id: 'sol-109',
+          solicitanteId: 'ana',
+          status: 'EM_AJUSTE',
+          valor: 10000,
+          categoria: 'EQUIPAMENTOS',
+          justificativa: 'Equipamentos de rede',
+          versao: 2,
+        }),
+      ]);
+    });
+
+    it('bloqueia o reenvio quando a API retorna 422 (valor acima do limite), mantém o modal aberto e status EM_AJUSTE', () => {
+      const item = component.filteredRequests()[0];
+      component.openEditModal(item);
+      component.editFormValor.set(20000);
+      component.editFormJustificativa.set('Tentativa de reenviar com R$ 20.000');
+
+      component.saveEditRequest();
+
+      const req = http.expectOne('/api/solicitacoes/sol-109');
+      expect(req.request.method).toBe('PUT');
+      expect(req.request.body).toMatchObject({ valor: 20000 });
+      req.flush(
+        {
+          statusCode: 422,
+          error: 'VALOR_ACIMA_DO_LIMITE',
+          message: 'Reenvio bloqueado: valor acima do limite permitido para a alçada (solicitado: R$ 20000.00, limite: R$ 10000.00).',
+        },
+        { status: 422, statusText: 'Unprocessable Entity' },
+      );
+
+      expect(component.isEditModalOpen()).toBe(true);
+      expect(component.editFormErrors()['geral']).toContain('valor acima do limite');
+      expect(component.editFormErrors()['valor']).toContain('valor acima do limite');
+      expect(component.filteredRequests()[0].status).toBe('EM_AJUSTE');
+    });
+
+    it('permite o reenvio quando o valor está dentro do limite (R$ 9.000), fecha o modal e volta para PENDENTE', () => {
+      const item = component.filteredRequests()[0];
+      component.openEditModal(item);
+      component.editFormValor.set(9000);
+      component.editFormJustificativa.set('Valor renegociado para R$ 9.000 dentro do limite');
+
+      component.saveEditRequest();
+
+      const req = http.expectOne('/api/solicitacoes/sol-109');
+      expect(req.request.method).toBe('PUT');
+      expect(req.request.body).toMatchObject({ valor: 9000 });
+      req.flush(
+        solicitacaoDaApi({
+          id: 'sol-109',
+          solicitanteId: 'ana',
+          status: 'PENDENTE',
+          valor: 9000,
+          versao: 3,
+        }),
+      );
+
+      expect(component.isEditModalOpen()).toBe(false);
+      expect(component.filteredRequests()[0].status).toBe('PENDENTE');
+      expect(component.filteredRequests()[0].valor).toBe(9000);
+      expect(component.toastMessage()).toContain('atualizada e reenviada com sucesso');
+    });
+  });
 });

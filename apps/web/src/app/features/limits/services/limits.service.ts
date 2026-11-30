@@ -10,6 +10,7 @@ import {
 import { AuthService } from '../../../core/auth/auth.service';
 import { APP_CONFIG } from '../../../core/config/app-config';
 import { SettingsService } from '../../settings/services/settings.service';
+import { OrganizationDepartment } from '../../settings/models/organization.model';
 import { LimitRuleItem, LimitRuleStatus, RuleTemplateItem, WorkflowNode } from '../limits.models';
 import {
   calculateCeilingFromNodes,
@@ -239,6 +240,29 @@ export class LimitsService {
   readonly departments = computed(
     () => this.settingsService?.organization().departments ?? [],
   );
+
+  /**
+   * Retorna apenas os departamentos da organização ativa (isolamento por tenant — RNF07)
+   * que estão efetivamente associados à unidade/filial informada (modelagem N:N — Issue #110).
+   */
+  getDepartmentsByUnit(unit?: string | null): OrganizationDepartment[] {
+    const allDepts = this.departments();
+    const trimmed = (unit ?? '').trim();
+    if (!trimmed || trimmed === 'Todas as Unidades (Global)') {
+      return allDepts;
+    }
+
+    return allDepts.filter((dept) => {
+      const associatedUnits =
+        Array.isArray(dept.units) && dept.units.length > 0
+          ? dept.units
+          : ['Matriz Corporativa SP'];
+      return (
+        associatedUnits.includes(trimmed) ||
+        associatedUnits.includes('Todas as Unidades (Global)')
+      );
+    });
+  }
 
   private getInitialSeedRules(): LimitRuleItem[] {
     const tiModel = MODELOS_REGRAS_ALCADA.find((m) => m.id === 'aquisicao-equipamentos-ti');

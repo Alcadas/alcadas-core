@@ -1,4 +1,4 @@
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { AuthenticatedUser, MODELOS_REGRAS_ALCADA } from '@alcadas-core/models';
 import { FirestoreService } from '../database/firestore.service';
 import { AlcadasService } from './alcadas.service';
@@ -10,16 +10,19 @@ describe('SaasController — PUT /organizacao/fluxos (#69)', () => {
   let setTenantDocument: jest.Mock;
   let listTenantCollection: jest.Mock;
   let deleteTenantDocument: jest.Mock;
+  let getTenantDocument: jest.Mock;
   let controller: SaasController;
 
   beforeEach(() => {
     setTenantDocument = jest.fn().mockResolvedValue(undefined);
     listTenantCollection = jest.fn().mockResolvedValue([]);
     deleteTenantDocument = jest.fn().mockResolvedValue(true);
+    getTenantDocument = jest.fn().mockResolvedValue(null);
     const firestore = {
       setTenantDocument,
       listTenantCollection,
       deleteTenantDocument,
+      getTenantDocument,
     } as unknown as FirestoreService;
     controller = new SaasController(
       firestore,
@@ -97,5 +100,157 @@ describe('SaasController — PUT /organizacao/fluxos (#69)', () => {
     const res = await controller.deleteTenantWorkflow(user, 'wf-remove-target');
     expect(res).toEqual({ success: true, deletedId: 'wf-remove-target' });
     expect(deleteTenantDocument).toHaveBeenCalledWith('tenant-a', 'workflows', 'wf-remove-target');
+  });
+
+  describe('GET /organizacao/departamentos/:departmentId/membros (#116 / RNF07)', () => {
+    const mockTenantDoc = {
+      tenantId: 'tenant-a',
+      organization: {
+        departments: [
+          {
+            id: 'dep-op',
+            code: 'OPE',
+            name: 'Operações & Logística',
+            costCenter: 'CC-402',
+            monthlyBudget: 290000,
+            managerName: 'Mariana Alves',
+            color: '#ec4899',
+            units: ['Matriz Corporativa SP', 'Filial Curitiba'],
+          },
+          {
+            id: 'dep-rh',
+            code: 'RH',
+            name: 'Recursos Humanos',
+            costCenter: 'CC-103',
+            monthlyBudget: 220000,
+            managerName: 'Ana Paula',
+            color: '#8b5cf6',
+            units: ['Matriz Corporativa SP'],
+          },
+        ],
+        employees: [
+          {
+            id: 'emp-1',
+            employeeCode: 'STP-0018',
+            fullName: 'Mariana Alves Rocha',
+            email: 'mariana.alves@startop.com.br',
+            phone: '+55 (61) 99812-4410',
+            jobTitle: 'Diretora de Operações (COO)',
+            role: 'DIRETOR',
+            departmentId: 'dep-op',
+            departmentName: 'Operações & Logística',
+            unit: 'Matriz Corporativa SP',
+            approvalLimit: 200000,
+            status: 'ATIVO',
+            joinedAt: '05/01/2022',
+            password: 'senha-secreta-nao-expor',
+          },
+          {
+            id: 'emp-2',
+            employeeCode: 'STP-0203',
+            fullName: 'Ana Clara Souza',
+            email: 'ana.souza@startop.com.br',
+            phone: '+55 (61) 99123-7741',
+            jobTitle: 'Analista de Suprimentos Pleno',
+            role: 'SOLICITANTE',
+            departmentId: 'dep-op',
+            departmentName: 'Operações & Logística',
+            unit: 'Filial Curitiba',
+            approvalLimit: 0,
+            status: 'ATIVO',
+            joinedAt: '03/06/2024',
+          },
+          {
+            id: 'emp-3',
+            employeeCode: 'STP-0002',
+            fullName: 'Gerente Operacional',
+            email: 'gerente@startop.com.br',
+            phone: '+55 (61) 99100-0002',
+            jobTitle: 'Gerente Departamental',
+            role: 'GERENTE',
+            departmentId: 'dep-op',
+            departmentName: 'Operações & Logística',
+            approvalLimit: 75000,
+            status: 'ATIVO',
+            joinedAt: '01/01/2026',
+          },
+        ],
+      },
+    };
+
+    beforeEach(() => {
+      getTenantDocument.mockImplementation((tenantId: string) =>
+        Promise.resolve(tenantId === 'tenant-a' ? mockTenantDoc : null),
+      );
+    });
+
+    it('lista membros do departamento com nome, cargo/papel e unidade, sem expor senha (RNF09)', async () => {
+      const res = await controller.getDepartmentMembers(user, 'dep-op', {});
+
+      expect(res.tenantId).toBe('tenant-a');
+      expect(res.departmentId).toBe('dep-op');
+      expect(res.departmentName).toBe('Operações & Logística');
+      expect(res.total).toBe(3);
+      expect(res.items).toHaveLength(3);
+      expect(res.items[0]).toEqual(
+        expect.objectContaining({
+          fullName: 'Mariana Alves Rocha',
+          jobTitle: 'Diretora de Operações (COO)',
+          role: 'DIRETOR',
+          unit: 'Matriz Corporativa SP',
+        }),
+      );
+      expect((res.items[0] as unknown as Record<string, unknown>)['password']).toBeUndefined();
+      // Fallback para a unidade principal do departamento quando o funcionário não tem unit explícito
+      expect(res.items[2].unit).toBe('Matriz Corporativa SP');
+    });
+
+    it('aplica paginação e filtros por busca, papel e unidade', async () => {
+      const pagina1 = await controller.getDepartmentMembers(user, 'dep-op', {
+        page: 1,
+        limit: 2,
+      });
+      expect(pagina1.items).toHaveLength(2);
+      expect(pagina1.total).toBe(3);
+      expect(pagina1.totalPages).toBe(2);
+
+      const filtradoUnidade = await controller.getDepartmentMembers(user, 'dep-op', {
+        unit: 'Filial Curitiba',
+      });
+      expect(filtradoUnidade.total).toBe(1);
+      expect(filtradoUnidade.items[0].fullName).toBe('Ana Clara Souza');
+
+      const filtradoRole = await controller.getDepartmentMembers(user, 'dep-op', {
+        role: 'GERENTE',
+      });
+      expect(filtradoRole.total).toBe(1);
+      expect(filtradoRole.items[0].fullName).toBe('Gerente Operacional');
+
+      const filtradoBusca = await controller.getDepartmentMembers(user, 'dep-op', {
+        search: 'Suprimentos',
+      });
+      expect(filtradoBusca.total).toBe(1);
+      expect(filtradoBusca.items[0].id).toBe('emp-2');
+    });
+
+    it('retorna lista vazia para departamento sem membros', async () => {
+      const res = await controller.getDepartmentMembers(user, 'dep-rh', {});
+      expect(res.departmentId).toBe('dep-rh');
+      expect(res.total).toBe(0);
+      expect(res.items).toEqual([]);
+      expect(res.totalPages).toBe(1);
+    });
+
+    it('bloqueia acesso a departamento de outra organização (isolamento multi-tenant RNF07)', async () => {
+      await expect(
+        controller.getDepartmentMembers(user, 'dep-op', { tenantId: 'tenant-b' }),
+      ).rejects.toBeInstanceOf(ForbiddenException);
+    });
+
+    it('retorna 404 para departamento inexistente na organização do usuário', async () => {
+      await expect(
+        controller.getDepartmentMembers(user, 'dep-inexistente', {}),
+      ).rejects.toBeInstanceOf(NotFoundException);
+    });
   });
 });
