@@ -1,5 +1,10 @@
 import {
+  CATEGORIAS_SOLICITACAO,
+  descreverOrigemFluxo,
+  normalizarCategoriaFluxo,
   FaixaRegraAlcada,
+  OrigemFluxo,
+  resolverFluxoPorCategoria,
   ModeloRegraAlcada,
   QuorumRegra,
   rotuloPapelAprovador,
@@ -69,7 +74,7 @@ export function buildWorkflowNodesFromFaixas(
     type: 'TRIGGER',
     title: `Início: ${options?.ruleTitle || 'Solicitação de Alçada'}`,
     subtitle: `Gatilho disparado para o centro de custo ${costCenter}`,
-    tag: `Origem: ${category}`,
+    tag: `Categoria: ${CATEGORIAS_SOLICITACAO.find((c) => c.id === normalizarCategoriaFluxo(category))?.label ?? category}`,
     tagColor: '#3B82F6',
     icon: 'play_arrow',
     isNew,
@@ -313,6 +318,9 @@ export interface ResultadoAvaliacaoFluxo {
   aprovado: boolean;
   fluxoId: string;
   fluxoNome: string;
+  /** Como o fluxo foi escolhido (#119). */
+  origemFluxo: OrigemFluxo;
+  origemLabel: string;
   status: 'PENDENTE' | 'EM_AJUSTE';
   statusLabel: string;
   statusIcon: string;
@@ -356,39 +364,34 @@ export function avaliarSolicitacaoNoFluxo(
   const regrasAtivas = regrasDisponiveis.filter((r) => r.status === 'ACTIVE');
   const pool = regrasAtivas.length > 0 ? regrasAtivas : regrasDisponiveis;
 
+  // A categoria decide o fluxo, com a mesma regra da API (#119). Um fluxoId explícito
+  // só vale para reavaliar uma solicitação que já está nesse fluxo.
   let fluxo = input.fluxoId ? pool.find((r) => r.id === input.fluxoId) : undefined;
+  let origemFluxo: OrigemFluxo = fluxo ? 'CATEGORIA' : 'PADRAO';
 
-  if (!fluxo && input.centroCustoId) {
-    const ccNorm = input.centroCustoId.toLowerCase();
-    fluxo = pool.find((r) => {
+  if (!fluxo) {
+    const ccNorm = (input.centroCustoId || '').toLowerCase();
+    const deptNorm = (input.departamento || '').toLowerCase();
+    const resolucao = resolverFluxoPorCategoria(regrasDisponiveis, input.categoria, (r) => {
       const matchCenter =
-        r.locationOrCenter?.toLowerCase().includes(ccNorm) ||
-        r.department?.toLowerCase().includes(ccNorm);
-      const matchTrigger = r.nodes?.some(
-        (n) =>
-          n.type === 'TRIGGER' &&
-          typeof n.config?.costCenter === 'string' &&
-          n.config.costCenter.toLowerCase().includes(ccNorm),
-      );
-      return matchCenter || matchTrigger;
+        Boolean(ccNorm) &&
+        (r.locationOrCenter?.toLowerCase().includes(ccNorm) ||
+          r.nodes?.some(
+            (n) =>
+              n.type === 'TRIGGER' &&
+              typeof n.config?.costCenter === 'string' &&
+              n.config.costCenter.toLowerCase().includes(ccNorm),
+          ));
+      const matchDept = Boolean(deptNorm) && r.department?.toLowerCase().includes(deptNorm);
+      return Boolean(matchCenter || matchDept);
     });
+    fluxo = resolucao.fluxo ?? undefined;
+    origemFluxo = resolucao.origem;
   }
 
-  if (!fluxo && input.departamento) {
-    const deptNorm = input.departamento.toLowerCase();
-    fluxo = pool.find((r) => r.department?.toLowerCase().includes(deptNorm));
-  }
-
-  if (!fluxo && input.categoria) {
-    fluxo = pool.find((r) => r.category === input.categoria);
-  }
-
-  if (!fluxo && pool.length > 0) {
-    fluxo = pool[0];
-  }
-
-  const fluxoId = fluxo?.id || 'wf-auto';
-  const fluxoNome = fluxo?.title || 'Fluxo Corporativo de Alçadas';
+  const fluxoId = fluxo?.id || 'wf-padrao';
+  const fluxoNome = fluxo?.title || 'Esteira padrão de alçadas';
+  const origemLabel = descreverOrigemFluxo(origemFluxo, input.categoria);
 
   // 2. Extrai o teto e regras de valor do fluxo
   let tetoMaximo: number | undefined = undefined;
@@ -431,6 +434,8 @@ export function avaliarSolicitacaoNoFluxo(
       aprovado: false,
       fluxoId,
       fluxoNome,
+      origemFluxo,
+      origemLabel,
       status: 'EM_AJUSTE',
       statusLabel: 'Ajuste solicitado',
       statusIcon: 'edit_note',
@@ -473,6 +478,8 @@ export function avaliarSolicitacaoNoFluxo(
     aprovado: true,
     fluxoId,
     fluxoNome,
+    origemFluxo,
+    origemLabel,
     status: 'PENDENTE',
     statusLabel: 'Em análise',
     statusIcon: 'hourglass_top',

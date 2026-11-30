@@ -439,6 +439,16 @@
             <div class="meta-item">
               <span class="meta-label">Alçada</span>
               <span class="meta-val font-semibold">{{ req.fluxoDestinado.nome }}</span>
+              @if (req.fluxoDestinado.origemLabel) {
+                <span
+                  class="meta-origin"
+                  [class.is-default]="req.fluxoDestinado.origem === 'PADRAO'"
+                  [style.--origin-color]="req.categoriaColor"
+                >
+                  <span class="material-symbols-rounded" aria-hidden="true">{{ req.categoriaIcon }}</span>
+                  {{ req.fluxoDestinado.origemLabel }}
+                </span>
+              }
             </div>
             <div class="meta-item">
               <span class="meta-label">Solicitante</span>

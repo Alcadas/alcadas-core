@@ -6,6 +6,7 @@ import { TrilhaAuditoria } from './trilha';
 import { FiltroListagem, ISolicitacoesRepository, SOLICITACOES_REPOSITORY } from './solicitacoes.repository';
 import { FirestoreService } from '../database/firestore.service';
 import { UsuarioAutenticado } from '../auth/usuario-autenticado';
+import { OrigemFluxo, resolverFluxoPorCategoria } from '@alcadas-core/models';
 
 @Injectable()
 export class SolicitacoesService {
@@ -22,39 +23,30 @@ export class SolicitacoesService {
     etapaAtual: number;
     aprovadorEsperadoPapel: string;
     aprovadorEsperadoNivel: 'N1' | 'N2' | 'N3';
+    origemFluxo: OrigemFluxo;
     violouTeto?: boolean;
     tetoMaximo?: number;
   }> {
-    // 1. Se o dto já trouxe fluxoId explícito do catálogo do frontend
-    if (dto.fluxoId && dto.fluxoNome) {
-      const totalEtapas = dto.valor > 5000 ? 3 : dto.valor > 1000 ? 2 : 1;
-      return {
-        fluxoId: dto.fluxoId,
-        fluxoNome: dto.fluxoNome,
-        totalEtapas,
-        etapaAtual: 1,
-        aprovadorEsperadoPapel: 'APROVADOR_N1',
-        aprovadorEsperadoNivel: 'N1',
-      };
-    }
-
-    // 2. Busca fluxos ativos customizados salvos no Firestore do tenant
+    // 1. A categoria escolhida decide o fluxo (#119). O fluxoId/fluxoNome enviados pelo
+    //    cliente são ignorados: quem escolhe o fluxo (e o teto) é a regra do tenant.
     if (this.firestore) {
       try {
         const workflows = await this.firestore.listTenantCollection<Record<string, unknown>>(
           tenantId,
           'workflows',
         );
-        const ativo = workflows.find((w) => {
-          if (w['status'] !== 'ACTIVE') return false;
-          const config = (w['config'] as Record<string, unknown>) ?? {};
-          if (config['costCenter'] && config['costCenter'] === dto.centroCustoId) return true;
-          if (config['category'] && config['category'] === dto.categoria) return true;
-          return true;
+        const centro = (dto.centroCustoId || '').toLowerCase().trim();
+        const { fluxo: ativo } = resolverFluxoPorCategoria(workflows, dto.categoria, (w) => {
+          if (!centro) return false;
+          return ['locationOrCenter', 'department', 'costCenter']
+            .map((campo) => String(w[campo] ?? '').toLowerCase())
+            .some((valor) => valor.includes(centro));
         });
 
         if (ativo) {
-          const ceiling = typeof ativo['ceilingAmount'] === 'number' ? ativo['ceilingAmount'] : Infinity;
+          const ceiling = typeof ativo['ceilingAmount'] === 'number' && ativo['ceilingAmount'] > 0
+            ? ativo['ceilingAmount']
+            : Infinity;
           const violouTeto = dto.valor > ceiling;
           const totalEtapas = Array.isArray(ativo['steps']) && ativo['steps'].length > 1
             ? ativo['steps'].length
@@ -62,6 +54,7 @@ export class SolicitacoesService {
           return {
             fluxoId: String(ativo['id'] ?? 'wf-custom'),
             fluxoNome: String(ativo['title'] ?? 'Fluxo Customizado de Alçada'),
+            origemFluxo: 'CATEGORIA',
             totalEtapas,
             etapaAtual: 1,
             aprovadorEsperadoPapel: 'APROVADOR_N1',
@@ -75,7 +68,8 @@ export class SolicitacoesService {
       }
     }
 
-    // 3. Esteira padrão do sistema por faixas de alçada (N1: <= 1.000, N2: <= 5.000, N3: > 5.000)
+    // 2. Categoria sem fluxo ativo: a solicitação segue a esteira padrão (não é bloqueada).
+    //    Faixas de alçada: N1 <= 1.000, N2 <= 5.000, N3 > 5.000.
     if (dto.valor <= 1000) {
       return {
         fluxoId: 'tier-n1',
@@ -84,6 +78,7 @@ export class SolicitacoesService {
         etapaAtual: 1,
         aprovadorEsperadoPapel: 'APROVADOR_N1',
         aprovadorEsperadoNivel: 'N1',
+        origemFluxo: 'PADRAO',
       };
     }
 
@@ -95,6 +90,7 @@ export class SolicitacoesService {
         etapaAtual: 1,
         aprovadorEsperadoPapel: 'APROVADOR_N1',
         aprovadorEsperadoNivel: 'N1',
+        origemFluxo: 'PADRAO',
       };
     }
 
@@ -105,6 +101,7 @@ export class SolicitacoesService {
       etapaAtual: 1,
       aprovadorEsperadoPapel: 'APROVADOR_N1',
       aprovadorEsperadoNivel: 'N1',
+      origemFluxo: 'PADRAO',
     };
   }
 
@@ -160,6 +157,7 @@ export class SolicitacoesService {
       versao: 1,
       fluxoId: fluxo.fluxoId,
       fluxoNome: fluxo.fluxoNome,
+      origemFluxo: fluxo.origemFluxo,
       totalEtapas: fluxo.totalEtapas,
       etapaAtual: fluxo.etapaAtual,
       aprovadorEsperadoPapel: fluxo.aprovadorEsperadoPapel,

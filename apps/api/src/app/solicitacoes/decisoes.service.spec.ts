@@ -525,6 +525,145 @@ describe('DecisoesService — decisões via máquina de estados', () => {
       expect(verificacao.status).toBe('INTEGRA');
     });
 
+    it('#119: reenvio que troca a categoria passa a usar o teto do fluxo da nova categoria', async () => {
+      await firestore.setTenantDocument(TENANT_A, 'workflows', 'ALC-SERV', {
+        id: 'ALC-SERV', status: 'ACTIVE', category: 'SERVICOS_TERCEIROS', ceilingAmount: 50000,
+      });
+      await firestore.setTenantDocument(TENANT_A, 'workflows', 'ALC-EQ', {
+        id: 'ALC-EQ', status: 'ACTIVE', category: 'EQUIPAMENTOS', ceilingAmount: 3000,
+      });
+      await firestore.setTenantDocument(TENANT_A, 'requests', 'sol-119-cat', {
+        id: 'sol-119-cat',
+        tenantId: TENANT_A,
+        centroCustoId: 'cc-clinica-centro',
+        solicitanteId: 'ana',
+        valor: 2000,
+        categoria: 'SERVICOS_TERCEIROS',
+        fluxoId: 'ALC-SERV',
+        tetoMaximo: 50000,
+        justificativa: 'Manutenção do aparelho de raio-x da unidade Centro',
+        status: 'PENDENTE',
+        versao: 1,
+        createdAt: '2026-10-27T10:00:00.000Z',
+        updatedAt: '2026-10-27T10:00:00.000Z',
+      });
+      await service.solicitarAjuste(aprovadorLimite10k, 'sol-119-cat', {
+        versao: 1,
+        motivo: 'Classificar a compra como equipamento e não como serviço',
+      });
+
+      await expect(
+        service.atualizarOuReenviarSolicitacao(ana, 'sol-119-cat', {
+          categoria: 'EQUIPAMENTOS',
+          valor: 4000,
+          justificativa: 'Reclassificado como equipamento conforme pedido do aprovador',
+        }),
+      ).rejects.toThrow(UnprocessableEntityException);
+    });
+
+    it('#119: reenvio que troca a categoria e respeita o novo teto persiste fluxoId, fluxoNome, origemFluxo e tetoMaximo atualizados', async () => {
+      await firestore.setTenantDocument(TENANT_A, 'workflows', 'ALC-SERV', {
+        id: 'ALC-SERV',
+        title: 'Fluxo de Serviços',
+        status: 'ACTIVE',
+        category: 'SERVICOS_TERCEIROS',
+        ceilingAmount: 50000,
+      });
+      await firestore.setTenantDocument(TENANT_A, 'workflows', 'ALC-EQ', {
+        id: 'ALC-EQ',
+        title: 'Fluxo de Equipamentos',
+        status: 'ACTIVE',
+        category: 'EQUIPAMENTOS',
+        ceilingAmount: 3000,
+      });
+      await firestore.setTenantDocument(TENANT_A, 'requests', 'sol-119-persist', {
+        id: 'sol-119-persist',
+        tenantId: TENANT_A,
+        centroCustoId: 'cc-clinica-centro',
+        solicitanteId: 'ana',
+        valor: 2000,
+        categoria: 'SERVICOS_TERCEIROS',
+        fluxoId: 'ALC-SERV',
+        fluxoNome: 'Fluxo de Serviços',
+        origemFluxo: 'CATEGORIA',
+        tetoMaximo: 50000,
+        justificativa: 'Manutenção do aparelho de raio-x da unidade Centro',
+        status: 'PENDENTE',
+        versao: 1,
+        createdAt: '2026-10-27T10:00:00.000Z',
+        updatedAt: '2026-10-27T10:00:00.000Z',
+      });
+      await service.solicitarAjuste(aprovadorLimite10k, 'sol-119-persist', {
+        versao: 1,
+        motivo: 'Classificar a compra como equipamento e não como serviço',
+      });
+
+      const reenviada = await service.atualizarOuReenviarSolicitacao(ana, 'sol-119-persist', {
+        categoria: 'EQUIPAMENTOS',
+        valor: 2500,
+        justificativa: 'Reclassificado como equipamento dentro do novo teto',
+      });
+
+      expect(reenviada.status).toBe('PENDENTE');
+      expect(reenviada.fluxoId).toBe('ALC-EQ');
+      expect(reenviada.fluxoNome).toBe('Fluxo de Equipamentos');
+      expect(reenviada.origemFluxo).toBe('CATEGORIA');
+      expect((reenviada as unknown as { tetoMaximo?: number | null }).tetoMaximo).toBe(3000);
+
+      const salva = await firestore.getTenantDocument<Record<string, unknown>>(
+        TENANT_A,
+        'requests',
+        'sol-119-persist',
+      );
+      expect(salva?.['fluxoId']).toBe('ALC-EQ');
+      expect(salva?.['fluxoNome']).toBe('Fluxo de Equipamentos');
+      expect(salva?.['origemFluxo']).toBe('CATEGORIA');
+      expect(salva?.['tetoMaximo']).toBe(3000);
+    });
+
+    it('#119: reenvio que troca para categoria sem fluxo ativo persiste esteira padrão e limpa o teto anterior', async () => {
+      await firestore.setTenantDocument(TENANT_A, 'workflows', 'ALC-SERV', {
+        id: 'ALC-SERV',
+        title: 'Fluxo de Serviços',
+        status: 'ACTIVE',
+        category: 'SERVICOS_TERCEIROS',
+        ceilingAmount: 50000,
+      });
+      await firestore.setTenantDocument(TENANT_A, 'requests', 'sol-119-padrao', {
+        id: 'sol-119-padrao',
+        tenantId: TENANT_A,
+        centroCustoId: 'cc-clinica-centro',
+        solicitanteId: 'ana',
+        valor: 800,
+        categoria: 'SERVICOS_TERCEIROS',
+        fluxoId: 'ALC-SERV',
+        fluxoNome: 'Fluxo de Serviços',
+        origemFluxo: 'CATEGORIA',
+        tetoMaximo: 50000,
+        justificativa: 'Compra de suprimentos diversos para clínica',
+        status: 'PENDENTE',
+        versao: 1,
+        createdAt: '2026-10-27T10:00:00.000Z',
+        updatedAt: '2026-10-27T10:00:00.000Z',
+      });
+      await service.solicitarAjuste(aprovadorLimite10k, 'sol-119-padrao', {
+        versao: 1,
+        motivo: 'Reclassificar despesa como material de escritório',
+      });
+
+      const reenviada = await service.atualizarOuReenviarSolicitacao(ana, 'sol-119-padrao', {
+        categoria: 'MATERIAL_ESCRITORIO',
+        valor: 800,
+        justificativa: 'Reclassificado para material de escritório conforme solicitado',
+      });
+
+      expect(reenviada.status).toBe('PENDENTE');
+      expect(reenviada.fluxoId).toBe('tier-n1');
+      expect(reenviada.fluxoNome).toBe('Alçada N1 — Coordenação');
+      expect(reenviada.origemFluxo).toBe('PADRAO');
+      expect((reenviada as unknown as { tetoMaximo?: number | null }).tetoMaximo).toBeNull();
+    });
+
     it('permite salvar edição acima do limite como rascunho (EM_AJUSTE), mas bloqueia no momento do reenvio', async () => {
       await criarSolicitacao('sol-109-rascunho', 10000);
       await service.solicitarAjuste(aprovadorLimite10k, 'sol-109-rascunho', {

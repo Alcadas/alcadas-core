@@ -61,6 +61,20 @@ describe('CreateRequestComponent', () => {
     expect(component.suggestedWorkflow().totalEtapas).toBeGreaterThanOrEqual(2);
   });
 
+  it('#119: mostra a categoria escolhida e de onde veio o fluxo aplicado', () => {
+    component.formValor.set(2000);
+    component.setCategory('SERVICOS_TERCEIROS');
+    fixture.detectChanges();
+
+    const fluxo = component.suggestedWorkflow();
+    expect(['CATEGORIA', 'PADRAO']).toContain(fluxo.origem);
+    expect(fluxo.origemLabel).toContain('Serviços de Terceiros');
+
+    const origem: HTMLElement = fixture.nativeElement.querySelector('[data-testid="origem-fluxo"]');
+    expect(origem.textContent).toContain('Serviços de Terceiros');
+    expect(origem.textContent).toContain(fluxo.origemLabel);
+  });
+
   it('should validate invalid submissions', () => {
     component.formTitulo.set('');
     component.formValor.set(0);

@@ -12,7 +12,9 @@ import {
   DecisaoAprovacaoDto,
   DecisaoRejeicaoDto,
   EloAuditoriaDto,
+  OrigemFluxo,
   SolicitacaoResponseDto,
+  resolverFluxoPorCategoria,
 } from '@alcadas-core/models';
 import { AuditoriaService, VerificacaoTrilhaResultado } from '../auditoria/auditoria.service';
 import { FirestoreService } from '../database/firestore.service';
@@ -225,12 +227,26 @@ export class DecisoesService {
       novaCategoria,
     );
 
+    const categoriaMudou = novaCategoria !== solicitacao.categoria;
+    const camposFluxoAtualizado = categoriaMudou
+      ? await this.resolverFluxoParaNovaCategoria(
+          user.tenantId,
+          novoCentroCustoId,
+          novaCategoria,
+          novoValor,
+        )
+      : {};
+
     const agora = new Date().toISOString();
 
     // Edição como rascunho mantém a solicitação em EM_AJUSTE sem transicionar para PENDENTE (#109).
     if (dto.rascunho === true) {
-      const rascunhoSalvo: SolicitacaoResponseDto & { limiteAlcada?: number } = {
+      const rascunhoSalvo: SolicitacaoResponseDto & {
+        limiteAlcada?: number | null;
+        tetoMaximo?: number | null;
+      } = {
         ...solicitacao,
+        ...camposFluxoAtualizado,
         centroCustoId: novoCentroCustoId,
         categoria: novaCategoria,
         valor: novoValor,
@@ -372,8 +388,12 @@ export class DecisoesService {
       ? 'Suspeita de duplicidade detectada em intervalo inferior a 7 dias.'
       : null;
 
-    const atualizada: SolicitacaoResponseDto = {
+    const atualizada: SolicitacaoResponseDto & {
+      limiteAlcada?: number | null;
+      tetoMaximo?: number | null;
+    } = {
       ...solicitacao,
+      ...camposFluxoAtualizado,
       centroCustoId: novoCentroCustoId,
       categoria: novaCategoria,
       valor: novoValor,
@@ -666,6 +686,85 @@ export class DecisoesService {
   }
 
   /**
+   * Recalcula fluxo, origem e teto quando o reenvio altera a categoria da solicitação (#119).
+   */
+  private async resolverFluxoParaNovaCategoria(
+    tenantId: string,
+    centroCustoId: string,
+    categoria: string,
+    valor: number,
+  ): Promise<{
+    fluxoId: string;
+    fluxoNome: string;
+    origemFluxo: OrigemFluxo;
+    totalEtapas: number;
+    tetoMaximo: number | null;
+    limiteAlcada: number | null;
+  }> {
+    const workflows = await this.firestore.listTenantCollection<Record<string, unknown>>(
+      tenantId,
+      WORKFLOWS_COLLECTION,
+    );
+    const centro = centroCustoId.toLowerCase().trim();
+    const { fluxo: ativo } = resolverFluxoPorCategoria(workflows, categoria, (w) =>
+      ['locationOrCenter', 'department', 'costCenter']
+        .map((campo) => String(w[campo] ?? '').toLowerCase())
+        .some((v) => Boolean(centro) && v.includes(centro)),
+    );
+
+    if (ativo) {
+      const tetoWf = this.extrairTetoDeWorkflow(ativo);
+      const totalEtapas =
+        Array.isArray(ativo['steps']) && ativo['steps'].length > 1
+          ? ativo['steps'].length
+          : valor > 5000
+            ? 3
+            : valor > 1000
+              ? 2
+              : 1;
+      return {
+        fluxoId: String(ativo['id'] ?? 'wf-custom'),
+        fluxoNome: String(ativo['title'] ?? 'Fluxo Customizado de Alçada'),
+        origemFluxo: 'CATEGORIA',
+        totalEtapas,
+        tetoMaximo: tetoWf,
+        limiteAlcada: tetoWf,
+      };
+    }
+
+    if (valor <= 1000) {
+      return {
+        fluxoId: 'tier-n1',
+        fluxoNome: 'Alçada N1 — Coordenação',
+        origemFluxo: 'PADRAO',
+        totalEtapas: 1,
+        tetoMaximo: null,
+        limiteAlcada: null,
+      };
+    }
+
+    if (valor <= 5000) {
+      return {
+        fluxoId: 'tier-n2',
+        fluxoNome: 'Alçada N2 — Gerência',
+        origemFluxo: 'PADRAO',
+        totalEtapas: 2,
+        tetoMaximo: null,
+        limiteAlcada: null,
+      };
+    }
+
+    return {
+      fluxoId: 'tier-n3',
+      fluxoNome: 'Alçada N3 — Diretoria Executiva / CFO',
+      origemFluxo: 'PADRAO',
+      totalEtapas: 3,
+      tetoMaximo: null,
+      limiteAlcada: null,
+    };
+  }
+
+  /**
    * Resolve o limite máximo aplicável à solicitação em ajuste (RF01, RF03, US-11, #109).
    */
   private async resolverLimiteAplicavel(
@@ -677,10 +776,12 @@ export class DecisoesService {
     centroCustoId: string,
     categoria: string,
   ): Promise<number> {
-    if (typeof solicitacao.limiteAlcada === 'number' && solicitacao.limiteAlcada > 0) {
+    // Limites gravados pertencem ao fluxo da categoria original (#119).
+    const mesmaCategoria = categoria === solicitacao.categoria;
+    if (mesmaCategoria && typeof solicitacao.limiteAlcada === 'number' && solicitacao.limiteAlcada > 0) {
       return solicitacao.limiteAlcada;
     }
-    if (typeof solicitacao.tetoMaximo === 'number' && solicitacao.tetoMaximo > 0) {
+    if (mesmaCategoria && typeof solicitacao.tetoMaximo === 'number' && solicitacao.tetoMaximo > 0) {
       return solicitacao.tetoMaximo;
     }
 
@@ -690,18 +791,18 @@ export class DecisoesService {
       WORKFLOWS_COLLECTION,
     );
     if (workflows.length > 0) {
-      const wfPorId = solicitacao.fluxoId
+      // Se o reenvio trocou a categoria, o fluxo antigo deixa de valer (#119).
+      const wfPorId = solicitacao.fluxoId && mesmaCategoria
         ? workflows.find((w) => w['id'] === solicitacao.fluxoId)
         : undefined;
+      const centro = centroCustoId.toLowerCase().trim();
       const wfCompativel =
         wfPorId ??
-        workflows.find((w) => {
-          if (w['status'] !== 'ACTIVE') return false;
-          const config = (w['config'] as Record<string, unknown>) ?? {};
-          if (config['costCenter'] && config['costCenter'] === centroCustoId) return true;
-          if (config['category'] && config['category'] === categoria) return true;
-          return false;
-        });
+        resolverFluxoPorCategoria(workflows, categoria, (w) =>
+          ['locationOrCenter', 'department', 'costCenter']
+            .map((campo) => String(w[campo] ?? '').toLowerCase())
+            .some((valor) => Boolean(centro) && valor.includes(centro)),
+        ).fluxo;
 
       if (wfCompativel) {
         const tetoWf = this.extrairTetoDeWorkflow(wfCompativel);

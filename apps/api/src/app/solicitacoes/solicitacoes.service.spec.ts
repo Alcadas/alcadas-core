@@ -4,6 +4,7 @@ import { SolicitacoesService } from './solicitacoes.service';
 import { SolicitacaoValidator } from './solicitacao.validator';
 import { SOLICITACOES_REPOSITORY } from './solicitacoes.repository';
 import { CriarSolicitacaoDto } from './dto/criar-solicitacao.dto';
+import { FirestoreService } from '../database/firestore.service';
 
 describe('SolicitacoesService', () => {
   let service: SolicitacoesService;
@@ -163,6 +164,82 @@ describe('SolicitacoesService', () => {
 
       const result = await service.criarSolicitacao(dto, 'tenant-123', 'user-admin', usuarioAdmin);
       expect(result.centroCustoId).toBe('CC-FIN-01');
+    });
+  });
+
+  describe('Categoria → fluxo da solicitação (#119)', () => {
+    const fluxos = [
+      { id: 'ALC-104', title: 'Equipamentos de TI', status: 'ACTIVE', category: 'EQUIPAMENTOS', ceilingAmount: 20000, locationOrCenter: 'CC-TI-01 · TI' },
+      { id: 'ALC-105', title: 'Equipamentos do RH', status: 'ACTIVE', category: 'EQUIPAMENTOS', ceilingAmount: 3000, locationOrCenter: 'CC-RH-103 · RH' },
+      { id: 'ALC-102', title: 'Serviços de Terceiros', status: 'ACTIVE', category: 'SERVICOS_TERCEIROS', ceilingAmount: 8000 },
+      { id: 'ALC-900', title: 'Material em rascunho', status: 'DRAFT', category: 'MATERIAL_ESCRITORIO' },
+    ];
+    let comFluxos: SolicitacoesService;
+
+    beforeEach(async () => {
+      const firestoreMock = { listTenantCollection: jest.fn().mockResolvedValue(fluxos) };
+      const module: TestingModule = await Test.createTestingModule({
+        providers: [
+          SolicitacoesService,
+          { provide: SolicitacaoValidator, useValue: validadorMock },
+          { provide: SOLICITACOES_REPOSITORY, useValue: repositoryMock },
+          { provide: FirestoreService, useValue: firestoreMock },
+        ],
+      }).compile();
+      comFluxos = module.get(SolicitacoesService);
+    });
+
+    it.each([
+      ['EQUIPAMENTOS', 'CC-TI-01', 'ALC-104'],
+      ['SERVICOS_TERCEIROS', 'CC-TI-01', 'ALC-102'],
+    ])('solicitação de %s cai na regra da própria categoria', async (categoria, centroCustoId, esperado) => {
+      const dto = { centroCustoId, valor: 1500, categoria } as CriarSolicitacaoDto;
+
+      const result = await comFluxos.criarSolicitacao(dto, 'tenant-123', 'user-456');
+
+      expect(result.fluxoId).toBe(esperado);
+      expect(result.origemFluxo).toBe('CATEGORIA');
+    });
+
+    it('com dois fluxos na categoria, vale o do centro de custo da solicitação', async () => {
+      const dto = { centroCustoId: 'CC-RH-103', valor: 1500, categoria: 'EQUIPAMENTOS' } as CriarSolicitacaoDto;
+
+      const result = await comFluxos.criarSolicitacao(dto, 'tenant-123', 'user-456');
+
+      expect(result.fluxoId).toBe('ALC-105');
+    });
+
+    it('categoria sem regra ativa não bloqueia: segue a esteira padrão por faixas', async () => {
+      const dto = { centroCustoId: 'CC-01', valor: 800, categoria: 'MATERIAL_ESCRITORIO' } as CriarSolicitacaoDto;
+
+      const result = await comFluxos.criarSolicitacao(dto, 'tenant-123', 'user-456');
+
+      expect(result.fluxoId).toBe('tier-n1');
+      expect(result.origemFluxo).toBe('PADRAO');
+      expect(result.status).toBe('PENDENTE');
+    });
+
+    it('aplica o teto do fluxo da categoria, e não o de outra categoria', async () => {
+      const dto = { centroCustoId: 'CC-01', valor: 9000, categoria: 'SERVICOS_TERCEIROS' } as CriarSolicitacaoDto;
+
+      const result = await comFluxos.criarSolicitacao(dto, 'tenant-123', 'user-456');
+
+      expect(result.fluxoId).toBe('ALC-102');
+      expect(result.status).toBe('EM_AJUSTE');
+    });
+
+    it('ignora fluxoId enviado pelo cliente: a categoria decide o fluxo', async () => {
+      const dto = {
+        centroCustoId: 'CC-01',
+        valor: 9000,
+        categoria: 'SERVICOS_TERCEIROS',
+        fluxoId: 'ALC-104',
+        fluxoNome: 'Equipamentos de TI',
+      } as CriarSolicitacaoDto;
+
+      const result = await comFluxos.criarSolicitacao(dto, 'tenant-123', 'user-456');
+
+      expect(result.fluxoId).toBe('ALC-102');
     });
   });
 
