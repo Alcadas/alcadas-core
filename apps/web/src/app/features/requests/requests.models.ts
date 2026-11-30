@@ -84,6 +84,9 @@ export interface RequestItem {
   aprovadorEsperadoNivel?: string | null;
   fluxoDestinado: WorkflowDestination;
   alertaRisco?: string | null;
+  splitSuspected?: boolean;
+  suspiciousDuplicate?: boolean;
+  somaJanela30Dias?: number;
 }
 
 export interface RequestStats {

@@ -140,6 +140,11 @@ export function paraRequestItem(dto: SolicitacaoResponseDto, contexto: ContextoD
         : {}),
     },
     alertaRisco: (dto as unknown as { alertaRisco?: string | null }).alertaRisco ?? null,
+    splitSuspected: Boolean((dto as unknown as { splitSuspected?: boolean }).splitSuspected),
+    suspiciousDuplicate: Boolean(
+      (dto as unknown as { suspiciousDuplicate?: boolean }).suspiciousDuplicate,
+    ),
+    somaJanela30Dias: (dto as unknown as { somaJanela30Dias?: number }).somaJanela30Dias,
   };
 }
 
