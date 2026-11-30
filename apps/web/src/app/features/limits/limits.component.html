@@ -40,7 +40,7 @@
         [ngModel]="flowDepartment()"
         (ngModelChange)="flowDepartment.set($event)"
       >
-        @for (dept of departmentsList; track dept) {
+        @for (dept of availableDepartments(); track dept) {
           <option [value]="dept">{{ dept }}</option>
         }
       </select>
@@ -56,7 +56,7 @@
         id="flowCompSelect"
         class="meta-select"
         [ngModel]="flowCompany()"
-        (ngModelChange)="flowCompany.set($event)"
+        (ngModelChange)="onCompanyChange($event)"
       >
         @for (comp of companiesList; track comp) {
           <option [value]="comp">{{ comp }}</option>
@@ -76,8 +76,8 @@
         [ngModel]="flowCategory()"
         (ngModelChange)="flowCategory.set($event)"
       >
-        @for (cat of categoriesList; track cat) {
-          <option [value]="cat">{{ cat }}</option>
+        @for (cat of categoriesList; track cat.id) {
+          <option [value]="cat.id">{{ cat.label }}</option>
         }
       </select>
     </div>

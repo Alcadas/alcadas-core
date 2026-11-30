@@ -323,6 +323,37 @@
       }
     }
 
+    .dept-members-filters {
+      display: flex;
+      gap: 0.75rem;
+      flex-wrap: wrap;
+
+      .dept-member-search {
+        flex: 1;
+        min-width: 220px;
+      }
+
+      .dept-member-filter-select {
+        min-width: 190px;
+      }
+    }
+
+    .dept-members-pagination {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+      padding-top: 0.5rem;
+      border-top: 1px solid #f1f5f9;
+      font-size: 0.75rem;
+      color: #64748b;
+
+      .pagination-buttons {
+        display: flex;
+        gap: 0.4rem;
+      }
+    }
+
     .dept-members-grid {
       display: grid;
       grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
@@ -375,6 +406,15 @@
         .member-job {
           font-size: 0.75rem;
           color: #64748b;
+          white-space: nowrap;
+          overflow: hidden;
+          text-overflow: ellipsis;
+        }
+
+        .member-unit {
+          font-size: 0.725rem;
+          font-weight: 500;
+          color: #475569;
           white-space: nowrap;
           overflow: hidden;
           text-overflow: ellipsis;

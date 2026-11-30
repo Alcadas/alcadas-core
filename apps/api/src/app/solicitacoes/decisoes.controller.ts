@@ -107,6 +107,7 @@ export class DecisoesController {
       valor?: number;
       justificativa?: string;
       fornecedor?: string | null;
+      rascunho?: boolean;
     },
   ): Promise<SolicitacaoResponseDto> {
     return this.decisoesService.atualizarOuReenviarSolicitacao(user, id, dto);

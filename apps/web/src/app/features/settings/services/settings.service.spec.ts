@@ -5,9 +5,14 @@ import { APP_CONFIG } from '../../../core/config/app-config';
 import { CONFIG_DE_TESTE } from '../../../core/testing/test-config';
 import {
   SettingsService,
+  criarProfissoesPadrao,
   mapearRoleParaCargoPadrao,
   mapearRoleParaLimitePadrao,
+  mapearRoleParaProfissaoId,
   obterFuncionalidadesPadraoPorRole,
+  reconciliarCargoUnicoFuncionario,
+  validarConflitoPapelDelegacao,
+  validarConflitoSodProfissao,
 } from './settings.service';
 
 describe('SettingsService - RBAC & SoD (RN03 / RF01 / ADR-007)', () => {
@@ -187,6 +192,102 @@ describe('SettingsService - RBAC & SoD (RN03 / RF01 / ADR-007)', () => {
       const profile = service.userProfile();
       expect(profile.jobTitle).toBe('Analista de Operações');
       expect(profile.approvalLimit).toBe(0);
+    });
+  });
+
+  describe('#114: Fonte única de cargo/papel e reconciliação de dados (RF01, RF04, RN12)', () => {
+    it('reconciliarCargoUnicoFuncionario faz prevalecer o role da área de Funcionários quando há divergência com profissaoId legado', () => {
+      const profissoes = criarProfissoesPadrao();
+      const empDivergente = {
+        id: 'emp-div-1',
+        employeeCode: 'STP-0900',
+        fullName: 'Colaborador Divergente',
+        email: 'divergente@startop.com.br',
+        phone: '',
+        jobTitle: 'Gerente de Operações',
+        role: 'GERENTE' as const,
+        departmentId: 'dep-op',
+        departmentName: 'Operações & Logística',
+        approvalLimit: 50000,
+        status: 'ATIVO' as const,
+        joinedAt: '01/01/2026',
+        // profissaoId legado 2 (Engenheiro / Solicitante) diverge de role: GERENTE (5)
+        profissaoId: 2,
+      };
+
+      const reconciliado = reconciliarCargoUnicoFuncionario(empDivergente, profissoes);
+      expect(reconciliado.role).toBe('GERENTE');
+      expect(reconciliado.profissaoId).toBe(mapearRoleParaProfissaoId('GERENTE', profissoes));
+      expect(reconciliado.profissaoId).toBe(5);
+    });
+
+    it('updateEmployee ignora profissaoId divergente e mantém sincronizado com o role de Funcionários', () => {
+      const emp = service.organization().employees.find((e) => e.role === 'SOLICITANTE');
+      expect(emp).toBeDefined();
+      if (!emp) return;
+      service.updateEmployee(emp.id, {
+        role: 'DIRETOR',
+        profissaoId: 2, // tentativa de injetar profissaoId divergente
+      });
+
+      const atualizado = service.organization().employees.find((e) => e.id === emp.id);
+      expect(atualizado?.role).toBe('DIRETOR');
+      expect(atualizado?.profissaoId).toBe(1); // Diretor prevalece sobre profissaoId 2
+    });
+
+    it('validarConflitoSodProfissao e validarConflitoPapelDelegacao aplicam SoD com base no papel único', () => {
+      expect(
+        validarConflitoSodProfissao(['dashboard', 'solicitacoes', 'minhas_aprovacoes'], 'GERENTE'),
+      ).toContain('Conflito de Segregação de Funções (SoD)');
+
+      expect(
+        validarConflitoSodProfissao(['dashboard', 'minhas_aprovacoes'], 'SOLICITANTE'),
+      ).toContain('Solicitante');
+
+      expect(
+        validarConflitoSodProfissao(['dashboard', 'solicitacoes'], 'AUDITOR'),
+      ).toContain('Auditor');
+
+      expect(
+        validarConflitoSodProfissao(['dashboard', 'minhas_aprovacoes', 'meus_fluxos'], 'GERENTE'),
+      ).toBeNull();
+
+      const resInvalido = validarConflitoPapelDelegacao(
+        { id: '1', email: 'dir@startop.com.br', role: 'DIRETOR' },
+        { id: '2', email: 'sol@startop.com.br', role: 'SOLICITANTE' },
+      );
+      expect(resInvalido.valido).toBe(false);
+
+      const resValido = validarConflitoPapelDelegacao(
+        { id: '1', email: 'dir@startop.com.br', role: 'DIRETOR' },
+        { id: '3', email: 'ger@startop.com.br', role: 'GERENTE' },
+      );
+      expect(resValido.valido).toBe(true);
+    });
+  });
+
+  describe('#116: getDepartmentMembers com filtro, paginação e isolamento RNF07', () => {
+    it('retorna membros do departamento com nome, cargo, papel e unidade', () => {
+      const res = service.getDepartmentMembers('dep-op', { page: 1, limit: 2 });
+      expect(res.tenantId).toBe('startop');
+      expect(res.departmentId).toBe('dep-op');
+      expect(res.total).toBeGreaterThanOrEqual(3);
+      expect(res.items).toHaveLength(2);
+      expect(res.items[0].fullName).toBeTruthy();
+      expect(res.items[0].jobTitle).toBeTruthy();
+      expect(res.items[0].role).toBeTruthy();
+      expect(res.items[0].unit).toBeTruthy();
+    });
+
+    it('bloqueia consulta de membros de outra organização (RNF07)', () => {
+      service.syncSessionContext({
+        email: 'mariana.alves@startop.com.br',
+        tenantId: 'startop',
+        role: 'DIRETOR_CFO',
+      });
+      expect(() =>
+        service.getDepartmentMembers('nag-dep-dir', { tenantId: 'nagoya-corp' }),
+      ).toThrow(/RNF07/);
     });
   });
 });

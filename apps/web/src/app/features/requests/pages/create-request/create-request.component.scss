@@ -642,6 +642,55 @@
       font-weight: 700;
       color: #1e1b4b;
     }
+
+    // Categoria → fluxo aplicado (#119)
+    .workflow-origin {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.3rem;
+      margin-top: 0.35rem;
+    }
+
+    .category-chip,
+    .origin-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.25rem;
+      border-radius: 999px;
+      padding: 0.15rem 0.55rem;
+      font-size: 0.75rem;
+      font-weight: 600;
+      line-height: 1.4;
+    }
+
+    .category-chip {
+      --chip-color: var(--color-primary, #644ef3);
+      color: var(--chip-color);
+      background: color-mix(in srgb, var(--chip-color) 12%, #fff);
+      border: 1px solid color-mix(in srgb, var(--chip-color) 35%, #fff);
+
+      .material-symbols-rounded {
+        font-size: 0.95rem;
+      }
+    }
+
+    .origin-arrow {
+      font-size: 0.9rem;
+      color: #6b7280;
+    }
+
+    .origin-chip {
+      color: #065f46;
+      background: #ecfdf5;
+      border: 1px solid #a7f3d0;
+
+      &.is-default {
+        color: #92400e;
+        background: #fffbeb;
+        border-color: #fcd34d;
+      }
+    }
   }
 
   .workflow-info-text {

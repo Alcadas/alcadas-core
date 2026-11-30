@@ -1,4 +1,5 @@
 import { ApprovalLevel, StatusSolicitacao, TipoEventoTrilha } from './models';
+import { OrigemFluxo } from './resolucao-fluxo';
 
 export type PapelUsuario =
   | 'SOLICITANTE'
@@ -36,6 +37,8 @@ export interface Solicitacao {
   alertaRisco: string | null;
   fluxoId?: string | null;
   fluxoNome?: string | null;
+  /** Como o fluxo foi escolhido: pela categoria da solicitação ou pela esteira padrão (#119). */
+  origemFluxo?: OrigemFluxo | null;
   etapaAtual?: number;
   totalEtapas?: number;
   aprovadorEsperadoPapel?: string | null;

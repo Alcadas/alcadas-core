@@ -6,7 +6,7 @@ import {
   EloAuditoriaDto,
   SolicitacaoResponseDto,
 } from '@alcadas-core/models';
-import { Observable, Subject, Subscription, catchError, finalize, forkJoin, map, of, tap, timer } from 'rxjs';
+import { Observable, Subject, Subscription, catchError, finalize, forkJoin, map, of, tap, throwError, timer } from 'rxjs';
 import { AuthService } from '../../../core/auth/auth.service';
 import { APP_CONFIG } from '../../../core/config/app-config';
 import { LIMIAR_DE_DEMORA_MS, aguardarApiAcordar } from '../../../core/http/api-acordando';
@@ -649,9 +649,35 @@ export class RequestsService {
     centroCustoId?: string,
     categoria?: string,
   ): WorkflowDestination {
-    void centroCustoId;
-    void categoria;
-    return fluxoDaAlcada(valor, 'PENDENTE', this._tiers());
+    // Mesma escolha que a API fará: a categoria decide o fluxo (#119).
+    const centroInfo = this._costCenters().find((c) => c.id === centroCustoId);
+    const avaliacao = avaliarSolicitacaoNoFluxo(
+      {
+        valor,
+        categoria,
+        centroCustoId,
+        departamento: centroInfo?.departamento,
+      },
+      this.limitsService?.allRules?.() ?? [],
+    );
+
+    if (avaliacao.origemFluxo === 'PADRAO') {
+      return {
+        ...fluxoDaAlcada(valor, 'PENDENTE', this._tiers()),
+        origem: 'PADRAO',
+        origemLabel: avaliacao.origemLabel,
+      };
+    }
+
+    return {
+      nome: avaliacao.fluxoNome,
+      origem: 'CATEGORIA',
+      origemLabel: avaliacao.origemLabel,
+      totalEtapas: avaliacao.etapas.length,
+      etapaAtualNumero: avaliacao.etapaAtualNumero,
+      etapaAtualNome: avaliacao.etapaAtualNome,
+      etapas: avaliacao.etapas,
+    };
   }
 
   createRequest(payload: CreateRequestFormPayload): RequestItem {
@@ -714,6 +740,8 @@ export class RequestsService {
       fluxoNome: avaliacao.fluxoNome,
       fluxoDestinado: {
         nome: avaliacao.fluxoNome,
+        origem: avaliacao.origemFluxo,
+        origemLabel: avaliacao.origemLabel,
         totalEtapas: avaliacao.etapas.length,
         etapaAtualNumero: avaliacao.etapaAtualNumero,
         etapaAtualNome: avaliacao.etapaAtualNome,
@@ -841,6 +869,8 @@ export class RequestsService {
           fluxoNome: avaliacao.fluxoNome,
           fluxoDestinado: {
             nome: avaliacao.fluxoNome,
+            origem: avaliacao.origemFluxo,
+            origemLabel: avaliacao.origemLabel,
             totalEtapas: avaliacao.etapas.length,
             etapaAtualNumero: avaliacao.etapaAtualNumero,
             etapaAtualNome: avaliacao.etapaAtualNome,
@@ -853,7 +883,12 @@ export class RequestsService {
     );
     salvarRequestsNoStorage(this._requests());
 
-    if (atualizado && this.http && this.authService?.isAuthenticated?.()) {
+    if (
+      atualizado &&
+      (atualizado as RequestItem).status === 'PENDENTE' &&
+      this.http &&
+      this.authService?.isAuthenticated?.()
+    ) {
       const reqSnapshot = atualizado as RequestItem;
       const justificativaCompleta =
         reqSnapshot.titulo && !reqSnapshot.descricao.startsWith(reqSnapshot.titulo)
@@ -893,6 +928,78 @@ export class RequestsService {
     }
 
     return atualizado;
+  }
+
+  /**
+   * T05 — `PUT /solicitacoes/{id}`. Reenvia a solicitação ajustada validando no backend (RF01, RF05, RF06, US-11, #109).
+   * Caso o backend recuse (ex.: HTTP 422 por valor acima do limite ou anti-fracionamento), propaga o erro
+   * sem promover a solicitação para PENDENTE.
+   */
+  resubmit(
+    id: string,
+    patch: {
+      titulo?: string;
+      descricao?: string;
+      categoria?: string;
+      centroCustoId?: string;
+      valor?: number;
+      fornecedor?: string;
+      rascunho?: boolean;
+    },
+  ): Observable<RequestItem> {
+    const req = this.getRequestById(id);
+    if (!req) {
+      return throwError(() => new Error('Solicitação não encontrada.'));
+    }
+
+    const novoTitulo = patch.titulo?.trim() || req.titulo;
+    const novaDescricao = patch.descricao?.trim() || req.descricao;
+    const novaCategoria = patch.categoria || req.categoria;
+    const novoCentroId = patch.centroCustoId || req.centroCustoId;
+    const novoValor = typeof patch.valor === 'number' && patch.valor > 0 ? patch.valor : req.valor;
+    const justificativaCompleta =
+      novoTitulo && !novaDescricao.startsWith(novoTitulo)
+        ? `${novoTitulo} — ${novaDescricao}`
+        : novaDescricao;
+
+    if (!this.http) {
+      const atualizado = this.updateRequest(id, patch);
+      if (!atualizado) {
+        return throwError(() => new Error('Solicitação não encontrada.'));
+      }
+      const alerta = atualizado.alertaRisco;
+      if (!patch.rascunho && atualizado.status === 'EM_AJUSTE' && alerta) {
+        return throwError(() => new Error(alerta));
+      }
+      return of(atualizado);
+    }
+
+    return this.http
+      .put<SolicitacaoResponseDto>(`${this.apiBaseUrl}/solicitacoes/${encodeURIComponent(id)}`, {
+        centroCustoId: novoCentroId,
+        categoria: novaCategoria,
+        valor: novoValor,
+        justificativa: justificativaCompleta,
+        fornecedor: patch.fornecedor,
+        ...(patch.rascunho !== undefined ? { rascunho: patch.rascunho } : {}),
+      })
+      .pipe(
+        map((resposta) => {
+          const mapeada = paraRequestItem(resposta, this.contexto());
+          return {
+            ...req,
+            ...mapeada,
+            titulo: novoTitulo,
+            descricao: novaDescricao,
+          };
+        }),
+        tap((atualizada) => {
+          this._requests.update((lista) =>
+            lista.map((item) => (item.id === id ? atualizada : item)),
+          );
+          salvarRequestsNoStorage(this._requests());
+        }),
+      );
   }
 
   approveRequest(

@@ -4,6 +4,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { MODELOS_REGRAS_ALCADA } from '@alcadas-core/models';
 import { LimitsService } from './limits.service';
 import { AuthService } from '../../../core/auth/auth.service';
+import { SettingsService } from '../../settings/services/settings.service';
 
 describe('LimitsService', () => {
   let service: LimitsService;
@@ -112,5 +113,45 @@ describe('LimitsService', () => {
     expect(saved.title).toBe('Fluxo Via Editor');
     expect(saved.ceilingAmount).toBe(15000);
     expect(saved.nodes?.length).toBe(2);
+  });
+
+  describe('Consulta de departamentos por unidade e isolamento por tenant (Issue #110 / RNF07)', () => {
+    it('retorna apenas os departamentos realmente associados à Filial Rio de Janeiro', () => {
+      const deptsRio = service.getDepartmentsByUnit('Filial Rio de Janeiro').map((d) => d.name);
+
+      expect(deptsRio).toEqual(['Engenharia & Obras', 'Operações & Logística']);
+      expect(deptsRio).not.toContain('Tecnologia & Infraestrutura');
+      expect(deptsRio).not.toContain('Controladoria & Finanças');
+      expect(deptsRio).not.toContain('Jurídico & Compliance');
+      expect(deptsRio).not.toContain('Recursos Humanos');
+    });
+
+    it('retorna apenas os departamentos associados à Filial Curitiba (modelagem N:N)', () => {
+      const deptsCuritiba = service.getDepartmentsByUnit('Filial Curitiba').map((d) => d.name);
+
+      expect(deptsCuritiba).toEqual([
+        'Tecnologia & Infraestrutura',
+        'Operações & Logística',
+        'Recursos Humanos',
+      ]);
+      expect(deptsCuritiba).not.toContain('Engenharia & Obras');
+      expect(deptsCuritiba).not.toContain('Jurídico & Compliance');
+    });
+
+    it('retorna todos os departamentos do tenant ativo para Todas as Unidades (Global)', () => {
+      const deptsGlobal = service.getDepartmentsByUnit('Todas as Unidades (Global)');
+      expect(deptsGlobal.length).toBe(service.departments().length);
+    });
+
+    it('isola estritamente os departamentos por tenant ao consultar por unidade (RNF07)', () => {
+      const settingsService = TestBed.inject(SettingsService);
+      settingsService.activeTenantId.set('nagoya-corp');
+
+      const deptsRioNagoya = service.getDepartmentsByUnit('Filial Rio de Janeiro').map((d) => d.name);
+      expect(deptsRioNagoya).toEqual([]);
+
+      const deptsCuritibaNagoya = service.getDepartmentsByUnit('Filial Curitiba').map((d) => d.name);
+      expect(deptsCuritibaNagoya).toEqual(['Engenharia Industrial']);
+    });
   });
 });

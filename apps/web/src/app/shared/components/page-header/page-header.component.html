@@ -11,7 +11,7 @@
     <h1 class="breadcrumb-current">{{ breadcrumbCurrent() }}</h1>
   </div>
 
-  <!-- Direita: Somente Ícones Utilitários (Notificação, Calendário e Alerta) -->
+  <!-- Direita: Somente Ícones Utilitários (Notificação e Ajuda) -->
   <div class="header-actions-container">
     @if (showQuickIcons()) {
       <div class="quick-icons-strip">
@@ -26,26 +26,6 @@
           @if (hasUnreadAlerts()) {
             <span class="unread-dot"></span>
           }
-        </button>
-
-        <button
-          type="button"
-          class="btn-quick-icon"
-          title="Calendário e Prazos"
-          aria-label="Calendário e Prazos"
-          (click)="onQuickActionClick('calendar')"
-        >
-          <span class="material-symbols-rounded">calendar_today</span>
-        </button>
-
-        <button
-          type="button"
-          class="btn-quick-icon"
-          title="Alertas e Avisos do Sistema"
-          aria-label="Alertas e Avisos do Sistema"
-          (click)="onQuickActionClick('alerts')"
-        >
-          <span class="material-symbols-rounded">warning</span>
         </button>
 
         <!-- Dropdown Unificado de Tutoriais e Apoio ao Usuário -->
