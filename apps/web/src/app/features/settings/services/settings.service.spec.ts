@@ -265,4 +265,29 @@ describe('SettingsService - RBAC & SoD (RN03 / RF01 / ADR-007)', () => {
       expect(resValido.valido).toBe(true);
     });
   });
+
+  describe('#116: getDepartmentMembers com filtro, paginação e isolamento RNF07', () => {
+    it('retorna membros do departamento com nome, cargo, papel e unidade', () => {
+      const res = service.getDepartmentMembers('dep-op', { page: 1, limit: 2 });
+      expect(res.tenantId).toBe('startop');
+      expect(res.departmentId).toBe('dep-op');
+      expect(res.total).toBeGreaterThanOrEqual(3);
+      expect(res.items).toHaveLength(2);
+      expect(res.items[0].fullName).toBeTruthy();
+      expect(res.items[0].jobTitle).toBeTruthy();
+      expect(res.items[0].role).toBeTruthy();
+      expect(res.items[0].unit).toBeTruthy();
+    });
+
+    it('bloqueia consulta de membros de outra organização (RNF07)', () => {
+      service.syncSessionContext({
+        email: 'mariana.alves@startop.com.br',
+        tenantId: 'startop',
+        role: 'DIRETOR_CFO',
+      });
+      expect(() =>
+        service.getDepartmentMembers('nag-dep-dir', { tenantId: 'nagoya-corp' }),
+      ).toThrow(/RNF07/);
+    });
+  });
 });

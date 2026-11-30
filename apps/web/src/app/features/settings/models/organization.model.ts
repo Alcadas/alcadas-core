@@ -45,12 +45,48 @@ export interface OrganizationEmployee {
   approvalLimit: number;
   status: EmployeeStatusType;
   joinedAt: string;
+  /** Unidade/filial de lotação do funcionário (#116 / #110). */
+  unit?: string;
   /** Senha de acesso ao sistema definida pelo Admin/Diretor da empresa */
   password?: string;
   /** Vínculo com a Profissão/Perfil de permissões da tela de Delegações (/delegacoes) */
   profissaoId?: number;
   /** Indica se é a conta titular/cliente proprietária da empresa no SaaS */
   isCompanyAdmin?: boolean;
+}
+
+export interface DepartmentMemberView {
+  id: string;
+  employeeCode: string;
+  fullName: string;
+  email: string;
+  jobTitle: string;
+  role: EmployeeRoleType;
+  unit: string;
+  departmentId: string;
+  departmentName: string;
+  status: EmployeeStatusType;
+  approvalLimit: number;
+}
+
+export interface DepartmentMembersQuery {
+  tenantId?: string;
+  search?: string;
+  role?: string;
+  unit?: string;
+  page?: number;
+  limit?: number;
+}
+
+export interface PaginatedDepartmentMembers {
+  departmentId: string;
+  departmentName: string;
+  tenantId: string;
+  items: DepartmentMemberView[];
+  total: number;
+  page: number;
+  limit: number;
+  totalPages: number;
 }
 
 export interface TenantProfession {
