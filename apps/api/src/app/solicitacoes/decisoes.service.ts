@@ -13,6 +13,7 @@ import {
   DecisaoRejeicaoDto,
   EloAuditoriaDto,
   SolicitacaoResponseDto,
+  resolverFluxoPorCategoria,
 } from '@alcadas-core/models';
 import { AuditoriaService, VerificacaoTrilhaResultado } from '../auditoria/auditoria.service';
 import { FirestoreService } from '../database/firestore.service';
@@ -677,10 +678,12 @@ export class DecisoesService {
     centroCustoId: string,
     categoria: string,
   ): Promise<number> {
-    if (typeof solicitacao.limiteAlcada === 'number' && solicitacao.limiteAlcada > 0) {
+    // Limites gravados pertencem ao fluxo da categoria original (#119).
+    const mesmaCategoria = categoria === solicitacao.categoria;
+    if (mesmaCategoria && typeof solicitacao.limiteAlcada === 'number' && solicitacao.limiteAlcada > 0) {
       return solicitacao.limiteAlcada;
     }
-    if (typeof solicitacao.tetoMaximo === 'number' && solicitacao.tetoMaximo > 0) {
+    if (mesmaCategoria && typeof solicitacao.tetoMaximo === 'number' && solicitacao.tetoMaximo > 0) {
       return solicitacao.tetoMaximo;
     }
 
@@ -690,18 +693,18 @@ export class DecisoesService {
       WORKFLOWS_COLLECTION,
     );
     if (workflows.length > 0) {
-      const wfPorId = solicitacao.fluxoId
+      // Se o reenvio trocou a categoria, o fluxo antigo deixa de valer (#119).
+      const wfPorId = solicitacao.fluxoId && mesmaCategoria
         ? workflows.find((w) => w['id'] === solicitacao.fluxoId)
         : undefined;
+      const centro = centroCustoId.toLowerCase().trim();
       const wfCompativel =
         wfPorId ??
-        workflows.find((w) => {
-          if (w['status'] !== 'ACTIVE') return false;
-          const config = (w['config'] as Record<string, unknown>) ?? {};
-          if (config['costCenter'] && config['costCenter'] === centroCustoId) return true;
-          if (config['category'] && config['category'] === categoria) return true;
-          return false;
-        });
+        resolverFluxoPorCategoria(workflows, categoria, (w) =>
+          ['locationOrCenter', 'department', 'costCenter']
+            .map((campo) => String(w[campo] ?? '').toLowerCase())
+            .some((valor) => Boolean(centro) && valor.includes(centro)),
+        ).fluxo;
 
       if (wfCompativel) {
         const tetoWf = this.extrairTetoDeWorkflow(wfCompativel);

@@ -525,6 +525,42 @@ describe('DecisoesService — decisões via máquina de estados', () => {
       expect(verificacao.status).toBe('INTEGRA');
     });
 
+    it('#119: reenvio que troca a categoria passa a usar o teto do fluxo da nova categoria', async () => {
+      await firestore.setTenantDocument(TENANT_A, 'workflows', 'ALC-SERV', {
+        id: 'ALC-SERV', status: 'ACTIVE', category: 'SERVICOS_TERCEIROS', ceilingAmount: 50000,
+      });
+      await firestore.setTenantDocument(TENANT_A, 'workflows', 'ALC-EQ', {
+        id: 'ALC-EQ', status: 'ACTIVE', category: 'EQUIPAMENTOS', ceilingAmount: 3000,
+      });
+      await firestore.setTenantDocument(TENANT_A, 'requests', 'sol-119-cat', {
+        id: 'sol-119-cat',
+        tenantId: TENANT_A,
+        centroCustoId: 'cc-clinica-centro',
+        solicitanteId: 'ana',
+        valor: 2000,
+        categoria: 'SERVICOS_TERCEIROS',
+        fluxoId: 'ALC-SERV',
+        tetoMaximo: 50000,
+        justificativa: 'Manutenção do aparelho de raio-x da unidade Centro',
+        status: 'PENDENTE',
+        versao: 1,
+        createdAt: '2026-10-27T10:00:00.000Z',
+        updatedAt: '2026-10-27T10:00:00.000Z',
+      });
+      await service.solicitarAjuste(aprovadorLimite10k, 'sol-119-cat', {
+        versao: 1,
+        motivo: 'Classificar a compra como equipamento e não como serviço',
+      });
+
+      await expect(
+        service.atualizarOuReenviarSolicitacao(ana, 'sol-119-cat', {
+          categoria: 'EQUIPAMENTOS',
+          valor: 4000,
+          justificativa: 'Reclassificado como equipamento conforme pedido do aprovador',
+        }),
+      ).rejects.toThrow(UnprocessableEntityException);
+    });
+
     it('permite salvar edição acima do limite como rascunho (EM_AJUSTE), mas bloqueia no momento do reenvio', async () => {
       await criarSolicitacao('sol-109-rascunho', 10000);
       await service.solicitarAjuste(aprovadorLimite10k, 'sol-109-rascunho', {

@@ -30,6 +30,9 @@ export interface ApprovalStep {
 
 export interface WorkflowDestination {
   nome: string;
+  /** Regra da categoria ou esteira padrão (#119). */
+  origem?: 'CATEGORIA' | 'PADRAO';
+  origemLabel?: string;
   totalEtapas: number;
   etapaAtualNumero?: number;
   etapaAtualNome: string;

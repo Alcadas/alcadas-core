@@ -3,9 +3,11 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import {
+  CATEGORIAS_SOLICITACAO,
   MODELOS_REGRAS_ALCADA,
   ModeloRegraAlcada,
   buscarModeloRegra,
+  normalizarCategoriaFluxo,
 } from '@alcadas-core/models';
 import { LimitRuleStatus, RuleTemplateItem, WorkflowNode } from './limits.models';
 import {
@@ -36,7 +38,7 @@ export class LimitsComponent {
   readonly currentRuleTitle = signal<string>('Fluxo de Compras & Capex de TI');
   readonly flowDepartment = signal<string>('Tecnologia & Infraestrutura');
   readonly flowCompany = signal<string>('Matriz Corporativa SP');
-  readonly flowCategory = signal<string>('Licenciamento & Cloud');
+  readonly flowCategory = signal<string>('EQUIPAMENTOS');
   readonly flowStatus = signal<'ATIVO' | 'RASCUNHO' | 'HOMOLOGACAO'>('ATIVO');
   readonly flowThreshold = signal<number>(150000);
   readonly flowVersion = signal<string>('v2.4');
@@ -72,13 +74,11 @@ export class LimitsComponent {
     }
   }
 
-  readonly categoriesList = [
-    'Licenciamento & Cloud',
-    'Equipamentos & Hardware',
-    'Serviços & Terceirização',
-    'Despesas Operacionais (OPEX)',
-    'Investimentos de Capital (CAPEX)',
-  ];
+  /**
+   * Categorias de despesa do catálogo único (o mesmo da criação de solicitação).
+   * A categoria do fluxo é o que liga uma solicitação a este fluxo (#119).
+   */
+  readonly categoriesList = CATEGORIAS_SOLICITACAO;
 
   // Estado de Carregamento da Esteira
   readonly isLoading = signal(true);
@@ -154,7 +154,7 @@ export class LimitsComponent {
       icon: 'play_arrow',
       config: {
         costCenter: 'CC-104 - TI e Infra',
-        category: 'Licenciamento & Cloud',
+        category: 'EQUIPAMENTOS',
       },
     },
     {
@@ -472,7 +472,8 @@ export class LimitsComponent {
         } else {
           this.flowDepartment.set(permitidos[0] ?? '');
         }
-        if (rule.category) this.flowCategory.set(rule.category);
+        const categoriaDoFluxo = normalizarCategoriaFluxo(rule.category);
+        if (categoriaDoFluxo) this.flowCategory.set(categoriaDoFluxo);
         if (rule.status) {
           this.flowStatus.set(
             rule.status === 'ACTIVE'
@@ -524,14 +525,13 @@ export class LimitsComponent {
   applyMarketModel(modelo: ModeloRegraAlcada): void {
     this.currentRuleTitle.set(modelo.nome);
 
+    // Tipo do modelo → categoria de despesa sugerida; o administrador pode trocar no seletor.
     const categoryMap: Record<string, string> = {
-      CAPEX: 'Equipamentos & Hardware',
-      OPERATIONAL: 'Despesas Operacionais (OPEX)',
-      CONTRACTS: 'Serviços & Terceirização',
-      GOVERNANCE: 'Licenciamento & Cloud',
-      AUDIT: 'Investimentos de Capital (CAPEX)',
+      CAPEX: 'EQUIPAMENTOS',
+      OPERATIONAL: 'MATERIAL_ESCRITORIO',
+      CONTRACTS: 'SERVICOS_TERCEIROS',
     };
-    const category = categoryMap[modelo.categoria] || 'Despesas Operacionais (OPEX)';
+    const category = categoryMap[modelo.categoria] || this.flowCategory();
     this.flowCategory.set(category);
 
     const dept =

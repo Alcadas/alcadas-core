@@ -336,6 +336,19 @@
         <div class="workflow-name-banner">
           <span class="workflow-tag">Fluxo Aplicado:</span>
           <strong class="workflow-title">{{ suggestedWorkflow().nome }}</strong>
+          <div class="workflow-origin" data-testid="origem-fluxo">
+            <span class="category-chip" [style.--chip-color]="selectedCategory()?.color">
+              <span class="material-symbols-rounded" aria-hidden="true">{{ selectedCategory()?.icon }}</span>
+              {{ selectedCategory()?.label }}
+            </span>
+            <span class="material-symbols-rounded origin-arrow" aria-hidden="true">arrow_forward</span>
+            <span
+              class="origin-chip"
+              [class.is-default]="suggestedWorkflow().origem === 'PADRAO'"
+            >
+              {{ suggestedWorkflow().origemLabel }}
+            </span>
+          </div>
         </div>
 
         <p class="workflow-info-text">

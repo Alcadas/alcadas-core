@@ -1,6 +1,7 @@
 import {
   ApprovalTier,
   CATEGORIAS_SOLICITACAO,
+  descreverOrigemFluxo,
   EloAuditoriaDto,
   SolicitacaoResponseDto,
   TipoEventoTrilha,
@@ -126,13 +127,18 @@ export function paraRequestItem(dto: SolicitacaoResponseDto, contexto: ContextoD
     totalEtapas: dto.totalEtapas,
     aprovadorEsperadoPapel: dto.aprovadorEsperadoPapel,
     aprovadorEsperadoNivel: dto.aprovadorEsperadoNivel,
-    fluxoDestinado: fluxoDaAlcada(dto.valor, dto.status, contexto.tetos, {
-      fluxoNome: dto.fluxoNome,
-      etapaAtual: dto.etapaAtual,
-      totalEtapas: dto.totalEtapas,
-      aprovadorEsperadoPapel: dto.aprovadorEsperadoPapel,
-      aprovadorEsperadoNivel: dto.aprovadorEsperadoNivel,
-    }),
+    fluxoDestinado: {
+      ...fluxoDaAlcada(dto.valor, dto.status, contexto.tetos, {
+        fluxoNome: dto.fluxoNome,
+        etapaAtual: dto.etapaAtual,
+        totalEtapas: dto.totalEtapas,
+        aprovadorEsperadoPapel: dto.aprovadorEsperadoPapel,
+        aprovadorEsperadoNivel: dto.aprovadorEsperadoNivel,
+      }),
+      ...(dto.origemFluxo
+        ? { origem: dto.origemFluxo, origemLabel: descreverOrigemFluxo(dto.origemFluxo, dto.categoria) }
+        : {}),
+    },
     alertaRisco: (dto as unknown as { alertaRisco?: string | null }).alertaRisco ?? null,
   };
 }

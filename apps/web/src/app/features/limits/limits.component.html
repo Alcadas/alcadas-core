@@ -76,8 +76,8 @@
         [ngModel]="flowCategory()"
         (ngModelChange)="flowCategory.set($event)"
       >
-        @for (cat of categoriesList; track cat) {
-          <option [value]="cat">{{ cat }}</option>
+        @for (cat of categoriesList; track cat.id) {
+          <option [value]="cat.id">{{ cat.label }}</option>
         }
       </select>
     </div>

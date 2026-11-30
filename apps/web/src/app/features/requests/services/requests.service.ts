@@ -649,9 +649,35 @@ export class RequestsService {
     centroCustoId?: string,
     categoria?: string,
   ): WorkflowDestination {
-    void centroCustoId;
-    void categoria;
-    return fluxoDaAlcada(valor, 'PENDENTE', this._tiers());
+    // Mesma escolha que a API fará: a categoria decide o fluxo (#119).
+    const centroInfo = this._costCenters().find((c) => c.id === centroCustoId);
+    const avaliacao = avaliarSolicitacaoNoFluxo(
+      {
+        valor,
+        categoria,
+        centroCustoId,
+        departamento: centroInfo?.departamento,
+      },
+      this.limitsService?.allRules?.() ?? [],
+    );
+
+    if (avaliacao.origemFluxo === 'PADRAO') {
+      return {
+        ...fluxoDaAlcada(valor, 'PENDENTE', this._tiers()),
+        origem: 'PADRAO',
+        origemLabel: avaliacao.origemLabel,
+      };
+    }
+
+    return {
+      nome: avaliacao.fluxoNome,
+      origem: 'CATEGORIA',
+      origemLabel: avaliacao.origemLabel,
+      totalEtapas: avaliacao.etapas.length,
+      etapaAtualNumero: avaliacao.etapaAtualNumero,
+      etapaAtualNome: avaliacao.etapaAtualNome,
+      etapas: avaliacao.etapas,
+    };
   }
 
   createRequest(payload: CreateRequestFormPayload): RequestItem {
@@ -714,6 +740,8 @@ export class RequestsService {
       fluxoNome: avaliacao.fluxoNome,
       fluxoDestinado: {
         nome: avaliacao.fluxoNome,
+        origem: avaliacao.origemFluxo,
+        origemLabel: avaliacao.origemLabel,
         totalEtapas: avaliacao.etapas.length,
         etapaAtualNumero: avaliacao.etapaAtualNumero,
         etapaAtualNome: avaliacao.etapaAtualNome,
@@ -841,6 +869,8 @@ export class RequestsService {
           fluxoNome: avaliacao.fluxoNome,
           fluxoDestinado: {
             nome: avaliacao.fluxoNome,
+            origem: avaliacao.origemFluxo,
+            origemLabel: avaliacao.origemLabel,
             totalEtapas: avaliacao.etapas.length,
             etapaAtualNumero: avaliacao.etapaAtualNumero,
             etapaAtualNome: avaliacao.etapaAtualNome,
