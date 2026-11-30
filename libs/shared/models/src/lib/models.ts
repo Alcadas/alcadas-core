@@ -174,6 +174,9 @@ export interface SolicitacaoResponseDto {
   status: StatusSolicitacao;
   versao: number;
   alertaRisco?: string | null;
+  splitSuspected?: boolean;
+  suspiciousDuplicate?: boolean;
+  somaJanela30Dias?: number;
   aprovadorId?: string;
   decididoPorId?: string;
   motivoDecisao?: string;

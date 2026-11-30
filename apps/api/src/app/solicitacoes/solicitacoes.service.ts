@@ -1,5 +1,6 @@
 import { Injectable, Inject, Optional, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { v4 as uuidv4 } from 'uuid';
+import { AuditoriaService } from '../auditoria/auditoria.service';
 import { CriarSolicitacaoDto } from './dto/criar-solicitacao.dto';
 import { SolicitacaoValidator } from './solicitacao.validator';
 import { TrilhaAuditoria } from './trilha';
@@ -14,6 +15,8 @@ export class SolicitacoesService {
     private readonly validador: SolicitacaoValidator,
     @Inject(SOLICITACOES_REPOSITORY) private readonly repository: ISolicitacoesRepository,
     @Optional() private readonly firestore?: FirestoreService,
+    @Optional() private readonly riscos?: RiscosService,
+    @Optional() private readonly auditoria?: AuditoriaService,
   ) {}
 
   async avaliarFluxoCompativel(tenantId: string, dto: CriarSolicitacaoDto): Promise<{
@@ -136,10 +139,27 @@ export class SolicitacoesService {
     const fluxo = await this.avaliarFluxoCompativel(tenantId, dto);
     const solicitacaoId = `sol-${uuidv4().substring(0, 8)}`;
     const agora = new Date().toISOString();
-    const status = fluxo.violouTeto ? 'EM_AJUSTE' : 'PENDENTE';
-    const alertaRisco = fluxo.violouTeto
-      ? `Teto de alçada excedido para o fluxo ${fluxo.fluxoNome}. Valor solicitado: ${dto.valor}, limite máximo: ${fluxo.tetoMaximo}.`
+    const avaliacaoRisco = this.riscos
+      ? await this.riscos.avaliar({
+          tenantId,
+          centroCustoId: dto.centroCustoId,
+          categoria: dto.categoria,
+          valor: dto.valor,
+          fornecedor: dto.fornecedor ?? null,
+        })
       : null;
+
+    const status = fluxo.violouTeto ? 'EM_AJUSTE' : 'PENDENTE';
+    const alertasCombinados: string[] = [];
+    if (fluxo.violouTeto) {
+      alertasCombinados.push(
+        `Teto de alçada excedido para o fluxo ${fluxo.fluxoNome}. Valor solicitado: ${dto.valor}, limite máximo: ${fluxo.tetoMaximo}.`,
+      );
+    }
+    if (avaliacaoRisco?.alertaRisco) {
+      alertasCombinados.push(avaliacaoRisco.alertaRisco);
+    }
+    const alertaRisco = alertasCombinados.length > 0 ? alertasCombinados.join(' | ') : null;
 
     const solicitacao = {
       id: solicitacaoId,
@@ -154,6 +174,9 @@ export class SolicitacoesService {
       fornecedor: dto.fornecedor || null,
       status,
       alertaRisco,
+      splitSuspected: avaliacaoRisco?.splitSuspected ?? false,
+      suspiciousDuplicate: avaliacaoRisco?.suspiciousDuplicate ?? false,
+      somaJanela30Dias: avaliacaoRisco?.somaJanela30Dias ?? dto.valor,
       versao: 1,
       fluxoId: fluxo.fluxoId,
       fluxoNome: fluxo.fluxoNome,
@@ -175,6 +198,43 @@ export class SolicitacoesService {
     }, solicitanteId, agora);
 
     await this.repository.salvarComTrilha(solicitacao, eloTrilha);
+
+    // Registra elos preventivos na trilha criptográfica SHA-256 (RF05 / RF06)
+    if (this.auditoria && avaliacaoRisco?.splitSuspected) {
+      await this.auditoria.recordEvent({
+        tenantId,
+        requestId: solicitacaoId,
+        tipoEvento: 'BLOQUEIO_FRACIONAMENTO',
+        authorId: solicitanteId,
+        authorRole: 'SOLICITANTE',
+        payload: {
+          solicitacaoId,
+          centroCustoId: dto.centroCustoId,
+          categoria: dto.categoria,
+          valorSolicitacao: dto.valor,
+          somaJanela30Dias: avaliacaoRisco.somaJanela30Dias,
+          tetoReferencia: avaliacaoRisco.tetoReferencia,
+          solicitacoesNaJanela30d: avaliacaoRisco.solicitacoesNaJanela30d,
+        },
+      });
+    }
+
+    if (this.auditoria && avaliacaoRisco?.suspiciousDuplicate) {
+      await this.auditoria.recordEvent({
+        tenantId,
+        requestId: solicitacaoId,
+        tipoEvento: 'ALERTA_DUPLICIDADE',
+        authorId: solicitanteId,
+        authorRole: 'SOLICITANTE',
+        payload: {
+          solicitacaoId,
+          centroCustoId: dto.centroCustoId,
+          valor: dto.valor,
+          fornecedor: dto.fornecedor ?? null,
+          duplicataDeId: avaliacaoRisco.duplicataDeId,
+        },
+      });
+    }
 
     return solicitacao;
   }

@@ -484,6 +484,74 @@ export class DecisoesService {
     return this.auditoria.verificarCadeia(user.tenantId, solicitacaoId);
   }
 
+  /** GET /api/solicitacoes/{id}/trilha/exportar?formato=json|csv (RF09 / US-13). */
+  async exportarTrilha(
+    user: AuthenticatedUser,
+    solicitacaoId: string,
+    formatoRaw = 'json',
+  ): Promise<
+    | {
+        formato: 'json';
+        conteudo: {
+          solicitacaoId: string;
+          tenantId: string;
+          extractedAtUtc: string;
+          totalElos: number;
+          elos: EloAuditoriaDto[];
+        };
+      }
+    | {
+        formato: 'csv';
+        conteudo: string;
+      }
+  > {
+    const formato = (formatoRaw || 'json').trim().toLowerCase();
+    if (formato !== 'json' && formato !== 'csv') {
+      throw new BadRequestException('Formato de exportação inválido. Utilize "json" ou "csv".');
+    }
+
+    await this.maquinaEstados.buscarNoTenant(user.tenantId, solicitacaoId);
+    const elos = await this.auditoria.getAuditTrail(user.tenantId, solicitacaoId);
+    const extractedAtUtc = new Date().toISOString();
+
+    if (formato === 'json') {
+      return {
+        formato: 'json',
+        conteudo: {
+          solicitacaoId,
+          tenantId: user.tenantId,
+          extractedAtUtc,
+          totalElos: elos.length,
+          elos,
+        },
+      };
+    }
+
+    const escaparCsv = (valor: unknown): string => {
+      const texto = typeof valor === 'string' ? valor : JSON.stringify(valor ?? '');
+      return `"${texto.replace(/"/g, '""')}"`;
+    };
+
+    const cabecalho = 'sequencia,hashAtual,hashAnterior,tipoEvento,authorId,timestampUtc,payload,extractedAtUtc';
+    const linhas = elos.map((elo) =>
+      [
+        elo.sequencia,
+        escaparCsv(elo.hashAtual),
+        escaparCsv(elo.hashAnterior),
+        escaparCsv(elo.tipoEvento),
+        escaparCsv(elo.authorId),
+        escaparCsv(elo.timestampUtc),
+        escaparCsv(elo.payload ?? {}),
+        escaparCsv(extractedAtUtc),
+      ].join(','),
+    );
+
+    return {
+      formato: 'csv',
+      conteudo: [cabecalho, ...linhas].join('\n'),
+    };
+  }
+
   private async decidirComMotivo(
     user: AuthenticatedUser,
     solicitacaoId: string,
@@ -619,6 +687,16 @@ export class DecisoesService {
         maxAmount = DEFAULT_CEILING_BY_LEVEL[level];
         unlimited = maxAmount === null;
       }
+    }
+
+    // Anti-Fracionamento (RF05 / CA-06.1 a CA-06.4): pedido sinalizado com splitSuspected
+    // bloqueia aprovação por níveis inferiores (N1/N2) e exige deliberação do nível superior (N3).
+    const ehNivelSuperior =
+      user.role === 'DIRETOR_CFO' || user.role === 'SUPER_USER' || level === 'N3';
+    if (solicitacao.splitSuspected && !ehNivelSuperior) {
+      throw new ForbiddenException(
+        `RF05 / CA-06.2: Suspeita de fracionamento na janela de 30 dias (acumulado R$ ${(solicitacao.somaJanela30Dias ?? solicitacao.valor).toFixed(2)}). Aprovação bloqueada para ${level}; escalonada ao nível superior (DIRETOR_CFO).`,
+      );
     }
 
     const isTriagemInicialN1 =
