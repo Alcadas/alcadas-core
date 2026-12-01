@@ -554,25 +554,25 @@ export class TourService {
     organizacao: [
       {
         targetSelector: '.page-header-tier1, .settings-identity-header',
-        route: '/configuracoes/organizacao',
-        title: 'Quadro da Organização & Empresa',
-        description: 'Gerencie os pilares cadastrais da sua empresa: dados corporativos, departamentos com centros de custo e colaboradores.',
+        route: '/configuracoes/empresa',
+        title: 'Gestão corporativa',
+        description: 'Cadastre os dados da empresa, os departamentos com seus centros de custo e os funcionários.',
         badge: 'Governança Corporativa',
         icon: 'domain',
         position: 'bottom',
       },
       {
-        targetSelector: '.settings-tabs-nav',
-        route: '/configuracoes/organizacao',
-        title: 'Abas Organizacionais',
-        description: 'Navegue entre "Dados da Empresa", "Departamentos & Centros de Custo", "Funcionários & Alçadas" e "Políticas de Projeto".',
-        badge: 'Navegação em Abas',
-        icon: 'tab',
-        position: 'bottom',
+        targetSelector: '.settings-subnav',
+        route: '/configuracoes/empresa',
+        title: 'Uma tela para cada assunto',
+        description: 'Use o menu de Configurações para ir direto a Empresa, Departamentos, Funcionários, Acessos e delegações ou Políticas de alçada.',
+        badge: 'Navegação',
+        icon: 'menu',
+        position: 'right',
       },
       {
         targetSelector: '.org-items-list',
-        route: '/configuracoes/organizacao',
+        route: '/configuracoes/departamentos',
         title: 'Departamentos e Equipe Vinculada',
         description: 'Clique em qualquer departamento para expandir e ver quais colaboradores fazem parte dele, seus cargos e limites de aprovação.',
         badge: 'Visualização Expansível',
@@ -649,7 +649,7 @@ export class TourService {
     else if (url.includes('/solicitacoes')) this.startTour('solicitacoes');
     else if (url.includes('/alcadas/regras')) this.startTour('minhas-regras');
     else if (url.includes('/alcadas')) this.startTour('meus-fluxos');
-    else if (url.includes('/configuracoes/organizacao') || url.includes('/organizacao')) this.startTour('organizacao');
+    else if (['/organizacao', '/empresa', '/departamentos', '/funcionarios', '/politicas'].some((p) => url.includes(`/configuracoes${p}`))) this.startTour('organizacao');
     else if (url.includes('/dashboard')) this.startTour('dashboard');
     else this.startTour('onboarding');
   }
