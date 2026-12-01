@@ -22,35 +22,25 @@ export class SettingsShellComponent {
   readonly isNavCollapsed = signal(false);
 
   readonly personalItems: SettingsNavItem[] = [
-    { path: 'perfil', label: 'Perfil', icon: 'account_circle' },
+    { path: 'perfil', label: 'Meus dados', icon: 'account_circle' },
+    { path: 'minha-alcada', label: 'Minha alçada', icon: 'verified' },
     { path: 'seguranca', label: 'Segurança', icon: 'lock' },
-    { path: 'notificacoes', label: 'Notificações & Alertas', icon: 'notifications' },
+    { path: 'notificacoes', label: 'Notificações', icon: 'notifications' },
   ];
 
   readonly workspaceItems = computed<SettingsNavItem[]>(() => {
     const allowed = this.settingsService.currentUserAllowedFeatures();
     const isSuper = this.settingsService.isPlatformSuperAdmin();
-    const items: SettingsNavItem[] = [];
-
-    if (isSuper || allowed.includes('organizacao') || allowed.includes('delegacoes')) {
-      items.push({
-        path: 'organizacao',
-        label: 'Organização & Empresa',
-        icon: 'domain',
-        badge: this.settingsService.activeTenant().organization.tradeName.split(' ')[0],
-      });
+    if (!isSuper && !allowed.includes('organizacao') && !allowed.includes('delegacoes')) {
+      return [];
     }
-
-    if (isSuper || allowed.includes('delegacoes') || allowed.includes('organizacao')) {
-      items.push({
-        path: 'delegacoes',
-        label: 'Delegações & Acessos',
-        icon: 'admin_panel_settings',
-        badge: 'RBAC',
-      });
-    }
-
-    return items;
+    return [
+      { path: 'empresa', label: 'Empresa', icon: 'domain' },
+      { path: 'departamentos', label: 'Departamentos', icon: 'account_tree' },
+      { path: 'funcionarios', label: 'Funcionários', icon: 'badge' },
+      { path: 'delegacoes', label: 'Acessos e delegações', icon: 'admin_panel_settings' },
+      { path: 'politicas', label: 'Políticas de alçada', icon: 'policy' },
+    ];
   });
 
   readonly platformSaasItems = computed<SettingsNavItem[]>(() => {
