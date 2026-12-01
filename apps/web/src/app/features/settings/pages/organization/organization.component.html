@@ -437,7 +437,7 @@
                   <button
                     type="button"
                     class="btn-settings danger"
-                    (click)="deleteDepartment(dept.id); $event.stopPropagation()"
+                    (click)="askDeleteDepartment(dept); $event.stopPropagation()"
                   >
                     Remover
                   </button>
@@ -796,7 +796,7 @@
                 <button
                   type="button"
                   class="btn-settings danger"
-                  (click)="deleteEmployee(emp.id)"
+                  (click)="askDeleteEmployee(emp)"
                 >
                   Remover
                 </button>
@@ -1004,5 +1004,42 @@
         </div>
       </div>
     </form>
+  }
+
+  <!-- Confirmação antes de remover departamento ou funcionário -->
+  @if (pendingRemoval(); as pending) {
+    <div class="confirm-backdrop" role="presentation" (click)="cancelRemoval()">
+      <div
+        #confirmDialog
+        class="confirm-dialog"
+        role="alertdialog"
+        aria-modal="true"
+        aria-labelledby="confirm-removal-title"
+        aria-describedby="confirm-removal-desc"
+        tabindex="-1"
+        (click)="$event.stopPropagation()"
+        (keydown.escape)="cancelRemoval()"
+      >
+        <span class="material-symbols-rounded confirm-icon" aria-hidden="true">delete</span>
+        <h2 id="confirm-removal-title">
+          {{ pending.kind === 'department' ? 'Remover este departamento?' : 'Remover este funcionário?' }}
+        </h2>
+        <p id="confirm-removal-desc">
+          <strong>{{ pending.name }}</strong> será removido{{ pending.kind === 'department' ? '' : ' do quadro' }}.
+          Essa ação não pode ser desfeita.
+        </p>
+        @if (pending.kind === 'department' && pending.linkedEmployees > 0) {
+          <p class="confirm-warning" data-testid="confirm-linked-warning">
+            {{ pending.linkedEmployees }} colaborador(es) deste departamento ficarão sem departamento.
+          </p>
+        }
+        <div class="confirm-actions">
+          <button type="button" class="btn-settings" (click)="cancelRemoval()">Cancelar</button>
+          <button type="button" class="btn-settings danger" data-testid="confirm-removal" (click)="confirmRemoval()">
+            Remover
+          </button>
+        </div>
+      </div>
+    </div>
   }
 </div>

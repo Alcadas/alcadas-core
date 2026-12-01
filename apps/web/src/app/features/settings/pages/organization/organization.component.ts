@@ -1,4 +1,4 @@
-import { Component, computed, effect, inject, signal } from '@angular/core';
+import { Component, ElementRef, computed, effect, inject, signal, viewChild } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute, Router } from '@angular/router';
 import {
@@ -238,6 +238,9 @@ export class OrganizationComponent {
     if (this.activeTab() === 'employees') {
       this.applyEmployeeQueryParams();
     }
+
+    // Leva o foco para o modal de confirmação assim que ele abre (Esc e Tab funcionam direto).
+    effect(() => this.confirmDialog()?.nativeElement.focus());
   }
 
   /** Abre o formulário vindo de Departamentos: `?editar=<id>` ou `?departamento=<id>`. */
@@ -363,6 +366,44 @@ export class OrganizationComponent {
       this.showFeedback('Novo departamento registrado na organização.');
     }
     this.cancelDepartmentForm();
+  }
+
+  /** Item aguardando confirmação no modal "Tem certeza que deseja remover?". */
+  private readonly confirmDialog = viewChild<ElementRef<HTMLElement>>('confirmDialog');
+
+  readonly pendingRemoval = signal<{
+    kind: 'department' | 'employee';
+    id: string;
+    name: string;
+    linkedEmployees: number;
+  } | null>(null);
+
+  askDeleteDepartment(dept: OrganizationDepartment): void {
+    this.pendingRemoval.set({
+      kind: 'department',
+      id: dept.id,
+      name: dept.name,
+      linkedEmployees: this.employeesCountByDept(dept.id),
+    });
+  }
+
+  askDeleteEmployee(emp: OrganizationEmployee): void {
+    this.pendingRemoval.set({ kind: 'employee', id: emp.id, name: emp.fullName, linkedEmployees: 0 });
+  }
+
+  cancelRemoval(): void {
+    this.pendingRemoval.set(null);
+  }
+
+  confirmRemoval(): void {
+    const pending = this.pendingRemoval();
+    if (!pending) return;
+    if (pending.kind === 'department') {
+      this.deleteDepartment(pending.id);
+    } else {
+      this.deleteEmployee(pending.id);
+    }
+    this.pendingRemoval.set(null);
   }
 
   deleteDepartment(id: string): void {
