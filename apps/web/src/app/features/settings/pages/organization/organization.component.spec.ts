@@ -326,4 +326,34 @@ describe('OrganizationComponent', () => {
       expect(elemento().querySelector('form[role="dialog"]')).toBeNull();
     });
   });
+
+  describe('#116: cadastro de departamento em pop-up', () => {
+    const elemento = () => fixture.nativeElement as HTMLElement;
+
+    it('ao clicar em Editar, abre o formulário como pop-up com os dados do departamento', () => {
+      const dept = settingsService.organization().departments[0];
+      component.activeTab.set('departments');
+      component.editDepartment(dept);
+      fixture.detectChanges();
+
+      const dialog = elemento().querySelector<HTMLFormElement>('form[role="dialog"]');
+      expect(dialog?.textContent).toContain('Editar Departamento');
+      expect(dialog?.querySelector<HTMLInputElement>('#deptCode')?.value).toBe(dept.code);
+    });
+
+    it('fechar o pop-up cancela a edição sem alterar o departamento', () => {
+      const dept = settingsService.organization().departments[0];
+      component.activeTab.set('departments');
+      component.editDepartment(dept);
+      component.deptForm.controls.name.setValue('Nome alterado');
+      fixture.detectChanges();
+
+      elemento().querySelector<HTMLButtonElement>('form[role="dialog"] button[aria-label="Fechar"]')?.click();
+      fixture.detectChanges();
+
+      expect(component.isAddingDepartment()).toBe(false);
+      expect(elemento().querySelector('form[role="dialog"]')).toBeNull();
+      expect(settingsService.organization().departments[0].name).toBe(dept.name);
+    });
+  });
 });
