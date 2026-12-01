@@ -444,6 +444,9 @@ const ITENS_POR_PAGINA = 6;
       gap: 1rem;
       flex-wrap: wrap;
     }
+    /* Texto encolhe para o botão de ação ficar sempre à direita, mesmo quando quebra linha. */
+    .card-titulo > div { flex: 1 1 320px; min-width: 0; }
+    .card-titulo > button { flex-shrink: 0; margin-left: auto; }
     h3 { margin: 0 0 0.25rem; color: #0f172a; font-size: 1.05rem; font-weight: 700; }
     p { margin: 0; color: #64748b; font-size: 0.85rem; }
     .contador {
