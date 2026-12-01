@@ -441,12 +441,12 @@
     @if (showSection('details') || showSection('authority')) {
       <div class="settings-actions-bar">
         <div class="actions-group">
-          <button type="button" class="btn-settings" (click)="discard()">
-            <span>Descartar</span>
-          </button>
           <button type="submit" class="btn-settings primary">
             <span class="material-symbols-rounded">check</span>
             <span>Salvar alterações</span>
+          </button>
+          <button type="button" class="btn-settings" (click)="discard()">
+            <span>Descartar</span>
           </button>
         </div>
 

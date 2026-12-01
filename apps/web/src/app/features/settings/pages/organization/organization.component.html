@@ -251,12 +251,12 @@
 
       <div class="settings-actions-bar">
         <div class="actions-group">
-          <button type="button" class="btn-settings" (click)="discardCompany()">
-            <span>Descartar</span>
-          </button>
           <button type="submit" class="btn-settings primary">
             <span class="material-symbols-rounded">check</span>
             <span>Salvar dados da empresa</span>
+          </button>
+          <button type="button" class="btn-settings" (click)="discardCompany()">
+            <span>Descartar</span>
           </button>
         </div>
       </div>
@@ -373,12 +373,12 @@
           }
 
           <div class="editor-card-foot">
-            <button type="button" class="btn-settings" (click)="cancelDepartmentForm()">
-              Cancelar
-            </button>
             <button type="submit" class="btn-settings primary">
               <span class="material-symbols-rounded">check</span>
               <span>{{ editingDepartmentId() ? 'Salvar Alterações' : 'Confirmar Registro' }}</span>
+            </button>
+            <button type="button" class="btn-settings" (click)="cancelDepartmentForm()">
+              Cancelar
             </button>
           </div>
         </form>
@@ -715,12 +715,12 @@
           }
 
           <div class="editor-card-foot">
-            <button type="button" class="btn-settings" (click)="cancelEmployeeForm()">
-              Cancelar
-            </button>
             <button type="submit" class="btn-settings primary">
               <span class="material-symbols-rounded">check</span>
               <span>{{ editingEmployeeId() ? 'Salvar Alterações' : 'Registrar Funcionário' }}</span>
+            </button>
+            <button type="button" class="btn-settings" (click)="cancelEmployeeForm()">
+              Cancelar
             </button>
           </div>
         </form>
