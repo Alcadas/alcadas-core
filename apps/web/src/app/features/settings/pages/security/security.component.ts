@@ -34,7 +34,6 @@ export class SecurityComponent {
   readonly regraSenha = DESCRICAO_REGRA_SENHA;
   readonly erroSenha = signal('');
 
-  readonly activeTab = signal<'password' | '2fa' | 'sessions'>('password');
   readonly saved = signal(false);
   readonly twoFactorEnabled = signal(true);
   readonly biometricApproval = signal(true);
