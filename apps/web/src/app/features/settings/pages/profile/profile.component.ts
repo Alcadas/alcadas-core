@@ -6,7 +6,7 @@ import {
   ReactiveFormsModule,
   Validators,
 } from '@angular/forms';
-import { ActivatedRoute } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { SettingsService } from '../../services/settings.service';
 import { formatCpf } from '../../validators/cnpj.validator';
 import { formatPhone, phoneValidator } from '../../validators/phone.validator';
@@ -16,7 +16,7 @@ export type ProfileTabType = 'details' | 'contacts' | 'authority' | 'history';
 @Component({
   selector: 'app-profile',
   standalone: true,
-  imports: [CommonModule, ReactiveFormsModule, FormsModule],
+  imports: [CommonModule, ReactiveFormsModule, FormsModule, RouterLink],
   templateUrl: './profile.component.html',
   styleUrl: './profile.component.scss',
 })

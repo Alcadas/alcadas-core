@@ -440,6 +440,14 @@
                 <span class="settings-pill success">{{ item.action }}</span>
               </div>
             </div>
+          } @empty {
+            <div class="history-empty" data-testid="history-empty">
+              <span class="material-symbols-rounded" aria-hidden="true">draw</span>
+              <p>
+                Você ainda não assinou nenhuma solicitação. Quando aprovar uma em
+                <a routerLink="/aprovacoes">Minhas Aprovações</a>, ela aparece aqui.
+              </p>
+            </div>
           }
         </div>
       </section>
