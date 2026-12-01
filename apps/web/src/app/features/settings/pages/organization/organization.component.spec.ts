@@ -298,4 +298,32 @@ describe('OrganizationComponent', () => {
       expect(settingsService.organization().employees.some((e) => e.id === emp.id)).toBe(false);
     });
   });
+
+  describe('#116: cadastro de funcionário em pop-up', () => {
+    const elemento = () => fixture.nativeElement as HTMLElement;
+
+    it('ao clicar em Editar, abre o formulário como pop-up com os dados do funcionário', () => {
+      const emp = settingsService.organization().employees[0];
+      component.activeTab.set('employees');
+      component.editEmployee(emp);
+      fixture.detectChanges();
+
+      const dialog = elemento().querySelector<HTMLFormElement>('form[role="dialog"]');
+      expect(dialog).not.toBeNull();
+      expect(dialog?.textContent).toContain('Editar Cadastro do Funcionário');
+      expect(dialog?.querySelector<HTMLInputElement>('#empName')?.value).toBe(emp.fullName);
+    });
+
+    it('fechar o pop-up cancela a edição', () => {
+      component.activeTab.set('employees');
+      component.editEmployee(settingsService.organization().employees[0]);
+      fixture.detectChanges();
+
+      elemento().querySelector<HTMLButtonElement>('form[role="dialog"] button[aria-label="Fechar"]')?.click();
+      fixture.detectChanges();
+
+      expect(component.isEmployeeFormOpen()).toBe(false);
+      expect(elemento().querySelector('form[role="dialog"]')).toBeNull();
+    });
+  });
 });
