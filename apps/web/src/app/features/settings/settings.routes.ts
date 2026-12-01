@@ -41,14 +41,6 @@ export const SETTINGS_ROUTES: Routes = [
             (m) => m.SecurityComponent,
           ),
       },
-      {
-        path: 'notificacoes',
-        title: 'Notificações · Alçadas',
-        loadComponent: () =>
-          import('./pages/notifications/notifications.component').then(
-            (m) => m.NotificationsComponent,
-          ),
-      },
 
       // --- Gestão corporativa ---
       {

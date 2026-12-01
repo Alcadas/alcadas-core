@@ -25,7 +25,6 @@ export class SettingsShellComponent {
     { path: 'perfil', label: 'Meus dados', icon: 'account_circle' },
     { path: 'minha-alcada', label: 'Minha alçada', icon: 'verified' },
     { path: 'seguranca', label: 'Segurança', icon: 'lock' },
-    { path: 'notificacoes', label: 'Notificações', icon: 'notifications' },
   ];
 
   readonly workspaceItems = computed<SettingsNavItem[]>(() => {
