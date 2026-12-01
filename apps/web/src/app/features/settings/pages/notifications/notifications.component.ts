@@ -1,4 +1,4 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { SettingsService } from '../../services/settings.service';
 
@@ -18,30 +18,11 @@ import { SettingsService } from '../../services/settings.service';
             <span class="material-symbols-rounded">notifications</span>
           </div>
           <div class="identity-titles">
-            <h1>Notificações & Alertas</h1>
+            <h1>Notificações</h1>
             <p>Escolha como e quando você deseja receber avisos de fila de alçadas, SLA e auditoria.</p>
           </div>
         </div>
       </header>
-
-      <nav class="settings-tabs-nav" aria-label="Abas de notificações">
-        <button
-          type="button"
-          class="settings-tab-btn"
-          [class.active]="activeTab() === 'channels'"
-          (click)="activeTab.set('channels')"
-        >
-          <span>Canais de Alerta</span>
-        </button>
-        <button
-          type="button"
-          class="settings-tab-btn"
-          [class.active]="activeTab() === 'digest'"
-          (click)="activeTab.set('digest')"
-        >
-          <span>Resumos por E-mail</span>
-        </button>
-      </nav>
 
       <section class="settings-section-block">
         <div class="section-header-bar">
@@ -109,5 +90,4 @@ import { SettingsService } from '../../services/settings.service';
 })
 export class NotificationsComponent {
   readonly settingsService = inject(SettingsService);
-  readonly activeTab = signal<'channels' | 'digest'>('channels');
 }
