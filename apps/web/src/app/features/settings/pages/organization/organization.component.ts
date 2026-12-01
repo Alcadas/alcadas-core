@@ -13,6 +13,7 @@ import {
   formatCep,
   formatCnpj,
 } from '../../validators/cnpj.validator';
+import { formatPhone, phoneValidator } from '../../validators/phone.validator';
 import {
   DepartmentMemberView,
   EmployeeRoleType,
@@ -123,7 +124,7 @@ export class OrganizationComponent {
     employeeCode: ['STP-0210', Validators.required],
     fullName: ['', Validators.required],
     email: ['', [Validators.required, Validators.email]],
-    phone: [''],
+    phone: ['', phoneValidator],
     jobTitle: ['', Validators.required],
     role: ['GERENTE' as EmployeeRoleType, Validators.required],
     departmentId: ['dep-fin', Validators.required],
@@ -159,7 +160,7 @@ export class OrganizationComponent {
       this.org().corporateEmail,
       [Validators.required, Validators.email],
     ],
-    corporatePhone: [this.org().corporatePhone],
+    corporatePhone: [this.org().corporatePhone, phoneValidator],
     website: [this.org().website],
     address: this.fb.nonNullable.group({
       zip: [
@@ -241,6 +242,7 @@ export class OrganizationComponent {
 
     // Leva o foco para o modal de confirmação assim que ele abre (Esc e Tab funcionam direto).
     effect(() => this.confirmDialog()?.nativeElement.focus());
+    effect(() => this.employeeDialog()?.nativeElement.focus());
   }
 
   /** Abre o formulário vindo de Departamentos: `?editar=<id>` ou `?departamento=<id>`. */
@@ -261,6 +263,16 @@ export class OrganizationComponent {
     void this.router.navigate(['/configuracoes/funcionarios'], {
       queryParams: { departamento: deptId },
     });
+  }
+
+  maskEmployeePhone(): void {
+    const ctrl = this.employeeForm.controls.phone;
+    ctrl.setValue(formatPhone(ctrl.value), { emitEvent: false });
+  }
+
+  maskCorporatePhone(): void {
+    const ctrl = this.companyForm.controls.corporatePhone;
+    ctrl.setValue(formatPhone(ctrl.value), { emitEvent: false });
   }
 
   maskCnpjInput(): void {
@@ -370,6 +382,7 @@ export class OrganizationComponent {
 
   /** Item aguardando confirmação no modal "Tem certeza que deseja remover?". */
   private readonly confirmDialog = viewChild<ElementRef<HTMLElement>>('confirmDialog');
+  private readonly employeeDialog = viewChild<ElementRef<HTMLElement>>('employeeDialog');
 
   readonly pendingRemoval = signal<{
     kind: 'department' | 'employee';

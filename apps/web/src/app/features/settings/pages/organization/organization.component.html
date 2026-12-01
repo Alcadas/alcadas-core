@@ -160,8 +160,16 @@
                 <input
                   id="corporatePhone"
                   class="settings-input"
+                  type="tel"
+                  inputmode="tel"
                   formControlName="corporatePhone"
+                  placeholder="+55 (11) 4002-8922"
+                  (input)="maskCorporatePhone()"
+                  [class.invalid]="companyForm.controls.corporatePhone.touched && companyForm.controls.corporatePhone.invalid"
                 />
+                @if (companyForm.controls.corporatePhone.touched && companyForm.controls.corporatePhone.invalid) {
+                  <span class="field-error">Telefone com DDD, só números.</span>
+                }
               </div>
             </div>
           </div>
@@ -581,149 +589,169 @@
             Registre colaboradores, atribua seus departamentos, cargos e limites individuais de alçada.
           </p>
         </div>
-        @if (!isEmployeeFormOpen()) {
-          <div style="display: flex; gap: 0.5rem; flex-wrap: wrap">
-            <button
-              type="button"
-              class="btn-settings primary"
-              (click)="openNewEmployeeForm()"
-            >
-              <span class="material-symbols-rounded">person_add</span>
-              <span>Registrar Funcionário</span>
-            </button>
-          </div>
-        }
+        <div style="display: flex; gap: 0.5rem; flex-wrap: wrap">
+          <button
+            type="button"
+            class="btn-settings primary"
+            (click)="openNewEmployeeForm()"
+          >
+            <span class="material-symbols-rounded">person_add</span>
+            <span>Registrar Funcionário</span>
+          </button>
+        </div>
       </div>
 
-      <!-- Painel de Registro / Edição de Funcionário -->
+      <!-- Pop-up de Registro / Edição de Funcionário -->
       @if (isEmployeeFormOpen()) {
-        <form
-          class="inline-editor-card"
-          [formGroup]="employeeForm"
-          (ngSubmit)="saveEmployee()"
-          novalidate
-        >
-          <div class="editor-card-head">
-            <h3>
-              {{ editingEmployeeId() ? 'Editar Cadastro do Funcionário' : 'Registrar Novo Funcionário na Empresa' }}
-            </h3>
-            <button type="button" class="btn-settings ghost" (click)="cancelEmployeeForm()">
-              Cancelar
-            </button>
-          </div>
-
-          <div class="settings-subgrid">
-            <div class="col-1 sub-field">
-              <label for="empCode">Matrícula *</label>
-              <input
-                id="empCode"
-                class="settings-input"
-                formControlName="employeeCode"
-              />
-            </div>
-            <div class="col-3 sub-field">
-              <label for="empName">Nome Completo *</label>
-              <input
-                id="empName"
-                class="settings-input"
-                formControlName="fullName"
-                placeholder="Ex: Lucas Gabriel Ferreira"
-              />
-            </div>
-            <div class="col-2 sub-field">
-              <label for="empEmail">E-mail Corporativo *</label>
-              <input
-                id="empEmail"
-                type="email"
-                class="settings-input"
-                formControlName="email"
-                placeholder="nome@empresa.com.br"
-              />
+        <div class="confirm-backdrop" role="presentation" (click)="cancelEmployeeForm()">
+          <form
+            #employeeDialog
+            class="inline-editor-card form-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="employee-dialog-title"
+            tabindex="-1"
+            [formGroup]="employeeForm"
+            (ngSubmit)="saveEmployee()"
+            (click)="$event.stopPropagation()"
+            (keydown.escape)="cancelEmployeeForm()"
+            novalidate
+          >
+            <div class="editor-card-head">
+              <h3 id="employee-dialog-title">
+                {{ editingEmployeeId() ? 'Editar Cadastro do Funcionário' : 'Registrar Novo Funcionário na Empresa' }}
+              </h3>
+              <button
+                type="button"
+                class="btn-settings ghost"
+                aria-label="Fechar"
+                title="Fechar"
+                (click)="cancelEmployeeForm()"
+              >
+                <span class="material-symbols-rounded">close</span>
+              </button>
             </div>
 
-            <div class="col-2 sub-field">
-              <label for="empPhone">Telefone / WhatsApp</label>
-              <input
-                id="empPhone"
-                class="settings-input"
-                formControlName="phone"
-                placeholder="+55 (11) 99999-0000"
-              />
-            </div>
-            <div class="col-2 sub-field">
-              <label for="empJob">Cargo / Função *</label>
-              <input
-                id="empJob"
-                class="settings-input"
-                formControlName="jobTitle"
-                placeholder="Ex: Coordenador de Compras"
-              />
-            </div>
-            <div class="col-2 sub-field">
-              <label for="empDept">Departamento *</label>
-              <select id="empDept" class="settings-select" formControlName="departmentId">
-                @for (d of org().departments; track d.id) {
-                  <option [value]="d.id">{{ d.name }} ({{ d.costCenter }})</option>
+            <div class="settings-subgrid">
+              <div class="col-1 sub-field">
+                <label for="empCode">Matrícula *</label>
+                <input
+                  id="empCode"
+                  class="settings-input"
+                  formControlName="employeeCode"
+                />
+              </div>
+              <div class="col-3 sub-field">
+                <label for="empName">Nome Completo *</label>
+                <input
+                  id="empName"
+                  class="settings-input"
+                  formControlName="fullName"
+                  placeholder="Ex: Lucas Gabriel Ferreira"
+                />
+              </div>
+              <div class="col-2 sub-field">
+                <label for="empEmail">E-mail Corporativo *</label>
+                <input
+                  id="empEmail"
+                  type="email"
+                  class="settings-input"
+                  formControlName="email"
+                  placeholder="nome@empresa.com.br"
+                />
+              </div>
+
+              <div class="col-2 sub-field">
+                <label for="empPhone">Telefone / WhatsApp</label>
+                <input
+                  id="empPhone"
+                  class="settings-input"
+                  type="tel"
+                  inputmode="tel"
+                  formControlName="phone"
+                  placeholder="+55 (11) 99999-0000"
+                  (input)="maskEmployeePhone()"
+                  [class.invalid]="employeeForm.controls.phone.touched && employeeForm.controls.phone.invalid"
+                />
+                @if (employeeForm.controls.phone.touched && employeeForm.controls.phone.invalid) {
+                  <span class="field-error">Telefone com DDD, só números.</span>
                 }
-              </select>
+              </div>
+              <div class="col-2 sub-field">
+                <label for="empJob">Cargo / Função *</label>
+                <input
+                  id="empJob"
+                  class="settings-input"
+                  formControlName="jobTitle"
+                  placeholder="Ex: Coordenador de Compras"
+                />
+              </div>
+              <div class="col-2 sub-field">
+                <label for="empDept">Departamento *</label>
+                <select id="empDept" class="settings-select" formControlName="departmentId">
+                  @for (d of org().departments; track d.id) {
+                    <option [value]="d.id">{{ d.name }} ({{ d.costCenter }})</option>
+                  }
+                </select>
+              </div>
+
+              <div class="col-2 sub-field">
+                <label for="empRole">Papel de Governança (RBAC) *</label>
+                <select id="empRole" class="settings-select" formControlName="role">
+                  @for (r of employeeRoles; track r.value) {
+                    <option [value]="r.value">{{ r.label }}</option>
+                  }
+                </select>
+              </div>
+              <div class="col-2 sub-field">
+                <label for="empLimit">Teto de Alçada Individual (R$) *</label>
+                <input
+                  id="empLimit"
+                  type="number"
+                  class="settings-input"
+                  formControlName="approvalLimit"
+                />
+              </div>
+              <div class="col-2 sub-field">
+                <label for="empStatus">Status do Vínculo *</label>
+                <select id="empStatus" class="settings-select" formControlName="status">
+                  <option value="ATIVO">Ativo</option>
+                  <option value="FERIAS">Em Férias / Ausente</option>
+                  <option value="INATIVO">Inativo / Bloqueado</option>
+                </select>
+              </div>
+              <div class="col-2 sub-field">
+                <label for="empPass">
+                  {{ editingEmployeeId() ? 'Nova senha (opcional)' : 'Senha de Acesso ao Sistema *' }}
+                </label>
+                <input
+                  id="empPass"
+                  type="password"
+                  class="settings-input"
+                  autocomplete="new-password"
+                  [ngModel]="employeePassword()"
+                  [ngModelOptions]="{ standalone: true }"
+                  (ngModelChange)="employeePassword.set($event)"
+                  [placeholder]="editingEmployeeId() ? 'Deixe em branco para manter a senha atual' : 'Senha inicial'"
+                />
+              </div>
             </div>
 
-            <div class="col-2 sub-field">
-              <label for="empRole">Papel de Governança (RBAC) *</label>
-              <select id="empRole" class="settings-select" formControlName="role">
-                @for (r of employeeRoles; track r.value) {
-                  <option [value]="r.value">{{ r.label }}</option>
-                }
-              </select>
-            </div>
-            <div class="col-2 sub-field">
-              <label for="empLimit">Teto de Alçada Individual (R$) *</label>
-              <input
-                id="empLimit"
-                type="number"
-                class="settings-input"
-                formControlName="approvalLimit"
-              />
-            </div>
-            <div class="col-2 sub-field">
-              <label for="empStatus">Status do Vínculo *</label>
-              <select id="empStatus" class="settings-select" formControlName="status">
-                <option value="ATIVO">Ativo</option>
-                <option value="FERIAS">Em Férias / Ausente</option>
-                <option value="INATIVO">Inativo / Bloqueado</option>
-              </select>
-            </div>
-            <div class="col-2 sub-field">
-              <label for="empPass">
-                {{ editingEmployeeId() ? 'Nova senha (opcional)' : 'Senha de Acesso ao Sistema *' }}
-              </label>
-              <input
-                id="empPass"
-                type="password"
-                class="settings-input"
-                autocomplete="new-password"
-                [ngModel]="employeePassword()"
-                [ngModelOptions]="{ standalone: true }"
-                (ngModelChange)="employeePassword.set($event)"
-                [placeholder]="editingEmployeeId() ? 'Deixe em branco para manter a senha atual' : 'Senha inicial'"
-              />
-            </div>
-          </div>
+            @if (employeeError()) {
+              <span class="field-error">{{ employeeError() }}</span>
+            }
 
-          @if (employeeError()) {
-            <span class="field-error">{{ employeeError() }}</span>
-          }
-
-          <div class="editor-card-foot">
-            <button type="submit" class="btn-settings primary">
-              <span class="material-symbols-rounded">check</span>
-              <span>{{ editingEmployeeId() ? 'Salvar Alterações' : 'Registrar Funcionário' }}</span>
-            </button>
-            <button type="button" class="btn-settings" (click)="cancelEmployeeForm()">
-              Cancelar
-            </button>
-          </div>
-        </form>
+            <div class="editor-card-foot">
+              <button type="submit" class="btn-settings primary">
+                <span class="material-symbols-rounded">check</span>
+                <span>{{ editingEmployeeId() ? 'Salvar Alterações' : 'Registrar Funcionário' }}</span>
+              </button>
+              <button type="button" class="btn-settings" (click)="cancelEmployeeForm()">
+                Cancelar
+              </button>
+            </div>
+          </form>
+        </div>
       }
 
       <!-- Barra de Busca e Filtro por Departamento -->
