@@ -482,3 +482,57 @@
   border-radius: 12px;
   margin-top: 1rem;
 }
+
+// Modal de confirmação de remoção
+.confirm-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  background: rgba(15, 23, 42, 0.45);
+}
+
+.confirm-dialog {
+  width: 100%;
+  max-width: 420px;
+  padding: 1.75rem;
+  border-radius: 16px;
+  background: #ffffff;
+  text-align: center;
+  box-shadow: 0 20px 40px rgba(15, 23, 42, 0.18);
+
+  h2 {
+    margin: 0.5rem 0 0.5rem;
+    font-size: 1.15rem;
+    color: #0f172a;
+  }
+
+  p {
+    margin: 0 0 1rem;
+    font-size: 0.9rem;
+    line-height: 1.5;
+    color: #475569;
+  }
+
+  .confirm-icon {
+    font-size: 40px;
+    color: #dc2626;
+  }
+
+  .confirm-warning {
+    padding: 0.6rem 0.75rem;
+    border: 1px solid #fde68a;
+    border-radius: 8px;
+    background: #fffbeb;
+    color: #92400e;
+  }
+
+  .confirm-actions {
+    display: flex;
+    justify-content: center;
+    gap: 0.65rem;
+  }
+}
