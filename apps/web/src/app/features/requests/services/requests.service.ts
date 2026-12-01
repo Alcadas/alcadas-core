@@ -1006,9 +1006,13 @@ export class RequestsService {
     id: string,
     signatureImg?: string,
     comentario?: string,
-    signatario = 'Diretoria Executiva / Aprovador',
+    signatarioInformado?: string,
   ): boolean {
     let updated = false;
+    // Quem assina é a pessoa logada; o texto genérico só sobra quando não há perfil (ex.: testes isolados).
+    const perfil = this.settingsService?.userProfile();
+    const signatario = signatarioInformado || perfil?.fullName || 'Diretoria Executiva / Aprovador';
+    const cargoSignatario = perfil?.jobTitle || 'Aprovador de Alçada Titular';
     const nowIso = new Date().toISOString();
     const nowFormatted = new Date().toLocaleString('pt-BR');
     const randomHash =
@@ -1044,7 +1048,7 @@ export class RequestsService {
               comentario: comentario || 'Aprovado e assinado digitalmente com conformidade orçamentária.',
               assinatura: {
                 signatario,
-                cargo: 'Aprovador de Alçada Titular',
+                cargo: cargoSignatario,
                 dataHora: nowFormatted,
                 hashSha256: randomHash,
                 assinaturaImg: signatureImg,
@@ -1098,6 +1102,18 @@ export class RequestsService {
       }),
     );
     salvarRequestsNoStorage(this._requests());
+
+    if (updated && target) {
+      this.settingsService?.registrarDeliberacaoAssinada({
+        code: target.codigo,
+        title: target.titulo,
+        department: target.departamento,
+        amount: target.valor,
+        action: 'APROVADA',
+        date: nowFormatted,
+        hash: randomHash,
+      });
+    }
 
     if (target && this.http && this.authService?.isAuthenticated?.()) {
       this.decide(target, 'aprovar').pipe(catchError(() => of(null))).subscribe();
