@@ -79,4 +79,19 @@ describe('ProfileComponent', () => {
       initialCount,
     );
   });
+
+  it('não salva telefone com letras', () => {
+    const telefoneAntes = settingsService.userProfile().phone;
+    component.form.controls.phone.setValue('anaclarateixeira');
+    component.save();
+
+    expect(component.form.controls.phone.hasError('phone')).toBe(true);
+    expect(settingsService.userProfile().phone).toBe(telefoneAntes);
+  });
+
+  it('máscara do telefone descarta letras ao digitar', () => {
+    component.form.controls.phone.setValue('61abc999990000');
+    component.maskPhone();
+    expect(component.form.controls.phone.value).toBe('+55 (61) 99999-0000');
+  });
 });
