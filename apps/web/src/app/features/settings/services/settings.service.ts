@@ -1176,7 +1176,8 @@ export class SettingsService {
     if (url.includes('/configuracoes/delegacoes') || url.includes('/delegacoes')) {
       return permitidas.includes('delegacoes') || permitidas.includes('organizacao');
     }
-    if (url.includes('/configuracoes/organizacao') || url.includes('/configuracoes/empresa')) {
+    const telasGestaoCorporativa = ['organizacao', 'empresa', 'departamentos', 'funcionarios', 'politicas'];
+    if (telasGestaoCorporativa.some((tela) => url.includes(`/configuracoes/${tela}`))) {
       return permitidas.includes('organizacao') || permitidas.includes('delegacoes');
     }
     // Perfil pessoal, segurança e notificações estão sempre liberados para o próprio usuário logado
@@ -1204,7 +1205,7 @@ export class SettingsService {
       trilha: '/auditoria',
       motor_riscos: '/riscos',
       delegacoes: '/configuracoes/delegacoes',
-      organizacao: '/configuracoes/organizacao',
+      organizacao: '/configuracoes/empresa',
     };
     for (const chave of permitidas) {
       if (mapaRota[chave]) return mapaRota[chave];
