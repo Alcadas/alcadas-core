@@ -243,6 +243,7 @@ export class OrganizationComponent {
     // Leva o foco para o modal de confirmação assim que ele abre (Esc e Tab funcionam direto).
     effect(() => this.confirmDialog()?.nativeElement.focus());
     effect(() => this.employeeDialog()?.nativeElement.focus());
+    effect(() => this.departmentDialog()?.nativeElement.focus());
   }
 
   /** Abre o formulário vindo de Departamentos: `?editar=<id>` ou `?departamento=<id>`. */
@@ -383,6 +384,7 @@ export class OrganizationComponent {
   /** Item aguardando confirmação no modal "Tem certeza que deseja remover?". */
   private readonly confirmDialog = viewChild<ElementRef<HTMLElement>>('confirmDialog');
   private readonly employeeDialog = viewChild<ElementRef<HTMLElement>>('employeeDialog');
+  private readonly departmentDialog = viewChild<ElementRef<HTMLElement>>('departmentDialog');
 
   readonly pendingRemoval = signal<{
     kind: 'department' | 'employee';

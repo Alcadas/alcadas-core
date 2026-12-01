@@ -283,113 +283,126 @@
             Estruture as áreas da empresa que originam solicitações e possuem tetos orçamentários próprios.
           </p>
         </div>
-        @if (!isAddingDepartment()) {
-          <button
-            type="button"
-            class="btn-settings primary"
-            (click)="openNewDepartmentForm()"
-          >
-            <span class="material-symbols-rounded">add</span>
-            <span>Registrar Departamento</span>
-          </button>
-        }
+        <button
+          type="button"
+          class="btn-settings primary"
+          (click)="openNewDepartmentForm()"
+        >
+          <span class="material-symbols-rounded">add</span>
+          <span>Registrar Departamento</span>
+        </button>
       </div>
 
-      <!-- Painel de Criação / Edição de Departamento -->
+      <!-- Pop-up de Criação / Edição de Departamento -->
       @if (isAddingDepartment()) {
-        <form
-          class="inline-editor-card"
-          [formGroup]="deptForm"
-          (ngSubmit)="saveDepartment()"
-          novalidate
-        >
-          <div class="editor-card-head">
-            <h3>
-              {{ editingDepartmentId() ? 'Editar Departamento' : 'Novo Departamento & Centro de Custo' }}
-            </h3>
-            <button type="button" class="btn-settings ghost" (click)="cancelDepartmentForm()">
-              Cancelar
-            </button>
-          </div>
+        <div class="confirm-backdrop" role="presentation" (click)="cancelDepartmentForm()">
+          <form
+            #departmentDialog
+            class="inline-editor-card form-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="department-dialog-title"
+            tabindex="-1"
+            [formGroup]="deptForm"
+            (ngSubmit)="saveDepartment()"
+            (click)="$event.stopPropagation()"
+            (keydown.escape)="cancelDepartmentForm()"
+            novalidate
+          >
+            <div class="editor-card-head">
+              <h3 id="department-dialog-title">
+                {{ editingDepartmentId() ? 'Editar Departamento' : 'Novo Departamento & Centro de Custo' }}
+              </h3>
+              <button
+                type="button"
+                class="btn-settings ghost"
+                aria-label="Fechar"
+                title="Fechar"
+                (click)="cancelDepartmentForm()"
+              >
+                <span class="material-symbols-rounded">close</span>
+              </button>
+            </div>
 
-          <div class="settings-subgrid">
-            <div class="col-1 sub-field">
-              <label for="deptCode">Sigla *</label>
-              <input
-                id="deptCode"
-                class="settings-input"
-                formControlName="code"
-                placeholder="Ex: FIN"
-                maxlength="5"
-              />
-            </div>
-            <div class="col-3 sub-field">
-              <label for="deptName">Nome do Departamento *</label>
-              <input
-                id="deptName"
-                class="settings-input"
-                formControlName="name"
-                placeholder="Ex: Recursos Humanos & Gente"
-              />
-            </div>
-            <div class="col-2 sub-field">
-              <label for="deptCc">Centro de Custo *</label>
-              <input
-                id="deptCc"
-                class="settings-input"
-                formControlName="costCenter"
-                placeholder="Ex: CC-601"
-              />
-            </div>
-            <div class="col-2 sub-field">
-              <label for="deptBudget">Orçamento Mensal (R$) *</label>
-              <input
-                id="deptBudget"
-                type="number"
-                class="settings-input"
-                formControlName="monthlyBudget"
-              />
-            </div>
-            <div class="col-3 sub-field">
-              <label for="deptManager">Gestor Responsável *</label>
-              <input
-                id="deptManager"
-                class="settings-input"
-                formControlName="managerName"
-                placeholder="Ex: Fernanda Oliveira"
-              />
-            </div>
-            <div class="col-1 sub-field">
-              <span class="sub-field-caption">Cor</span>
-              <div class="mini-color-row">
-                @for (c of deptColors; track c) {
-                  <button
-                    type="button"
-                    class="mini-color-dot"
-                    [style.background-color]="c"
-                    [class.active]="deptForm.controls.color.value === c"
-                    [attr.aria-label]="'Selecionar cor ' + c"
-                    (click)="deptForm.controls.color.setValue(c)"
-                  ></button>
-                }
+            <div class="settings-subgrid">
+              <div class="col-1 sub-field">
+                <label for="deptCode">Sigla *</label>
+                <input
+                  id="deptCode"
+                  class="settings-input"
+                  formControlName="code"
+                  placeholder="Ex: FIN"
+                  maxlength="5"
+                />
+              </div>
+              <div class="col-3 sub-field">
+                <label for="deptName">Nome do Departamento *</label>
+                <input
+                  id="deptName"
+                  class="settings-input"
+                  formControlName="name"
+                  placeholder="Ex: Recursos Humanos & Gente"
+                />
+              </div>
+              <div class="col-2 sub-field">
+                <label for="deptCc">Centro de Custo *</label>
+                <input
+                  id="deptCc"
+                  class="settings-input"
+                  formControlName="costCenter"
+                  placeholder="Ex: CC-601"
+                />
+              </div>
+              <div class="col-2 sub-field">
+                <label for="deptBudget">Orçamento Mensal (R$) *</label>
+                <input
+                  id="deptBudget"
+                  type="number"
+                  class="settings-input"
+                  formControlName="monthlyBudget"
+                />
+              </div>
+              <div class="col-3 sub-field">
+                <label for="deptManager">Gestor Responsável *</label>
+                <input
+                  id="deptManager"
+                  class="settings-input"
+                  formControlName="managerName"
+                  placeholder="Ex: Fernanda Oliveira"
+                />
+              </div>
+              <div class="col-1 sub-field">
+                <span class="sub-field-caption">Cor</span>
+                <div class="mini-color-row">
+                  @for (c of deptColors; track c) {
+                    <button
+                      type="button"
+                      class="mini-color-dot"
+                      [style.background-color]="c"
+                      [class.active]="deptForm.controls.color.value === c"
+                      [attr.aria-label]="'Selecionar cor ' + c"
+                      (click)="deptForm.controls.color.setValue(c)"
+                    ></button>
+                  }
+                </div>
               </div>
             </div>
-          </div>
 
-          @if (deptError()) {
-            <span class="field-error">{{ deptError() }}</span>
-          }
+            @if (deptError()) {
+              <span class="field-error">{{ deptError() }}</span>
+            }
 
-          <div class="editor-card-foot">
-            <button type="submit" class="btn-settings primary">
-              <span class="material-symbols-rounded">check</span>
-              <span>{{ editingDepartmentId() ? 'Salvar Alterações' : 'Confirmar Registro' }}</span>
-            </button>
-            <button type="button" class="btn-settings" (click)="cancelDepartmentForm()">
-              Cancelar
-            </button>
-          </div>
-        </form>
+            <div class="editor-card-foot">
+              <button type="submit" class="btn-settings primary">
+                <span class="material-symbols-rounded">check</span>
+                <span>{{ editingDepartmentId() ? 'Salvar Alterações' : 'Confirmar Registro' }}</span>
+              </button>
+              <button type="button" class="btn-settings" (click)="cancelDepartmentForm()">
+                Cancelar
+              </button>
+            </div>
+          </form>
+        </div>
       }
 
       <!-- Lista de Departamentos -->
