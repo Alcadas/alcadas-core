@@ -9,6 +9,7 @@ import {
 import { ActivatedRoute } from '@angular/router';
 import { SettingsService } from '../../services/settings.service';
 import { formatCpf } from '../../validators/cnpj.validator';
+import { formatPhone, phoneValidator } from '../../validators/phone.validator';
 
 export type ProfileTabType = 'details' | 'contacts' | 'authority' | 'history';
 
@@ -75,7 +76,7 @@ export class ProfileComponent {
     cpf: [this.user().cpf, Validators.required],
     bio: [this.user().bio],
     email: [this.user().email, [Validators.required, Validators.email]],
-    phone: [this.user().phone, Validators.required],
+    phone: [this.user().phone, [Validators.required, phoneValidator]],
     location: [this.user().location],
     timezone: [this.user().timezone],
     signatureStyle: [this.user().signatureStyle],
@@ -88,6 +89,11 @@ export class ProfileComponent {
   selectAvatarColor(color: string): void {
     this.settingsService.updateUserProfile({ avatarColor: color });
     this.savedFeedback.set(true);
+  }
+
+  maskPhone(): void {
+    const ctrl = this.form.controls.phone;
+    ctrl.setValue(formatPhone(ctrl.value), { emitEvent: false });
   }
 
   maskUserCpf(): void {
