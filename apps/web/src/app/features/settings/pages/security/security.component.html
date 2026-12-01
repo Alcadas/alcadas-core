@@ -10,7 +10,7 @@
       </div>
       <div class="identity-titles">
         <h1>Segurança & Acesso</h1>
-        <p>Gerencie sua senha corporativa, autenticação em 2 etapas (2FA) e dispositivos conectados.</p>
+        <p>Altere a senha que você usa para entrar no sistema.</p>
       </div>
     </div>
   </header>
@@ -128,86 +128,4 @@
       }
     </div>
   </form>
-
-  <section class="settings-section-block">
-    <div class="section-header-bar">
-      <div class="section-title-group">
-        <h2>Autenticação Multifator (MFA / 2FA)</h2>
-      </div>
-    </div>
-
-    <div class="settings-field-row">
-      <div class="field-meta">
-        <span class="field-label-title">Aplicativo Autenticador (TOTP)</span>
-        <p class="field-description">
-          Exige código temporário de 6 dígitos (Google Authenticator / Authy) ao entrar.
-        </p>
-      </div>
-      <div class="field-control">
-        <label class="settings-switch">
-          <input
-            type="checkbox"
-            [checked]="twoFactorEnabled()"
-            (change)="twoFactorEnabled.set(!twoFactorEnabled())"
-          />
-          <span class="switch-track"></span>
-          <span class="switch-label">
-            {{ twoFactorEnabled() ? 'Proteção 2FA Ativa' : '2FA Desativado' }}
-          </span>
-        </label>
-      </div>
-    </div>
-
-    <div class="settings-field-row">
-      <div class="field-meta">
-        <span class="field-label-title">Validação por Token em Aprovações Críticas</span>
-        <p class="field-description">
-          Solicitar confirmação extra ao assinar requisições acima de R$ 25.000,00.
-        </p>
-      </div>
-      <div class="field-control">
-        <label class="settings-switch">
-          <input
-            type="checkbox"
-            [checked]="biometricApproval()"
-            (change)="biometricApproval.set(!biometricApproval())"
-          />
-          <span class="switch-track"></span>
-          <span class="switch-label">Exigir segundo fator antes de assinar contratos</span>
-        </label>
-      </div>
-    </div>
-  </section>
-
-  <section class="settings-section-block">
-    <div class="section-header-bar">
-      <div class="section-title-group">
-        <h2>Dispositivos & Sessões Conectadas</h2>
-        <p>Revogue o acesso de dispositivos que você não reconhece.</p>
-      </div>
-    </div>
-
-    @for (s of sessions(); track s.id) {
-      <div class="settings-field-row">
-        <div class="field-meta">
-          <span class="field-label-title">{{ s.device }}</span>
-          <p class="field-description">{{ s.ip }}</p>
-        </div>
-        <div class="field-control" style="flex-direction: row; align-items: center; justify-content: space-between">
-          <span class="settings-pill" [class.success]="s.current">
-            {{ s.lastActive }}
-          </span>
-          @if (!s.current) {
-            <button
-              type="button"
-              class="btn-settings danger"
-              (click)="revokeSession(s.id)"
-            >
-              Encerrar sessão
-            </button>
-          }
-        </div>
-      </div>
-    }
-  </section>
 </div>

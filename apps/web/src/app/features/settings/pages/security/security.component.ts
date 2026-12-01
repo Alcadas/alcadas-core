@@ -35,25 +35,7 @@ export class SecurityComponent {
   readonly erroSenha = signal('');
 
   readonly saved = signal(false);
-  readonly twoFactorEnabled = signal(true);
-  readonly biometricApproval = signal(true);
 
-  readonly sessions = signal([
-    {
-      id: 'sess-1',
-      device: 'Linux Workstation · Chrome 131',
-      ip: '189.6.214.88 · Brasília, DF',
-      lastActive: 'Sessão atual (Ativa agora)',
-      current: true,
-    },
-    {
-      id: 'sess-2',
-      device: 'iPhone 16 Pro · App Alçadas Mobile',
-      ip: '177.84.19.104 · Brasília, DF',
-      lastActive: 'Há 2 horas',
-      current: false,
-    },
-  ]);
 
   readonly form = this.fb.nonNullable.group(
     {
@@ -89,10 +71,6 @@ export class SecurityComponent {
   limparAvisos(): void {
     this.saved.set(false);
     this.erroSenha.set('');
-  }
-
-  revokeSession(id: string): void {
-    this.sessions.update((list) => list.filter((s) => s.id !== id));
   }
 
   invalid(name: 'currentPassword' | 'newPassword' | 'confirmPassword'): boolean {
