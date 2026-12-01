@@ -171,14 +171,14 @@
       aria-label="Ver meu perfil"
     >
       <div class="user-avatar-wrap">
-        <span class="user-avatar-badge">
-          {{ (authService.currentUser()?.name || settingsService.userProfile().displayName || 'U').charAt(0).toUpperCase() }}
+        <span class="user-avatar-badge" [style.background]="settingsService.userProfile().avatarColor">
+          {{ (settingsService.userProfile().displayName || authService.currentUser()?.name || 'U').charAt(0).toUpperCase() }}
         </span>
       </div>
 
       @if (!isCollapsed()) {
         <div class="user-meta">
-          <span class="user-name">{{ authService.currentUser()?.name || settingsService.userProfile().displayName || 'Usuário' }}</span>
+          <span class="user-name">{{ settingsService.userProfile().displayName || authService.currentUser()?.name || 'Usuário' }}</span>
           <span class="user-role">{{ userRoleDisplay() }}</span>
         </div>
       }
