@@ -9,7 +9,6 @@ import {
   DepartmentMembersQuery,
   EmployeeRoleType,
   IntegrationConnector,
-  NotificationChannelItem,
   OrganizationData,
   OrganizationDepartment,
   OrganizationEmployee,
@@ -901,54 +900,6 @@ export class SettingsService {
 
   readonly userProfile = signal<UserProfile>(criarPerfilInicial(this.initialCtx));
 
-  readonly notifications = signal<NotificationChannelItem[]>([
-    {
-      id: 'notif-new-approval',
-      title: 'Novas solicitações aguardando minha deliberação',
-      description: 'Receba um aviso imediato quando uma requisição entrar na sua fila de alçada.',
-      category: 'APROVACOES',
-      emailEnabled: true,
-      pushEnabled: true,
-      whatsappEnabled: true,
-    },
-    {
-      id: 'notif-sla-warning',
-      title: 'Alerta preventivo de vencimento de SLA',
-      description: 'Notificar 2 horas antes do prazo limite de aprovação expirar ou escalonar.',
-      category: 'SLA',
-      emailEnabled: true,
-      pushEnabled: true,
-      whatsappEnabled: false,
-    },
-    {
-      id: 'notif-request-status',
-      title: 'Atualizações nas minhas solicitações emitidas',
-      description: 'Quando um aprovador aprovar, recusar ou solicitar revisão em um pedido seu.',
-      category: 'APROVACOES',
-      emailEnabled: true,
-      pushEnabled: true,
-      whatsappEnabled: false,
-    },
-    {
-      id: 'notif-sod-conflict',
-      title: 'Alertas do Motor Anti-Fraude e Conflito SoD',
-      description: 'Avisos críticos de tentativa de fracionamento de despesa ou conflito de papéis.',
-      category: 'SEGURANCA',
-      emailEnabled: true,
-      pushEnabled: true,
-      whatsappEnabled: true,
-    },
-    {
-      id: 'notif-weekly-digest',
-      title: 'Relatório semanal de governança e execução orçamentária',
-      description: 'Resumo executivo enviado toda segunda-feira às 08h com indicadores de alçada.',
-      category: 'AUDITORIA',
-      emailEnabled: true,
-      pushEnabled: false,
-      whatsappEnabled: false,
-    },
-  ]);
-
   readonly integrations = signal<IntegrationConnector[]>([
     {
       id: 'int-sap',
@@ -1180,7 +1131,7 @@ export class SettingsService {
     if (telasGestaoCorporativa.some((tela) => url.includes(`/configuracoes/${tela}`))) {
       return permitidas.includes('organizacao') || permitidas.includes('delegacoes');
     }
-    // Perfil pessoal, segurança e notificações estão sempre liberados para o próprio usuário logado
+    // Perfil pessoal e segurança estão sempre liberados para o próprio usuário logado
     if (url.includes('/configuracoes')) {
       return true;
     }
@@ -1733,17 +1684,6 @@ export class SettingsService {
       ...prev,
       policies,
     }));
-  }
-
-  toggleNotification(
-    id: string,
-    channel: 'emailEnabled' | 'pushEnabled' | 'whatsappEnabled',
-  ): void {
-    this.notifications.update((items) =>
-      items.map((item) =>
-        item.id === id ? { ...item, [channel]: !item[channel] } : item,
-      ),
-    );
   }
 
   toggleIntegration(id: string): void {
