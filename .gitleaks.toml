@@ -10,3 +10,8 @@ paths = [
   '''apps/api/src/app/common/log-requisicoes\.spec\.ts''',
   '''backend/README\.md'''
 ]
+# Nomes de chaves do localStorage do front (ex.: 'alcadas.perfil.edicoes.v1'): a regra
+# generic-api-key dispara por causa de "KEY" no nome da constante, mas não são segredos (#116).
+regexes = [
+  '''^alcadas(\.[a-z]+)+\.v\d+$'''
+]

@@ -149,16 +149,6 @@ export interface OrganizationData {
   policies: OrganizationPolicies;
 }
 
-export interface NotificationChannelItem {
-  id: string;
-  title: string;
-  description: string;
-  category: 'APROVACOES' | 'SLA' | 'SEGURANCA' | 'AUDITORIA';
-  emailEnabled: boolean;
-  pushEnabled: boolean;
-  whatsappEnabled: boolean;
-}
-
 export interface IntegrationConnector {
   id: string;
   name: string;

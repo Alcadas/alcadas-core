@@ -46,7 +46,7 @@ const FUNCIONALIDADES: Funcionalidade[] = [
   { chave: 'trilha', label: 'Trilha Criptográfica' },
   { chave: 'motor_riscos', label: 'Motor de Riscos' },
   { chave: 'delegacoes', label: 'Delegações & SoD' },
-  { chave: 'organizacao', label: 'Organização & Empresa' },
+  { chave: 'organizacao', label: 'Gestão corporativa' },
 ];
 
 const CLASSES_BADGE = ['cor-1', 'cor-2', 'cor-3', 'cor-4', 'cor-5'];
@@ -65,19 +65,13 @@ const ITENS_POR_PAGINA = 6;
             <span class="material-symbols-rounded">admin_panel_settings</span>
           </div>
           <div class="header-titles">
-            <h1>Delegações & Controle de Acesso · {{ nomeEmpresaAtiva }}</h1>
+            <h1>Acessos e delegações · {{ nomeEmpresaAtiva }}</h1>
             <p>
               Controle quais telas e ferramentas cada profissão e funcionário da empresa (<code>tenant: {{ tenantAtivoId }}</code>) pode acessar.
             </p>
           </div>
         </div>
 
-        <div class="header-actions-group">
-          <a routerLink="/configuracoes/organizacao" class="btn-primario" style="text-decoration: none">
-            <span class="material-symbols-rounded" style="font-size: 18px">domain</span>
-            <span>Gerenciar Funcionários no Quadro</span>
-          </a>
-        </div>
       </header>
 
       <div class="page-content">
@@ -194,7 +188,7 @@ const ITENS_POR_PAGINA = 6;
                       <span
                         [class]="'badge ' + classeDaProfissao(perfil.profissaoId)"
                         data-testid="badge-papel-funcionario"
-                        title="Cargo/papel definido exclusivamente na área de Funcionários (Organização)"
+                        title="Cargo/papel definido na tela de Funcionários"
                       >
                         {{ nomeDaProfissao(perfil.profissaoId) }}
                       </span>
@@ -204,9 +198,10 @@ const ITENS_POR_PAGINA = 6;
                         <span class="material-symbols-rounded">visibility</span>
                       </button>
                       <a
-                        routerLink="/configuracoes/organizacao"
+                        routerLink="/configuracoes/funcionarios"
+                        [queryParams]="{ editar: perfil.employeeId }"
                         class="btn-icone"
-                        title="Gerenciar funcionário na Organização"
+                        title="Editar funcionário"
                         style="text-decoration: none; display: inline-flex; align-items: center; justify-content: center;"
                       >
                         <span class="material-symbols-rounded">edit</span>
@@ -449,6 +444,9 @@ const ITENS_POR_PAGINA = 6;
       gap: 1rem;
       flex-wrap: wrap;
     }
+    /* Texto encolhe para o botão de ação ficar sempre à direita, mesmo quando quebra linha. */
+    .card-titulo > div { flex: 1 1 320px; min-width: 0; }
+    .card-titulo > button { flex-shrink: 0; margin-left: auto; }
     h3 { margin: 0 0 0.25rem; color: #0f172a; font-size: 1.05rem; font-weight: 700; }
     p { margin: 0; color: #64748b; font-size: 0.85rem; }
     .contador {

@@ -13,6 +13,7 @@ import {
   reconciliarCargoUnicoFuncionario,
   validarConflitoPapelDelegacao,
   validarConflitoSodProfissao,
+  LIMITE_DELIBERACOES_NO_HISTORICO,
 } from './settings.service';
 
 describe('SettingsService - RBAC & SoD (RN03 / RF01 / ADR-007)', () => {
@@ -34,6 +35,71 @@ describe('SettingsService - RBAC & SoD (RN03 / RF01 / ADR-007)', () => {
   afterEach(() => {
     sessionStorage.clear();
     localStorage.clear();
+  });
+
+  describe('edições de "Meus dados"', () => {
+    const sessao = { tenantId: 'startop', email: 'aninha@startop.com.br', role: 'DIRETOR', name: 'Aninha' };
+
+    it('mantém nome e cor do avatar salvos depois de sincronizar o login de novo', () => {
+      service.syncSessionContext(sessao);
+      service.updateUserProfile({ displayName: 'Ana C.', fullName: 'Ana Clara', avatarColor: '#e11d48' });
+
+      // Simula recarregar a página: o login sobrescreve o perfil e as edições são reaplicadas.
+      service.syncSessionContext(sessao);
+
+      expect(service.userProfile().displayName).toBe('Ana C.');
+      expect(service.userProfile().fullName).toBe('Ana Clara');
+      expect(service.userProfile().avatarColor).toBe('#e11d48');
+    });
+
+    it('não aplica as edições de uma conta em outra', () => {
+      service.syncSessionContext(sessao);
+      service.updateUserProfile({ displayName: 'Ana C.' });
+
+      service.syncSessionContext({ ...sessao, email: 'outra@startop.com.br', name: 'Outra Pessoa' });
+
+      expect(service.userProfile().displayName).not.toBe('Ana C.');
+    });
+  });
+
+  describe('"Últimas Deliberações Assinadas" em Minha alçada', () => {
+    const sessao = { tenantId: 'startop', email: 'aninha@startop.com.br', role: 'DIRETOR', name: 'Aninha' };
+    const deliberacao = (code: string) => ({
+      code,
+      title: 'Compra de notebooks',
+      department: 'TI',
+      amount: 12000,
+      action: 'APROVADA' as const,
+      date: '01/12/2026, 15:00:00',
+      hash: 'abc...def',
+    });
+
+    it('mostra a deliberação mais recente primeiro e mantém depois de sincronizar o login de novo', () => {
+      service.syncSessionContext(sessao);
+      service.registrarDeliberacaoAssinada(deliberacao('#SOL-1'));
+      service.registrarDeliberacaoAssinada(deliberacao('#SOL-2'));
+
+      service.syncSessionContext(sessao);
+
+      expect(service.userProfile().recentApprovals.map((d) => d.code)).toEqual(['#SOL-2', '#SOL-1']);
+    });
+
+    it('guarda no máximo o limite de deliberações', () => {
+      service.syncSessionContext(sessao);
+      for (let i = 0; i < LIMITE_DELIBERACOES_NO_HISTORICO + 5; i++) {
+        service.registrarDeliberacaoAssinada(deliberacao(`#SOL-${i}`));
+      }
+      expect(service.userProfile().recentApprovals).toHaveLength(LIMITE_DELIBERACOES_NO_HISTORICO);
+    });
+
+    it('não mostra as deliberações de uma conta em outra', () => {
+      service.syncSessionContext(sessao);
+      service.registrarDeliberacaoAssinada(deliberacao('#SOL-1'));
+
+      service.syncSessionContext({ ...sessao, email: 'outra@startop.com.br', name: 'Outra Pessoa' });
+
+      expect(service.userProfile().recentApprovals).toEqual([]);
+    });
   });
 
   describe('obterFuncionalidadesPadraoPorRole', () => {

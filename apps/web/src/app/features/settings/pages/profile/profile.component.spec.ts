@@ -1,5 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { ActivatedRoute, provideRouter } from '@angular/router';
 import { ProfileComponent } from './profile.component';
 import { SettingsService } from '../../services/settings.service';
 
@@ -24,14 +24,36 @@ describe('ProfileComponent', () => {
     expect(component).toBeTruthy();
   });
 
-  it('deve alternar entre as abas do perfil', () => {
-    expect(component.activeTab()).toBe('details');
-    component.selectTab('contacts');
-    expect(component.activeTab()).toBe('contacts');
-    component.selectTab('authority');
-    expect(component.activeTab()).toBe('authority');
-    component.selectTab('history');
-    expect(component.activeTab()).toBe('history');
+  it('sem seção definida na rota, mostra "Meus dados" (detalhes e contatos) sem abas', () => {
+    const el = fixture.nativeElement as HTMLElement;
+    expect(component.sections).toEqual(['details', 'contacts']);
+    expect(el.querySelector('h1')?.textContent).toContain('Meus dados');
+    expect(el.querySelector('.settings-tabs-nav')).toBeNull();
+  });
+
+  it('não exibe atalhos para a gestão da empresa, que já está no menu', () => {
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('a[href="/configuracoes/organizacao"]')).toBeNull();
+    expect(el.textContent).not.toContain('Gerir Organização');
+    expect(el.textContent).not.toContain('Editar Empresa');
+  });
+
+  it('na rota "Minha alçada", mostra alçada e histórico', () => {
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      imports: [ProfileComponent],
+      providers: [
+        SettingsService,
+        provideRouter([]),
+        { provide: ActivatedRoute, useValue: { snapshot: { data: { sections: ['authority', 'history'] } } } },
+      ],
+    });
+    const f = TestBed.createComponent(ProfileComponent);
+    f.detectChanges();
+
+    expect(f.componentInstance.showSection('authority')).toBe(true);
+    expect(f.componentInstance.showSection('details')).toBe(false);
+    expect((f.nativeElement as HTMLElement).querySelector('h1')?.textContent).toContain('Minha alçada');
   });
 
   it('deve salvar alterações válidas do perfil pessoal', () => {
@@ -56,5 +78,61 @@ describe('ProfileComponent', () => {
     expect(settingsService.userProfile().additionalEmails.length).toBe(
       initialCount,
     );
+  });
+
+  it('não salva telefone com letras', () => {
+    const telefoneAntes = settingsService.userProfile().phone;
+    component.form.controls.phone.setValue('anaclarateixeira');
+    component.save();
+
+    expect(component.form.controls.phone.hasError('phone')).toBe(true);
+    expect(settingsService.userProfile().phone).toBe(telefoneAntes);
+  });
+
+  it('máscara do telefone descarta letras ao digitar', () => {
+    component.form.controls.phone.setValue('61abc999990000');
+    component.maskPhone();
+    expect(component.form.controls.phone.value).toBe('+55 (61) 99999-0000');
+  });
+
+  describe('#116: histórico em Minha alçada', () => {
+    function criarMinhaAlcada() {
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        imports: [ProfileComponent],
+        providers: [
+          SettingsService,
+          provideRouter([]),
+          { provide: ActivatedRoute, useValue: { snapshot: { data: { sections: ['authority', 'history'] } } } },
+        ],
+      });
+      const f = TestBed.createComponent(ProfileComponent);
+      f.detectChanges();
+      return f;
+    }
+
+    it('sem assinaturas, explica como o histórico é preenchido', () => {
+      const f = criarMinhaAlcada();
+      const vazio = (f.nativeElement as HTMLElement).querySelector('[data-testid="history-empty"]');
+      expect(vazio?.textContent).toContain('Você ainda não assinou nenhuma solicitação');
+    });
+
+    it('lista as solicitações assinadas', () => {
+      const f = criarMinhaAlcada();
+      TestBed.inject(SettingsService).registrarDeliberacaoAssinada({
+        code: '#SOL-001',
+        title: 'Compra de notebooks',
+        department: 'TI',
+        amount: 12000,
+        action: 'APROVADA',
+        date: '01/12/2026, 15:00:00',
+        hash: 'abc...def',
+      });
+      f.detectChanges();
+
+      const el = f.nativeElement as HTMLElement;
+      expect(el.querySelector('[data-testid="history-empty"]')).toBeNull();
+      expect(el.querySelector('.history-row-card')?.textContent).toContain('Compra de notebooks');
+    });
   });
 });

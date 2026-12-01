@@ -10,64 +10,22 @@
         {{ initials() }}
       </div>
       <div class="identity-titles">
-        <h1>Perfil</h1>
-        <p>Gerencie seus detalhes pessoais, contatos e perfil público de aprovador.</p>
+        @if (isAuthorityPage) {
+          <h1>Minha alçada</h1>
+          <p>Seu limite de aprovação, sua assinatura e as decisões que você já assinou.</p>
+        } @else {
+          <h1>Meus dados</h1>
+          <p>Seus dados pessoais e e-mails de contato.</p>
+        }
       </div>
     </div>
-
-    <div class="identity-actions">
-      <a routerLink="/configuracoes/organizacao" class="btn-settings">
-        <span class="material-symbols-rounded">domain</span>
-        <span>Gerir Organização</span>
-      </a>
-    </div>
   </header>
-
-  <!-- 2. Barra de Abas Horizontais com Underline -->
-  <nav class="settings-tabs-nav" aria-label="Abas do perfil pessoal">
-    <button
-      type="button"
-      class="settings-tab-btn"
-      [class.active]="activeTab() === 'details'"
-      (click)="selectTab('details')"
-    >
-      <span>Detalhes</span>
-    </button>
-
-    <button
-      type="button"
-      class="settings-tab-btn"
-      [class.active]="activeTab() === 'contacts'"
-      (click)="selectTab('contacts')"
-    >
-      <span>Contatos & E-mails</span>
-      <span class="tab-badge">{{ user().additionalEmails.length }}</span>
-    </button>
-
-    <button
-      type="button"
-      class="settings-tab-btn"
-      [class.active]="activeTab() === 'authority'"
-      (click)="selectTab('authority')"
-    >
-      <span>Alçada & Assinatura</span>
-    </button>
-
-    <button
-      type="button"
-      class="settings-tab-btn"
-      [class.active]="activeTab() === 'history'"
-      (click)="selectTab('history')"
-    >
-      <span>Histórico de Atuação</span>
-    </button>
-  </nav>
 
   <form [formGroup]="form" (ngSubmit)="save()" novalidate>
     <!-- =================================================================== -->
     <!-- ABA 1: DETALHES PESSOAIS                                            -->
     <!-- =================================================================== -->
-    @if (activeTab() === 'details') {
+    @if (showSection('details')) {
       <section class="settings-section-block">
         <div class="section-header-bar">
           <div class="section-title-group">
@@ -215,7 +173,7 @@
               <span class="req">*</span>
             </span>
             <p class="field-description">
-              Empresa, departamento e matrícula geridos na aba de Organização.
+              Empresa, departamento e matrícula são definidos pela gestão da empresa.
             </p>
           </div>
           <div class="field-control">
@@ -225,10 +183,6 @@
                 <span>CNPJ {{ user().cnpj }} · {{ user().department }} · {{ user().jobTitle }}</span>
                 <span class="emp-code-tag">Matrícula: {{ user().employeeId }}</span>
               </div>
-              <a routerLink="/configuracoes/organizacao" class="btn-settings">
-                <span>Editar Empresa</span>
-                <span class="material-symbols-rounded">arrow_forward</span>
-              </a>
             </div>
           </div>
         </div>
@@ -238,7 +192,7 @@
     <!-- =================================================================== -->
     <!-- ABA 2: CONTATOS & E-MAILS                                           -->
     <!-- =================================================================== -->
-    @if (activeTab() === 'contacts') {
+    @if (showSection('contacts')) {
       <section class="settings-section-block">
         <div class="section-header-bar">
           <div class="section-title-group">
@@ -329,9 +283,17 @@
             <input
               id="phone"
               class="settings-input"
+              type="tel"
+              inputmode="tel"
+              autocomplete="tel"
               formControlName="phone"
               placeholder="+55 (61) 99999-0000"
+              (input)="maskPhone()"
+              [class.invalid]="form.controls.phone.touched && form.controls.phone.invalid"
             />
+            @if (form.controls.phone.touched && form.controls.phone.invalid) {
+              <span class="field-error">Informe um telefone com DDD, só com números. Ex.: (61) 99999-0000.</span>
+            }
           </div>
         </div>
 
@@ -369,7 +331,7 @@
     <!-- =================================================================== -->
     <!-- ABA 3: MINHA ALÇADA & ASSINATURA                                    -->
     <!-- =================================================================== -->
-    @if (activeTab() === 'authority') {
+    @if (showSection('authority')) {
       <section class="settings-section-block">
         <div class="section-header-bar">
           <div class="section-title-group">
@@ -452,7 +414,7 @@
     <!-- =================================================================== -->
     <!-- ABA 4: HISTÓRICO DE ATUAÇÃO                                         -->
     <!-- =================================================================== -->
-    @if (activeTab() === 'history') {
+    @if (showSection('history')) {
       <section class="settings-section-block">
         <div class="section-header-bar">
           <div class="section-title-group">
@@ -478,15 +440,23 @@
                 <span class="settings-pill success">{{ item.action }}</span>
               </div>
             </div>
+          } @empty {
+            <div class="history-empty" data-testid="history-empty">
+              <span class="material-symbols-rounded" aria-hidden="true">draw</span>
+              <p>
+                Você ainda não assinou nenhuma solicitação. Quando aprovar uma em
+                <a routerLink="/aprovacoes">Minhas Aprovações</a>, ela aparece aqui.
+              </p>
+            </div>
           }
         </div>
       </section>
     }
 
     <!-- Barra de Ações do Formulário -->
-    @if (activeTab() !== 'history') {
+    @if (showSection('details') || showSection('authority')) {
       <div class="settings-actions-bar">
-        <div class="actions-left">
+        <div class="actions-group">
           <button type="submit" class="btn-settings primary">
             <span class="material-symbols-rounded">check</span>
             <span>Salvar alterações</span>
