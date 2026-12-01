@@ -2,7 +2,7 @@ import { HttpClient } from '@angular/common/http';
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { APP_CONFIG } from '../../../core/config/app-config';
 import { lerClaimsDoJwt } from '../../../core/auth/jwt';
-import { UserProfile } from '../models/user-profile.model';
+import { ApprovalHistorySummary, UserProfile } from '../models/user-profile.model';
 import {
   ApiKeyItem,
   DepartmentMemberView,
@@ -23,6 +23,9 @@ import {
 const STORAGE_KEY_TENANTS = 'alcadas.saas.tenants.v2';
 const STORAGE_KEY_SESSION = 'alcadas.sessao';
 const STORAGE_KEY_PROFILE_EDITS = 'alcadas.perfil.edicoes.v1';
+const STORAGE_KEY_SIGNED_APPROVALS = 'alcadas.perfil.deliberacoes.v1';
+/** Quantas deliberações assinadas ficam guardadas por conta em "Minha alçada". */
+export const LIMITE_DELIBERACOES_NO_HISTORICO = 20;
 
 /** Campos que a própria pessoa edita em "Meus dados" e que precisam sobreviver ao recarregar. */
 const CAMPOS_EDITAVEIS_PERFIL = [
@@ -47,6 +50,26 @@ function lerEdicoesPerfilSalvas(): Record<string, EdicoesPerfil> {
     return parsed && typeof parsed === 'object' ? (parsed as Record<string, EdicoesPerfil>) : {};
   } catch {
     return {};
+  }
+}
+
+function lerDeliberacoesSalvas(): Record<string, ApprovalHistorySummary[]> {
+  try {
+    const bruto = localStorage.getItem(STORAGE_KEY_SIGNED_APPROVALS);
+    const parsed: unknown = bruto ? JSON.parse(bruto) : null;
+    return parsed && typeof parsed === 'object' ? (parsed as Record<string, ApprovalHistorySummary[]>) : {};
+  } catch {
+    return {};
+  }
+}
+
+function salvarDeliberacoes(loginEmail: string, itens: ApprovalHistorySummary[]): void {
+  try {
+    const todas = lerDeliberacoesSalvas();
+    todas[loginEmail] = itens;
+    localStorage.setItem(STORAGE_KEY_SIGNED_APPROVALS, JSON.stringify(todas));
+  } catch {
+    // Ignora se localStorage estiver bloqueado
   }
 }
 
@@ -1010,7 +1033,7 @@ export class SettingsService {
         this.initialCtx.name,
         this.initialCtx.role,
       );
-      this.aplicarEdicoesSalvasDoPerfil(this.initialCtx.email);
+      this.aplicarDadosSalvosDoPerfil(this.initialCtx.email);
     }
   }
 
@@ -1101,7 +1124,7 @@ export class SettingsService {
         ctx.departmentName,
         ctx.approvalLimit,
       );
-      this.aplicarEdicoesSalvasDoPerfil(ctx.email);
+      this.aplicarDadosSalvosDoPerfil(ctx.email);
     }
   }
 
@@ -1445,12 +1468,30 @@ export class SettingsService {
     }
   }
 
-  /** Reaplica o que a pessoa já editou em "Meus dados" por cima dos dados vindos do login. */
-  private aplicarEdicoesSalvasDoPerfil(loginEmail: string): void {
-    const edicoes = lerEdicoesPerfilSalvas()[loginEmail.trim().toLowerCase()];
-    if (edicoes) {
-      this.userProfile.update((prev) => ({ ...prev, ...edicoes }));
+  /**
+   * Registra em "Minha alçada" uma solicitação que a pessoa logada acabou de assinar.
+   * Fica salvo no navegador por conta de login, porque a API ainda não devolve esse histórico.
+   */
+  registrarDeliberacaoAssinada(item: Omit<ApprovalHistorySummary, 'id'>): void {
+    const novo: ApprovalHistorySummary = { ...item, id: `${item.code}-${Date.now()}` };
+    const lista = [novo, ...this.userProfile().recentApprovals].slice(0, LIMITE_DELIBERACOES_NO_HISTORICO);
+    this.userProfile.update((prev) => ({ ...prev, recentApprovals: lista }));
+
+    const loginEmail = this.activeUserEmail().trim().toLowerCase();
+    if (loginEmail) {
+      salvarDeliberacoes(loginEmail, lista);
     }
+  }
+
+  /**
+   * Reaplica o que a pessoa já editou em "Meus dados" e as deliberações que ela assinou
+   * por cima dos dados vindos do login.
+   */
+  private aplicarDadosSalvosDoPerfil(loginEmail: string): void {
+    const email = loginEmail.trim().toLowerCase();
+    const edicoes = lerEdicoesPerfilSalvas()[email];
+    const deliberacoes = lerDeliberacoesSalvas()[email] ?? [];
+    this.userProfile.update((prev) => ({ ...prev, ...edicoes, recentApprovals: deliberacoes }));
   }
 
   addContactEmail(email: string): boolean {
