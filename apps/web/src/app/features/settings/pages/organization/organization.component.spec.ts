@@ -248,4 +248,54 @@ describe('OrganizationComponent', () => {
       ).toThrow(/RNF07/);
     });
   });
+
+  describe('#116: confirmação antes de remover', () => {
+    const elemento = () => fixture.nativeElement as HTMLElement;
+
+    it('não remove o departamento ao clicar em Remover, só abre a confirmação', () => {
+      const dept = settingsService.organization().departments[0];
+      const total = settingsService.organization().departments.length;
+      component.activeTab.set('departments');
+      component.askDeleteDepartment(dept);
+      fixture.detectChanges();
+
+      expect(settingsService.organization().departments.length).toBe(total);
+      expect(elemento().querySelector('[role="alertdialog"]')?.textContent).toContain(dept.name);
+    });
+
+    it('remove o departamento só depois de confirmar', () => {
+      const dept = settingsService.organization().departments[0];
+      component.askDeleteDepartment(dept);
+      component.confirmRemoval();
+
+      expect(settingsService.organization().departments.some((d) => d.id === dept.id)).toBe(false);
+      expect(component.pendingRemoval()).toBeNull();
+    });
+
+    it('cancelar mantém o departamento', () => {
+      const dept = settingsService.organization().departments[0];
+      component.askDeleteDepartment(dept);
+      component.cancelRemoval();
+
+      expect(settingsService.organization().departments.some((d) => d.id === dept.id)).toBe(true);
+    });
+
+    it('avisa quantos colaboradores ficam sem departamento', () => {
+      const dept = settingsService.organization().departments.find((d) => d.id === 'dep-op');
+      if (!dept) throw new Error('departamento dep-op ausente nos dados iniciais');
+      component.askDeleteDepartment(dept);
+      fixture.detectChanges();
+
+      expect(elemento().querySelector('[data-testid="confirm-linked-warning"]')?.textContent).toContain('ficarão sem departamento');
+    });
+
+    it('também pede confirmação para remover funcionário', () => {
+      const emp = settingsService.organization().employees[0];
+      component.askDeleteEmployee(emp);
+      expect(settingsService.organization().employees.some((e) => e.id === emp.id)).toBe(true);
+
+      component.confirmRemoval();
+      expect(settingsService.organization().employees.some((e) => e.id === emp.id)).toBe(false);
+    });
+  });
 });
