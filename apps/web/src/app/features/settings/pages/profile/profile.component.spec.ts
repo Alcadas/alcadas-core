@@ -1,5 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { ActivatedRoute, provideRouter } from '@angular/router';
 import { ProfileComponent } from './profile.component';
 import { SettingsService } from '../../services/settings.service';
 
@@ -24,14 +24,36 @@ describe('ProfileComponent', () => {
     expect(component).toBeTruthy();
   });
 
-  it('deve alternar entre as abas do perfil', () => {
-    expect(component.activeTab()).toBe('details');
-    component.selectTab('contacts');
-    expect(component.activeTab()).toBe('contacts');
-    component.selectTab('authority');
-    expect(component.activeTab()).toBe('authority');
-    component.selectTab('history');
-    expect(component.activeTab()).toBe('history');
+  it('sem seção definida na rota, mostra "Meus dados" (detalhes e contatos) sem abas', () => {
+    const el = fixture.nativeElement as HTMLElement;
+    expect(component.sections).toEqual(['details', 'contacts']);
+    expect(el.querySelector('h1')?.textContent).toContain('Meus dados');
+    expect(el.querySelector('.settings-tabs-nav')).toBeNull();
+  });
+
+  it('não exibe atalhos para a gestão da empresa, que já está no menu', () => {
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('a[href="/configuracoes/organizacao"]')).toBeNull();
+    expect(el.textContent).not.toContain('Gerir Organização');
+    expect(el.textContent).not.toContain('Editar Empresa');
+  });
+
+  it('na rota "Minha alçada", mostra alçada e histórico', () => {
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      imports: [ProfileComponent],
+      providers: [
+        SettingsService,
+        provideRouter([]),
+        { provide: ActivatedRoute, useValue: { snapshot: { data: { sections: ['authority', 'history'] } } } },
+      ],
+    });
+    const f = TestBed.createComponent(ProfileComponent);
+    f.detectChanges();
+
+    expect(f.componentInstance.showSection('authority')).toBe(true);
+    expect(f.componentInstance.showSection('details')).toBe(false);
+    expect((f.nativeElement as HTMLElement).querySelector('h1')?.textContent).toContain('Minha alçada');
   });
 
   it('deve salvar alterações válidas do perfil pessoal', () => {
