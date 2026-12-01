@@ -36,6 +36,31 @@ describe('SettingsService - RBAC & SoD (RN03 / RF01 / ADR-007)', () => {
     localStorage.clear();
   });
 
+  describe('edições de "Meus dados"', () => {
+    const sessao = { tenantId: 'startop', email: 'aninha@startop.com.br', role: 'DIRETOR', name: 'Aninha' };
+
+    it('mantém nome e cor do avatar salvos depois de sincronizar o login de novo', () => {
+      service.syncSessionContext(sessao);
+      service.updateUserProfile({ displayName: 'Ana C.', fullName: 'Ana Clara', avatarColor: '#e11d48' });
+
+      // Simula recarregar a página: o login sobrescreve o perfil e as edições são reaplicadas.
+      service.syncSessionContext(sessao);
+
+      expect(service.userProfile().displayName).toBe('Ana C.');
+      expect(service.userProfile().fullName).toBe('Ana Clara');
+      expect(service.userProfile().avatarColor).toBe('#e11d48');
+    });
+
+    it('não aplica as edições de uma conta em outra', () => {
+      service.syncSessionContext(sessao);
+      service.updateUserProfile({ displayName: 'Ana C.' });
+
+      service.syncSessionContext({ ...sessao, email: 'outra@startop.com.br', name: 'Outra Pessoa' });
+
+      expect(service.userProfile().displayName).not.toBe('Ana C.');
+    });
+  });
+
   describe('obterFuncionalidadesPadraoPorRole', () => {
     it('SOLICITANTE deve ter apenas dashboard e solicitacoes', () => {
       const features = obterFuncionalidadesPadraoPorRole('SOLICITANTE');
