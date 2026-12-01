@@ -6,7 +6,7 @@ import {
   ReactiveFormsModule,
   Validators,
 } from '@angular/forms';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute } from '@angular/router';
 import { SettingsService } from '../../services/settings.service';
 import { formatCpf } from '../../validators/cnpj.validator';
 
@@ -15,7 +15,7 @@ export type ProfileTabType = 'details' | 'contacts' | 'authority' | 'history';
 @Component({
   selector: 'app-profile',
   standalone: true,
-  imports: [CommonModule, ReactiveFormsModule, FormsModule, RouterLink],
+  imports: [CommonModule, ReactiveFormsModule, FormsModule],
   templateUrl: './profile.component.html',
   styleUrl: './profile.component.scss',
 })
@@ -23,7 +23,12 @@ export class ProfileComponent {
   private readonly fb = inject(FormBuilder);
   readonly settingsService = inject(SettingsService);
 
-  readonly activeTab = signal<ProfileTabType>('details');
+  private readonly route = inject(ActivatedRoute);
+
+  /** Seções exibidas: "Meus dados" (detalhes + contatos) ou "Minha alçada" (alçada + histórico). */
+  readonly sections: ProfileTabType[] =
+    (this.route.snapshot.data['sections'] as ProfileTabType[] | undefined) ?? ['details', 'contacts'];
+  readonly isAuthorityPage = this.sections.includes('authority');
   readonly savedFeedback = signal(false);
   readonly newContactEmail = signal('');
   readonly emailError = signal('');
@@ -76,9 +81,8 @@ export class ProfileComponent {
     signatureStyle: [this.user().signatureStyle],
   });
 
-  selectTab(tab: ProfileTabType): void {
-    this.activeTab.set(tab);
-    this.savedFeedback.set(false);
+  showSection(section: ProfileTabType): boolean {
+    return this.sections.includes(section);
   }
 
   selectAvatarColor(color: string): void {
