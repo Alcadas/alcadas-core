@@ -399,10 +399,13 @@
   margin-top: 0.5rem;
   flex-wrap: wrap;
 
-  .actions-left {
+  // Botões sempre à direita (secundário antes do primário); o aviso de salvo fica à esquerda.
+  .actions-group {
+    order: 2;
     display: flex;
     align-items: center;
     gap: 0.65rem;
+    margin-left: auto;
   }
 
   .save-feedback {
