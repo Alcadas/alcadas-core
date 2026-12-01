@@ -94,4 +94,45 @@ describe('ProfileComponent', () => {
     component.maskPhone();
     expect(component.form.controls.phone.value).toBe('+55 (61) 99999-0000');
   });
+
+  describe('#116: histórico em Minha alçada', () => {
+    function criarMinhaAlcada() {
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        imports: [ProfileComponent],
+        providers: [
+          SettingsService,
+          provideRouter([]),
+          { provide: ActivatedRoute, useValue: { snapshot: { data: { sections: ['authority', 'history'] } } } },
+        ],
+      });
+      const f = TestBed.createComponent(ProfileComponent);
+      f.detectChanges();
+      return f;
+    }
+
+    it('sem assinaturas, explica como o histórico é preenchido', () => {
+      const f = criarMinhaAlcada();
+      const vazio = (f.nativeElement as HTMLElement).querySelector('[data-testid="history-empty"]');
+      expect(vazio?.textContent).toContain('Você ainda não assinou nenhuma solicitação');
+    });
+
+    it('lista as solicitações assinadas', () => {
+      const f = criarMinhaAlcada();
+      TestBed.inject(SettingsService).registrarDeliberacaoAssinada({
+        code: '#SOL-001',
+        title: 'Compra de notebooks',
+        department: 'TI',
+        amount: 12000,
+        action: 'APROVADA',
+        date: '01/12/2026, 15:00:00',
+        hash: 'abc...def',
+      });
+      f.detectChanges();
+
+      const el = f.nativeElement as HTMLElement;
+      expect(el.querySelector('[data-testid="history-empty"]')).toBeNull();
+      expect(el.querySelector('.history-row-card')?.textContent).toContain('Compra de notebooks');
+    });
+  });
 });
