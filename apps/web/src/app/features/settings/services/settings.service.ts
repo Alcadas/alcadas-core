@@ -22,6 +22,43 @@ import {
 
 const STORAGE_KEY_TENANTS = 'alcadas.saas.tenants.v2';
 const STORAGE_KEY_SESSION = 'alcadas.sessao';
+const STORAGE_KEY_PROFILE_EDITS = 'alcadas.perfil.edicoes.v1';
+
+/** Campos que a própria pessoa edita em "Meus dados" e que precisam sobreviver ao recarregar. */
+const CAMPOS_EDITAVEIS_PERFIL = [
+  'displayName',
+  'fullName',
+  'cpf',
+  'bio',
+  'email',
+  'phone',
+  'location',
+  'timezone',
+  'signatureStyle',
+  'avatarColor',
+] as const satisfies readonly (keyof UserProfile)[];
+
+type EdicoesPerfil = Partial<Pick<UserProfile, (typeof CAMPOS_EDITAVEIS_PERFIL)[number]>>;
+
+function lerEdicoesPerfilSalvas(): Record<string, EdicoesPerfil> {
+  try {
+    const bruto = localStorage.getItem(STORAGE_KEY_PROFILE_EDITS);
+    const parsed: unknown = bruto ? JSON.parse(bruto) : null;
+    return parsed && typeof parsed === 'object' ? (parsed as Record<string, EdicoesPerfil>) : {};
+  } catch {
+    return {};
+  }
+}
+
+function salvarEdicoesPerfil(loginEmail: string, edicoes: EdicoesPerfil): void {
+  try {
+    const todas = lerEdicoesPerfilSalvas();
+    todas[loginEmail] = { ...todas[loginEmail], ...edicoes };
+    localStorage.setItem(STORAGE_KEY_PROFILE_EDITS, JSON.stringify(todas));
+  } catch {
+    // Ignora se localStorage estiver bloqueado
+  }
+}
 
 export const TODAS_FUNCIONALIDADES_SISTEMA: string[] = [
   'dashboard',
@@ -973,6 +1010,7 @@ export class SettingsService {
         this.initialCtx.name,
         this.initialCtx.role,
       );
+      this.aplicarEdicoesSalvasDoPerfil(this.initialCtx.email);
     }
   }
 
@@ -1063,6 +1101,7 @@ export class SettingsService {
         ctx.departmentName,
         ctx.approvalLimit,
       );
+      this.aplicarEdicoesSalvasDoPerfil(ctx.email);
     }
   }
 
@@ -1391,6 +1430,27 @@ export class SettingsService {
       ...prev,
       ...patch,
     }));
+
+    // Sem endpoint de perfil no backend, as edições ficam salvas no navegador por conta de login.
+    const loginEmail = this.activeUserEmail().trim().toLowerCase();
+    if (!loginEmail) return;
+    const edicoes: EdicoesPerfil = {};
+    for (const campo of CAMPOS_EDITAVEIS_PERFIL) {
+      if (patch[campo] !== undefined) {
+        (edicoes as Record<string, unknown>)[campo] = patch[campo];
+      }
+    }
+    if (Object.keys(edicoes).length > 0) {
+      salvarEdicoesPerfil(loginEmail, edicoes);
+    }
+  }
+
+  /** Reaplica o que a pessoa já editou em "Meus dados" por cima dos dados vindos do login. */
+  private aplicarEdicoesSalvasDoPerfil(loginEmail: string): void {
+    const edicoes = lerEdicoesPerfilSalvas()[loginEmail.trim().toLowerCase()];
+    if (edicoes) {
+      this.userProfile.update((prev) => ({ ...prev, ...edicoes }));
+    }
   }
 
   addContactEmail(email: string): boolean {
