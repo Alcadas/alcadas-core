@@ -7,13 +7,11 @@
         style="background: linear-gradient(135deg, #644ef3 0%, #4338ca 100%)"
         aria-hidden="true"
       >
-        <span class="material-symbols-rounded">domain</span>
+        <span class="material-symbols-rounded">{{ header().icon }}</span>
       </div>
       <div class="identity-titles">
-        <h1>Organização & Empresa · {{ org().tradeName }}</h1>
-        <p>
-          Ambiente isolado da empresa (<code>tenant: {{ settingsService.activeTenantId() }}</code>) — gerencie dados fiscais, departamentos, funcionários e políticas.
-        </p>
+        <h1>{{ header().title }} · {{ org().tradeName }}</h1>
+        <p>{{ header().description }}</p>
       </div>
     </div>
 
@@ -27,46 +25,6 @@
     </div>
   </header>
 
-  <!-- 2. Barra de Abas Horizontais com Underline -->
-  <nav class="settings-tabs-nav" aria-label="Abas da organização">
-    <button
-      type="button"
-      class="settings-tab-btn"
-      [class.active]="activeTab() === 'company'"
-      (click)="selectTab('company')"
-    >
-      <span>Empresa & Fiscal</span>
-    </button>
-
-    <button
-      type="button"
-      class="settings-tab-btn"
-      [class.active]="activeTab() === 'departments'"
-      (click)="selectTab('departments')"
-    >
-      <span>Departamentos & Centros de Custo</span>
-      <span class="tab-badge">{{ org().departments.length }}</span>
-    </button>
-
-    <button
-      type="button"
-      class="settings-tab-btn"
-      [class.active]="activeTab() === 'employees'"
-      (click)="selectTab('employees')"
-    >
-      <span>Funcionários & Colaboradores</span>
-      <span class="tab-badge">{{ org().employees.length }}</span>
-    </button>
-
-    <button
-      type="button"
-      class="settings-tab-btn"
-      [class.active]="activeTab() === 'policies'"
-      (click)="selectTab('policies')"
-    >
-      <span>Políticas do Projeto</span>
-    </button>
-  </nav>
 
   <!-- ===================================================================== -->
   <!-- ABA 1: DADOS DA EMPRESA & ENDEREÇO FISCAL                             -->
@@ -500,7 +458,7 @@
                   <button
                     type="button"
                     class="btn-settings-link"
-                    (click)="openNewEmployeeForm(); employeeForm.controls.departmentId.setValue(dept.id); selectTab('employees')"
+                    (click)="addEmployeeToDepartment(dept.id)"
                   >
                     <span class="material-symbols-rounded">person_add</span>
                     <span>Adicionar colaborador neste departamento</span>
@@ -625,15 +583,6 @@
         </div>
         @if (!isEmployeeFormOpen()) {
           <div style="display: flex; gap: 0.5rem; flex-wrap: wrap">
-            <a
-              routerLink="/configuracoes/delegacoes"
-              class="btn-settings"
-              style="text-decoration: none"
-              title="Controlar quais telas e ferramentas cada profissão e funcionário pode acessar"
-            >
-              <span class="material-symbols-rounded">admin_panel_settings</span>
-              <span>Controlar Acessos em Delegações</span>
-            </a>
             <button
               type="button"
               class="btn-settings primary"

@@ -1,6 +1,6 @@
 import { Component, computed, effect, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import {
   FormBuilder,
   FormsModule,
@@ -28,18 +28,48 @@ export type OrganizationTabType =
   | 'employees'
   | 'policies';
 
+/** Título e descrição do cabeçalho de cada tela de Gestão corporativa (#116). */
+const SECTION_HEADERS: Record<OrganizationTabType, { title: string; description: string; icon: string }> = {
+  company: {
+    title: 'Empresa',
+    description: 'Dados cadastrais, fiscais e de contato da empresa.',
+    icon: 'domain',
+  },
+  departments: {
+    title: 'Departamentos',
+    description: 'Departamentos, centros de custo e as pessoas de cada um.',
+    icon: 'account_tree',
+  },
+  employees: {
+    title: 'Funcionários',
+    description: 'Cadastre funcionários e defina departamento, cargo e limite de aprovação.',
+    icon: 'badge',
+  },
+  policies: {
+    title: 'Políticas de alçada',
+    description: 'Regras gerais de aprovação e compliance que valem para toda a empresa.',
+    icon: 'policy',
+  },
+};
+
 @Component({
   selector: 'app-organization',
   standalone: true,
-  imports: [CommonModule, ReactiveFormsModule, FormsModule, RouterLink],
+  imports: [CommonModule, ReactiveFormsModule, FormsModule],
   templateUrl: './organization.component.html',
   styleUrl: './organization.component.scss',
 })
 export class OrganizationComponent {
   private readonly fb = inject(FormBuilder);
+  private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
   readonly settingsService = inject(SettingsService);
 
-  readonly activeTab = signal<OrganizationTabType>('company');
+  /** Cada rota (empresa, departamentos, funcionários, políticas) exibe uma única seção. */
+  readonly activeTab = signal<OrganizationTabType>(
+    (this.route.snapshot.data['sections'] as OrganizationTabType[] | undefined)?.[0] ?? 'company',
+  );
+  readonly header = computed(() => SECTION_HEADERS[this.activeTab()]);
   readonly savedMessage = signal<string | null>(null);
   readonly employeePassword = signal('123456');
 
@@ -204,11 +234,30 @@ export class OrganizationComponent {
       );
       this.policiesForm.patchValue(current.policies, { emitEvent: false });
     });
+
+    if (this.activeTab() === 'employees') {
+      this.applyEmployeeQueryParams();
+    }
   }
 
-  selectTab(tab: OrganizationTabType): void {
-    this.activeTab.set(tab);
-    this.savedMessage.set(null);
+  /** Abre o formulário vindo de Departamentos: `?editar=<id>` ou `?departamento=<id>`. */
+  private applyEmployeeQueryParams(): void {
+    const params = this.route.snapshot.queryParamMap;
+    const editId = params.get('editar');
+    const deptId = params.get('departamento');
+    if (editId) {
+      const emp = this.org().employees.find((e) => e.id === editId);
+      if (emp) this.editEmployee(emp);
+    } else if (deptId) {
+      this.openNewEmployeeForm();
+      this.employeeForm.controls.departmentId.setValue(deptId);
+    }
+  }
+
+  addEmployeeToDepartment(deptId: string): void {
+    void this.router.navigate(['/configuracoes/funcionarios'], {
+      queryParams: { departamento: deptId },
+    });
   }
 
   maskCnpjInput(): void {
@@ -486,11 +535,9 @@ export class OrganizationComponent {
   }
 
   editMemberById(memberId: string): void {
-    const emp = this.org().employees.find((e) => e.id === memberId);
-    if (emp) {
-      this.editEmployee(emp);
-      this.selectTab('employees');
-    }
+    void this.router.navigate(['/configuracoes/funcionarios'], {
+      queryParams: { editar: memberId },
+    });
   }
 
   employeesCountByDept(deptId: string): number {
