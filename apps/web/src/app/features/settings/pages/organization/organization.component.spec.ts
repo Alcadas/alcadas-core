@@ -1,5 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
 import { OrganizationComponent } from './organization.component';
 import { SettingsService } from '../../services/settings.service';
 
@@ -24,14 +24,74 @@ describe('OrganizationComponent', () => {
     expect(component).toBeTruthy();
   });
 
-  it('deve alternar entre as abas de empresa, departamentos, funcionarios e politicas', () => {
+  it('sem seção definida na rota, abre a tela de Empresa', () => {
     expect(component.activeTab()).toBe('company');
-    component.selectTab('departments');
-    expect(component.activeTab()).toBe('departments');
-    component.selectTab('employees');
-    expect(component.activeTab()).toBe('employees');
-    component.selectTab('policies');
-    expect(component.activeTab()).toBe('policies');
+    expect(component.header().title).toBe('Empresa');
+  });
+
+  it('não exibe mais barra de abas dentro da página', () => {
+    expect((fixture.nativeElement as HTMLElement).querySelector('.settings-tabs-nav')).toBeNull();
+  });
+
+  it('ao editar um membro em Departamentos, navega para Funcionários com o id', () => {
+    const navigate = jest.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    component.editMemberById('emp-1');
+    expect(navigate).toHaveBeenCalledWith(['/configuracoes/funcionarios'], {
+      queryParams: { editar: 'emp-1' },
+    });
+  });
+
+  it('ao adicionar colaborador num departamento, navega para Funcionários com o departamento', () => {
+    const navigate = jest.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    component.addEmployeeToDepartment('dep-fin');
+    expect(navigate).toHaveBeenCalledWith(['/configuracoes/funcionarios'], {
+      queryParams: { departamento: 'dep-fin' },
+    });
+  });
+
+  describe('#116: cada rota exibe uma única seção', () => {
+    function criarComRota(sections: string[], queryParams: Record<string, string> = {}) {
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        imports: [OrganizationComponent],
+        providers: [
+          SettingsService,
+          provideRouter([]),
+          {
+            provide: ActivatedRoute,
+            useValue: { snapshot: { data: { sections }, queryParamMap: convertToParamMap(queryParams) } },
+          },
+        ],
+      });
+      const f = TestBed.createComponent(OrganizationComponent);
+      f.detectChanges();
+      return f;
+    }
+
+    it.each([
+      ['company', 'Empresa'],
+      ['departments', 'Departamentos'],
+      ['employees', 'Funcionários'],
+      ['policies', 'Políticas de alçada'],
+    ])('rota com seção %s mostra o título %s', (section, titulo) => {
+      const f = criarComRota([section]);
+      expect(f.componentInstance.activeTab()).toBe(section);
+      expect((f.nativeElement as HTMLElement).querySelector('h1')?.textContent).toContain(titulo);
+    });
+
+    it('Funcionários com ?editar=<id> já abre a edição desse funcionário', () => {
+      const emp = TestBed.inject(SettingsService).organization().employees[0];
+      const f = criarComRota(['employees'], { editar: emp.id });
+      expect(f.componentInstance.isEmployeeFormOpen()).toBe(true);
+      expect(f.componentInstance.editingEmployeeId()).toBe(emp.id);
+    });
+
+    it('Funcionários com ?departamento=<id> abre o cadastro já no departamento', () => {
+      const f = criarComRota(['employees'], { departamento: 'dep-fin' });
+      expect(f.componentInstance.isEmployeeFormOpen()).toBe(true);
+      expect(f.componentInstance.editingEmployeeId()).toBeNull();
+      expect(f.componentInstance.employeeForm.controls.departmentId.value).toBe('dep-fin');
+    });
   });
 
   it('deve registrar um novo departamento', () => {
@@ -78,18 +138,17 @@ describe('OrganizationComponent', () => {
   describe('#114: sem expor senha nem acesso à conta de terceiros', () => {
     const elemento = () => fixture.nativeElement as HTMLElement;
 
-    it('a área de funcionários continua levando para Delegações', () => {
-      component.selectTab('employees');
+    it('a área de funcionários não repete o atalho para Delegações, que já está no menu', () => {
+      component.activeTab.set('employees');
       fixture.detectChanges();
 
-      const link = elemento().querySelector('a[href="/configuracoes/delegacoes"]');
-      expect(link?.textContent).toContain('Controlar Acessos em Delegações');
+      expect(elemento().querySelector('a[href="/configuracoes/delegacoes"]')).toBeNull();
     });
 
     it('não preenche a senha atual ao editar e mostra o campo mascarado', () => {
       const emp = settingsService.organization().employees[0];
       settingsService.updateEmployee(emp.id, { password: 'senha-secreta-1' });
-      component.selectTab('employees');
+      component.activeTab.set('employees');
       component.editEmployee(settingsService.organization().employees[0]);
       fixture.detectChanges();
 
@@ -135,7 +194,7 @@ describe('OrganizationComponent', () => {
     const elemento = () => fixture.nativeElement as HTMLElement;
 
     it('ao abrir um departamento com colaboradores, exibe nome, cargo/papel e unidade de cada membro', () => {
-      component.selectTab('departments');
+      component.activeTab.set('departments');
       component.toggleDepartmentExpansion('dep-op');
       fixture.detectChanges();
 
@@ -154,7 +213,7 @@ describe('OrganizationComponent', () => {
     });
 
     it('filtra e pagina membros dentro do departamento aberto', () => {
-      component.selectTab('departments');
+      component.activeTab.set('departments');
       component.toggleDepartmentExpansion('dep-op');
       component.setDeptMemberUnitFilter('Filial Curitiba');
       fixture.detectChanges();
@@ -166,7 +225,7 @@ describe('OrganizationComponent', () => {
     });
 
     it('exibe estado vazio claro quando o departamento não possui membros', () => {
-      component.selectTab('departments');
+      component.activeTab.set('departments');
       // dep-rh (Recursos Humanos) não possui membros alocados por padrão
       component.toggleDepartmentExpansion('dep-rh');
       fixture.detectChanges();
