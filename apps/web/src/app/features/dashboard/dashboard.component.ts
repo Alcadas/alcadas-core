@@ -59,8 +59,21 @@ export class DashboardComponent {
   protected readonly limitsService = inject(LimitsService);
   private readonly router = inject(Router);
 
+  readonly welcomeDisplayName = computed(() => {
+    const profileName = this.settingsService.userProfile().displayName?.trim();
+    const authName =
+      typeof this.authService.currentUser === 'function'
+        ? this.authService.currentUser()?.name?.trim()
+        : undefined;
+    return profileName || authName || 'Gestor';
+  });
+
   goToNewRequest(): void {
     void this.router.navigate(['/solicitacoes'], { queryParams: { nova: 'true' } });
+  }
+
+  goToApprovals(): void {
+    void this.router.navigate(['/aprovacoes']);
   }
 
   // Dados para o Gráfico Shadcn de Valores por Solicitação sincronizado com o Backend/Firestore

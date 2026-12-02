@@ -496,6 +496,124 @@ describe('RequestsComponent', () => {
     });
   });
 
+  describe('Visão Principal Kanban & Drag-and-Drop', () => {
+    beforeEach(() => {
+      iniciar();
+      responderCarga();
+    });
+
+    const criarDragEvent = (id: string): DragEvent =>
+      ({
+        preventDefault: jest.fn(),
+        dataTransfer: {
+          effectAllowed: 'move',
+          dropEffect: 'move',
+          setData: jest.fn(),
+          getData: () => id,
+        },
+      }) as unknown as DragEvent;
+
+    it('inicia na visão em tabela por padrão para acompanhamento do solicitante e permite alternar para kanban', () => {
+      expect(component.viewMode()).toBe('table');
+      expect((fixture.nativeElement as HTMLElement).querySelector('.requests-table')).toBeTruthy();
+
+      component.setViewMode('kanban');
+      fixture.detectChanges();
+      expect(component.viewMode()).toBe('kanban');
+      const groups = component.kanbanGroups();
+      expect(groups.PENDENTE.map((r) => r.id)).toEqual(['sol-001']);
+      expect(groups.APROVADA.map((r) => r.id)).toEqual(['sol-002']);
+      expect(groups.EM_AJUSTE.map((r) => r.id)).toEqual(['sol-003']);
+      expect(groups.REJEITADA).toEqual([]);
+    });
+
+    it('abre o modal de confirmação ao arrastar para Em Ajustes e exige motivo mínimo de 10 caracteres', () => {
+      const pendente = component.kanbanGroups().PENDENTE[0];
+      component.onDragStart(criarDragEvent(pendente.id), pendente);
+      component.onDropOnColumn(criarDragEvent(pendente.id), 'EM_AJUSTE');
+      fixture.detectChanges();
+
+      expect(component.isKanbanDecisionModalOpen()).toBe(true);
+      expect(component.kanbanDecisionAction()).toBe('ajuste');
+
+      // Tenta confirmar sem motivo suficiente
+      component.kanbanDecisionMotivo.set('Curto');
+      component.confirmKanbanDecision();
+      expect(component.kanbanDecisionError()).toContain('pelo menos 10 caracteres');
+
+      // Confirma com motivo válido
+      component.kanbanDecisionMotivo.set('Favor anexar duas cotações comparativas atualizadas.');
+      component.confirmKanbanDecision();
+
+      const req = http.expectOne('/api/solicitacoes/sol-001/ajuste');
+      expect(req.request.method).toBe('POST');
+      expect(req.request.body).toMatchObject({
+        motivo: 'Favor anexar duas cotações comparativas atualizadas.',
+      });
+      req.flush(
+        solicitacaoDaApi({ id: 'sol-001', solicitanteId: 'ana', status: 'EM_AJUSTE', versao: 2 }),
+      );
+
+      expect(component.isKanbanDecisionModalOpen()).toBe(false);
+      expect(component.kanbanGroups().EM_AJUSTE.some((r) => r.id === 'sol-001')).toBe(true);
+    });
+
+    it('abre o modal de confirmação ao arrastar para Recusadas (Reprovado/Negado) e registra na API', () => {
+      const pendente = component.kanbanGroups().PENDENTE[0];
+      component.onDragStart(criarDragEvent(pendente.id), pendente);
+      component.onDropOnColumn(criarDragEvent(pendente.id), 'REJEITADA');
+      fixture.detectChanges();
+
+      expect(component.isKanbanDecisionModalOpen()).toBe(true);
+      expect(component.kanbanDecisionAction()).toBe('rejeitar');
+
+      component.kanbanDecisionMotivo.set('Despesa fora do orçamento aprovado do trimestre.');
+      component.confirmKanbanDecision();
+
+      const req = http.expectOne('/api/solicitacoes/sol-001/rejeitar');
+      expect(req.request.method).toBe('POST');
+      req.flush(
+        solicitacaoDaApi({ id: 'sol-001', solicitanteId: 'ana', status: 'REJEITADA', versao: 2 }),
+      );
+
+      expect(component.isKanbanDecisionModalOpen()).toBe(false);
+      expect(component.kanbanGroups().REJEITADA.some((r) => r.id === 'sol-001')).toBe(true);
+    });
+
+    it('abre o modal de confirmação ao arrastar para Aprovadas e aprova na API', () => {
+      const pendente = component.kanbanGroups().PENDENTE[0];
+      component.onDragStart(criarDragEvent(pendente.id), pendente);
+      component.onDropOnColumn(criarDragEvent(pendente.id), 'APROVADA');
+      fixture.detectChanges();
+
+      expect(component.isKanbanDecisionModalOpen()).toBe(true);
+      expect(component.kanbanDecisionAction()).toBe('aprovar');
+
+      component.confirmKanbanDecision();
+
+      const req = http.expectOne('/api/solicitacoes/sol-001/aprovar');
+      expect(req.request.method).toBe('POST');
+      req.flush(
+        solicitacaoDaApi({ id: 'sol-001', solicitanteId: 'ana', status: 'APROVADA', versao: 2 }),
+      );
+
+      expect(component.isKanbanDecisionModalOpen()).toBe(false);
+      expect(component.kanbanGroups().APROVADA.some((r) => r.id === 'sol-001')).toBe(true);
+    });
+
+    it('bloqueia movimentação via drag-and-drop para solicitante sem permissão de aprovação (SoD)', () => {
+      usuario = { id: 'ana', email: 'ana@startop.test', role: 'SOLICITANTE', tenantId: 'startop' };
+      const pendente = component.kanbanGroups().PENDENTE[0];
+
+      component.onDragStart(criarDragEvent(pendente.id), pendente);
+      component.onDropOnColumn(criarDragEvent(pendente.id), 'APROVADA');
+
+      expect(component.isKanbanDecisionModalOpen()).toBe(false);
+      expect(component.toastType()).toBe('warning');
+      expect(component.toastMessage()).toContain('SoD');
+    });
+  });
+
   describe('modal de detalhes (#120)', () => {
     let writeText: jest.Mock;
 
