@@ -3,7 +3,7 @@ import {
   ForbiddenException,
   Injectable,
   UnprocessableEntityException,
-} from '@nestjs/common';
+} from "@nestjs/common";
 import {
   ApprovalLevel,
   ApprovalTier,
@@ -15,31 +15,34 @@ import {
   OrigemFluxo,
   SolicitacaoResponseDto,
   resolverFluxoPorCategoria,
-} from '@alcadas-core/models';
-import { AuditoriaService, VerificacaoTrilhaResultado } from '../auditoria/auditoria.service';
-import { FirestoreService } from '../database/firestore.service';
+} from "@alcadas-core/models";
+import {
+  AuditoriaService,
+  VerificacaoTrilhaResultado,
+} from "../auditoria/auditoria.service";
+import { FirestoreService } from "../database/firestore.service";
 import {
   MaquinaEstadosService,
   REQUESTS_COLLECTION,
   SOLICITACOES_COLLECTION_ALIAS,
   normalizarSolicitacao,
-} from './maquina-estados.service';
+} from "./maquina-estados.service";
 
-const APPROVAL_TIERS_COLLECTION = 'approval_tiers';
-const WORKFLOWS_COLLECTION = 'workflows';
+const APPROVAL_TIERS_COLLECTION = "approval_tiers";
+const WORKFLOWS_COLLECTION = "workflows";
 const JANELA_ANTI_FRACIONAMENTO_MS = 30 * 24 * 60 * 60 * 1000;
 const JANELA_DUPLICIDADE_MS = 7 * 24 * 60 * 60 * 1000;
 
 export const APPROVER_ROLES = new Set([
-  'APROVADOR_N1',
-  'APROVADOR_N2',
-  'DIRETOR_CFO',
-  'USER_NORMAL',
-  'SUPER_USER',
+  "APROVADOR_N1",
+  "APROVADOR_N2",
+  "DIRETOR_CFO",
+  "USER_NORMAL",
+  "SUPER_USER",
 ]);
 
 /** Papéis que leem a trilha de qualquer solicitação do tenant (ADR-007). */
-const LEITORES_TRILHA = new Set([...APPROVER_ROLES, 'AUDITOR', 'ADMIN']);
+const LEITORES_TRILHA = new Set([...APPROVER_ROLES, "AUDITOR", "ADMIN"]);
 
 const DEFAULT_CEILING_BY_LEVEL: Record<ApprovalLevel, number | null> = {
   N1: 1000.0,
@@ -68,12 +71,13 @@ export class DecisoesService {
     dto: DecisaoAprovacaoDto,
   ): Promise<SolicitacaoResponseDto> {
     let alcada: { level: ApprovalLevel; maxAmount: number | null } | undefined;
-    const observacao = typeof dto?.observacao === 'string' ? dto.observacao.trim() : undefined;
+    const observacao =
+      typeof dto?.observacao === "string" ? dto.observacao.trim() : undefined;
 
     return this.maquinaEstados.executar({
       user,
       solicitacaoId,
-      acao: 'APROVAR',
+      acao: "APROVAR",
       versaoInformada: dto?.versao,
       validar: async (solicitacao) => {
         await this.assertSegregationOfDuties(user, solicitacao);
@@ -85,13 +89,16 @@ export class DecisoesService {
         const etapaAtual = solicitacao.etapaAtual ?? 1;
         const totalEtapas = solicitacao.totalEtapas ?? 1;
         const ehAprovadorNivelFinal =
-          user.role === 'DIRETOR_CFO' || user.role === 'SUPER_USER' || alcada?.level === 'N3';
+          user.role === "DIRETOR_CFO" ||
+          user.role === "SUPER_USER" ||
+          alcada?.level === "N3";
         const isAvanco = etapaAtual < totalEtapas && !ehAprovadorNivelFinal;
 
         if (isAvanco) {
           const proximaEtapa = etapaAtual + 1;
-          const proximoNivel: ApprovalLevel = proximaEtapa === 2 ? 'N2' : 'N3';
-          const proximoPapel = proximaEtapa === 2 ? 'APROVADOR_N2' : 'DIRETOR_CFO';
+          const proximoNivel: ApprovalLevel = proximaEtapa === 2 ? "N2" : "N3";
+          const proximoPapel =
+            proximaEtapa === 2 ? "APROVADOR_N2" : "DIRETOR_CFO";
 
           return {
             aprovadorId: user.userId,
@@ -99,7 +106,7 @@ export class DecisoesService {
             etapaAtual: proximaEtapa,
             aprovadorEsperadoPapel: proximoPapel,
             aprovadorEsperadoNivel: proximoNivel,
-            status: 'PENDENTE',
+            status: "PENDENTE",
             ...(observacao ? { observacaoDecisao: observacao } : {}),
           };
         }
@@ -108,7 +115,7 @@ export class DecisoesService {
           aprovadorId: user.userId,
           decididoPorId: user.userId,
           ...(solicitacao.totalEtapas ? { etapaAtual: totalEtapas } : {}),
-          status: 'APROVADA',
+          status: "APROVADA",
           ...(observacao ? { observacaoDecisao: observacao } : {}),
         };
       },
@@ -116,12 +123,15 @@ export class DecisoesService {
         const etapaAtual = solicitacao.etapaAtual ?? 1;
         const totalEtapas = solicitacao.totalEtapas ?? 1;
         const ehAprovadorNivelFinal =
-          user.role === 'DIRETOR_CFO' || user.role === 'SUPER_USER' || alcada?.level === 'N3';
+          user.role === "DIRETOR_CFO" ||
+          user.role === "SUPER_USER" ||
+          alcada?.level === "N3";
         const isAvanco = etapaAtual < totalEtapas && !ehAprovadorNivelFinal;
 
         if (isAvanco) {
           const proximaEtapa = etapaAtual + 1;
-          const proximoPapel = proximaEtapa === 2 ? 'APROVADOR_N2' : 'DIRETOR_CFO';
+          const proximoPapel =
+            proximaEtapa === 2 ? "APROVADOR_N2" : "DIRETOR_CFO";
           return {
             solicitacaoId: solicitacao.id,
             aprovadorId: user.userId,
@@ -142,7 +152,10 @@ export class DecisoesService {
           cargo: user.role,
           nivelAlcada: alcada?.level ?? null,
           limiteAlcada: alcada?.maxAmount ?? null,
-          etapaAprovada: ehAprovadorNivelFinal && solicitacao.totalEtapas ? totalEtapas : etapaAtual,
+          etapaAprovada:
+            ehAprovadorNivelFinal && solicitacao.totalEtapas
+              ? totalEtapas
+              : etapaAtual,
           aprovacaoFinal: true,
           valor: solicitacao.valor,
           observacao: observacao ?? null,
@@ -157,8 +170,14 @@ export class DecisoesService {
     solicitacaoId: string,
     dto: DecisaoRejeicaoDto,
   ): Promise<SolicitacaoResponseDto> {
-    const motivo = this.validateDecisionReason(dto?.motivo, 'rejeição');
-    return this.decidirComMotivo(user, solicitacaoId, 'REJEITAR', dto?.versao, motivo);
+    const motivo = this.validateDecisionReason(dto?.motivo, "rejeição");
+    return this.decidirComMotivo(
+      user,
+      solicitacaoId,
+      "REJEITAR",
+      dto?.versao,
+      motivo,
+    );
   }
 
   /** T04 — POST /api/solicitacoes/{id}/ajuste */
@@ -167,8 +186,17 @@ export class DecisoesService {
     solicitacaoId: string,
     dto: DecisaoAjusteDto,
   ): Promise<SolicitacaoResponseDto> {
-    const motivo = this.validateDecisionReason(dto?.motivo, 'solicitação de ajuste');
-    return this.decidirComMotivo(user, solicitacaoId, 'SOLICITAR_AJUSTE', dto?.versao, motivo);
+    const motivo = this.validateDecisionReason(
+      dto?.motivo,
+      "solicitação de ajuste",
+    );
+    return this.decidirComMotivo(
+      user,
+      solicitacaoId,
+      "SOLICITAR_AJUSTE",
+      dto?.versao,
+      motivo,
+    );
   }
 
   /** T05 — PUT /api/solicitacoes/{id} (Edição e reenvio pelo solicitante) */
@@ -184,25 +212,40 @@ export class DecisoesService {
       rascunho?: boolean;
     },
   ): Promise<SolicitacaoResponseDto> {
-    const { solicitacao, collectionUsed } = await this.maquinaEstados.buscarNoTenant(
-      user.tenantId,
-      solicitacaoId,
-    );
+    const { solicitacao, collectionUsed } =
+      await this.maquinaEstados.buscarNoTenant(user.tenantId, solicitacaoId);
 
-    if (solicitacao.status === 'APROVADA' || solicitacao.status === 'REJEITADA') {
+    // Só o autor edita ou reenvia (T05). Sem esta checagem, um aprovador ou auditor do mesmo
+    // tenant reescrevia o pedido que vai decidir (alcadas-core#154, segregação de funções).
+    if (solicitacao.solicitanteId !== user.userId) {
+      throw new ForbiddenException(
+        "Só o autor da solicitação pode editá-la ou reenviá-la.",
+      );
+    }
+
+    if (
+      solicitacao.status === "APROVADA" ||
+      solicitacao.status === "REJEITADA"
+    ) {
       throw new BadRequestException(
-        'Solicitações já finalizadas (aprovadas ou rejeitadas) não podem ser editadas.',
+        "Solicitações já finalizadas (aprovadas ou rejeitadas) não podem ser editadas.",
       );
     }
 
     if (dto.valor !== undefined) {
-      if (typeof dto.valor !== 'number' || !Number.isFinite(dto.valor) || dto.valor <= 0) {
-        throw new BadRequestException('CA-02.3: O valor da solicitação deve ser maior que zero.');
+      if (
+        typeof dto.valor !== "number" ||
+        !Number.isFinite(dto.valor) ||
+        dto.valor <= 0
+      ) {
+        throw new BadRequestException(
+          "CA-02.3: O valor da solicitação deve ser maior que zero.",
+        );
       }
-      const partesValor = dto.valor.toString().split('.');
+      const partesValor = dto.valor.toString().split(".");
       if (partesValor.length > 1 && partesValor[1].length > 2) {
         throw new BadRequestException(
-          'CA-02.3: O valor da solicitação deve possuir no máximo duas casas decimais.',
+          "CA-02.3: O valor da solicitação deve possuir no máximo duas casas decimais.",
         );
       }
     }
@@ -211,11 +254,13 @@ export class DecisoesService {
     const novaCategoria = dto.categoria ?? solicitacao.categoria;
     const novoValor = dto.valor !== undefined ? dto.valor : solicitacao.valor;
     const novaJustificativa =
-      typeof dto.justificativa === 'string' && dto.justificativa.trim()
+      typeof dto.justificativa === "string" && dto.justificativa.trim()
         ? dto.justificativa.trim()
         : solicitacao.justificativa;
     const novoFornecedor =
-      dto.fornecedor !== undefined ? (dto.fornecedor ?? undefined) : solicitacao.fornecedor;
+      dto.fornecedor !== undefined
+        ? (dto.fornecedor ?? undefined)
+        : solicitacao.fornecedor;
 
     const limiteAplicavel = await this.resolverLimiteAplicavel(
       user.tenantId,
@@ -252,7 +297,7 @@ export class DecisoesService {
         valor: novoValor,
         justificativa: novaJustificativa,
         fornecedor: novoFornecedor,
-        status: 'EM_AJUSTE',
+        status: "EM_AJUSTE",
         limiteAlcada: limiteAplicavel,
         updatedAt: agora,
       };
@@ -280,17 +325,17 @@ export class DecisoesService {
       await this.auditoria.recordEvent({
         tenantId: user.tenantId,
         requestId: solicitacao.id,
-        tipoEvento: 'BLOQUEIO_FRACIONAMENTO',
+        tipoEvento: "BLOQUEIO_FRACIONAMENTO",
         authorId: user.userId,
         authorRole: user.role,
         timestampUtc: agora,
         payload: {
-          transicao: 'T05',
+          transicao: "T05",
           solicitacaoId: solicitacao.id,
           de: solicitacao.status,
-          para: 'EM_AJUSTE',
+          para: "EM_AJUSTE",
           bloqueado: true,
-          motivoBloqueio: 'VALOR_ACIMA_DO_LIMITE',
+          motivoBloqueio: "VALOR_ACIMA_DO_LIMITE",
           motivo: mensagemBloqueio,
           valorOriginal: solicitacao.valor,
           valorTentado: novoValor,
@@ -299,16 +344,17 @@ export class DecisoesService {
       });
 
       throw new UnprocessableEntityException({
-        error: 'VALOR_ACIMA_DO_LIMITE',
+        error: "VALOR_ACIMA_DO_LIMITE",
         message: mensagemBloqueio,
       });
     }
 
     // 2. Reavaliação de Anti-Fracionamento (RF05 / RN05 — janela móvel de 30 dias) e Duplicidade (RF06 — 7 dias)
-    const outrasSolicitacoes = await this.listarOutrasSolicitacoesAtivasDoTenant(
-      user.tenantId,
-      solicitacao.id,
-    );
+    const outrasSolicitacoes =
+      await this.listarOutrasSolicitacoesAtivasDoTenant(
+        user.tenantId,
+        solicitacao.id,
+      );
     const agoraMs = Date.parse(agora);
 
     const outrasMesmoCentroECategoria30d =
@@ -322,7 +368,9 @@ export class DecisoesService {
               return false;
             }
             const criadaMs = Date.parse(outra.createdAt || agora);
-            const diffMs = Number.isNaN(criadaMs) ? 0 : Math.abs(agoraMs - criadaMs);
+            const diffMs = Number.isNaN(criadaMs)
+              ? 0
+              : Math.abs(agoraMs - criadaMs);
             return diffMs <= JANELA_ANTI_FRACIONAMENTO_MS;
           })
         : [];
@@ -339,17 +387,17 @@ export class DecisoesService {
         await this.auditoria.recordEvent({
           tenantId: user.tenantId,
           requestId: solicitacao.id,
-          tipoEvento: 'BLOQUEIO_FRACIONAMENTO',
+          tipoEvento: "BLOQUEIO_FRACIONAMENTO",
           authorId: user.userId,
           authorRole: user.role,
           timestampUtc: agora,
           payload: {
-            transicao: 'T05',
+            transicao: "T05",
             solicitacaoId: solicitacao.id,
             de: solicitacao.status,
-            para: 'EM_AJUSTE',
+            para: "EM_AJUSTE",
             bloqueado: true,
-            motivoBloqueio: 'ANTI_FRACIONAMENTO_30_DIAS',
+            motivoBloqueio: "ANTI_FRACIONAMENTO_30_DIAS",
             motivo: mensagemFracionamento,
             centroCustoId: novoCentroCustoId,
             categoria: novaCategoria,
@@ -361,14 +409,17 @@ export class DecisoesService {
         });
 
         throw new UnprocessableEntityException({
-          error: 'BLOQUEIO_FRACIONAMENTO',
+          error: "BLOQUEIO_FRACIONAMENTO",
           message: mensagemFracionamento,
         });
       }
     }
 
     const duplicada7d = outrasSolicitacoes.find((outra) => {
-      if (outra.centroCustoId !== novoCentroCustoId || Number(outra.valor) !== novoValor) {
+      if (
+        outra.centroCustoId !== novoCentroCustoId ||
+        Number(outra.valor) !== novoValor
+      ) {
         return false;
       }
       const criadaMs = Date.parse(outra.createdAt || agora);
@@ -378,14 +429,15 @@ export class DecisoesService {
       }
       if (novoFornecedor && novoFornecedor.trim()) {
         return (
-          (outra.fornecedor ?? '').trim().toLowerCase() === novoFornecedor.trim().toLowerCase()
+          (outra.fornecedor ?? "").trim().toLowerCase() ===
+          novoFornecedor.trim().toLowerCase()
         );
       }
       return outra.categoria === novaCategoria && !outra.fornecedor;
     });
 
     const alertaRisco = duplicada7d
-      ? 'Suspeita de duplicidade detectada em intervalo inferior a 7 dias.'
+      ? "Suspeita de duplicidade detectada em intervalo inferior a 7 dias."
       : null;
 
     const atualizada: SolicitacaoResponseDto & {
@@ -400,10 +452,10 @@ export class DecisoesService {
       justificativa: novaJustificativa,
       fornecedor: novoFornecedor,
       alertaRisco,
-      status: 'PENDENTE',
+      status: "PENDENTE",
       etapaAtual: 1,
-      aprovadorEsperadoPapel: 'APROVADOR_N1',
-      aprovadorEsperadoNivel: 'N1',
+      aprovadorEsperadoPapel: "APROVADOR_N1",
+      aprovadorEsperadoNivel: "N1",
       versao: solicitacao.versao + 1,
       updatedAt: agora,
     };
@@ -426,14 +478,14 @@ export class DecisoesService {
     await this.auditoria.recordEvent({
       tenantId: user.tenantId,
       requestId: solicitacao.id,
-      tipoEvento: 'REENVIO_SOLICITACAO',
+      tipoEvento: "REENVIO_SOLICITACAO",
       authorId: user.userId,
       authorRole: user.role,
       timestampUtc: agora,
       payload: {
-        transicao: 'T05',
+        transicao: "T05",
         de: solicitacao.status,
-        para: 'PENDENTE',
+        para: "PENDENTE",
         versao: atualizada.versao,
         valor: atualizada.valor,
         limiteAplicavel,
@@ -450,7 +502,7 @@ export class DecisoesService {
       await this.auditoria.recordEvent({
         tenantId: user.tenantId,
         requestId: solicitacao.id,
-        tipoEvento: 'ALERTA_DUPLICIDADE',
+        tipoEvento: "ALERTA_DUPLICIDADE",
         authorId: user.userId,
         authorRole: user.role,
         timestampUtc: agora,
@@ -470,7 +522,10 @@ export class DecisoesService {
   }
 
   /** GET /api/solicitacoes/{id}/trilha — elos ordenados por sequência (US-07). */
-  async obterTrilha(user: AuthenticatedUser, solicitacaoId: string): Promise<EloAuditoriaDto[]> {
+  async obterTrilha(
+    user: AuthenticatedUser,
+    solicitacaoId: string,
+  ): Promise<EloAuditoriaDto[]> {
     await this.assertPodeLerTrilha(user, solicitacaoId);
     return this.auditoria.getAuditTrail(user.tenantId, solicitacaoId);
   }
@@ -488,10 +543,10 @@ export class DecisoesService {
   async exportarTrilha(
     user: AuthenticatedUser,
     solicitacaoId: string,
-    formatoRaw = 'json',
+    formatoRaw = "json",
   ): Promise<
     | {
-        formato: 'json';
+        formato: "json";
         conteudo: {
           solicitacaoId: string;
           tenantId: string;
@@ -501,22 +556,27 @@ export class DecisoesService {
         };
       }
     | {
-        formato: 'csv';
+        formato: "csv";
         conteudo: string;
       }
   > {
-    const formato = (formatoRaw || 'json').trim().toLowerCase();
-    if (formato !== 'json' && formato !== 'csv') {
-      throw new BadRequestException('Formato de exportação inválido. Utilize "json" ou "csv".');
+    const formato = (formatoRaw || "json").trim().toLowerCase();
+    if (formato !== "json" && formato !== "csv") {
+      throw new BadRequestException(
+        'Formato de exportação inválido. Utilize "json" ou "csv".',
+      );
     }
 
     await this.maquinaEstados.buscarNoTenant(user.tenantId, solicitacaoId);
-    const elos = await this.auditoria.getAuditTrail(user.tenantId, solicitacaoId);
+    const elos = await this.auditoria.getAuditTrail(
+      user.tenantId,
+      solicitacaoId,
+    );
     const extractedAtUtc = new Date().toISOString();
 
-    if (formato === 'json') {
+    if (formato === "json") {
       return {
-        formato: 'json',
+        formato: "json",
         conteudo: {
           solicitacaoId,
           tenantId: user.tenantId,
@@ -528,11 +588,13 @@ export class DecisoesService {
     }
 
     const escaparCsv = (valor: unknown): string => {
-      const texto = typeof valor === 'string' ? valor : JSON.stringify(valor ?? '');
+      const texto =
+        typeof valor === "string" ? valor : JSON.stringify(valor ?? "");
       return `"${texto.replace(/"/g, '""')}"`;
     };
 
-    const cabecalho = 'sequencia,hashAtual,hashAnterior,tipoEvento,authorId,timestampUtc,payload,extractedAtUtc';
+    const cabecalho =
+      "sequencia,hashAtual,hashAnterior,tipoEvento,authorId,timestampUtc,payload,extractedAtUtc";
     const linhas = elos.map((elo) =>
       [
         elo.sequencia,
@@ -543,19 +605,19 @@ export class DecisoesService {
         escaparCsv(elo.timestampUtc),
         escaparCsv(elo.payload ?? {}),
         escaparCsv(extractedAtUtc),
-      ].join(','),
+      ].join(","),
     );
 
     return {
-      formato: 'csv',
-      conteudo: [cabecalho, ...linhas].join('\n'),
+      formato: "csv",
+      conteudo: [cabecalho, ...linhas].join("\n"),
     };
   }
 
   private async decidirComMotivo(
     user: AuthenticatedUser,
     solicitacaoId: string,
-    acao: 'REJEITAR' | 'SOLICITAR_AJUSTE',
+    acao: "REJEITAR" | "SOLICITAR_AJUSTE",
     versao: unknown,
     motivo: string,
   ): Promise<SolicitacaoResponseDto> {
@@ -586,11 +648,23 @@ export class DecisoesService {
    * Leitura da trilha: aprovadores, auditor e admin leem qualquer solicitação do tenant;
    * o solicitante lê apenas as próprias (ADR-007, matriz de permissões).
    */
-  private async assertPodeLerTrilha(user: AuthenticatedUser, solicitacaoId: string): Promise<void> {
-    const { solicitacao } = await this.maquinaEstados.buscarNoTenant(user.tenantId, solicitacaoId);
+  private async assertPodeLerTrilha(
+    user: AuthenticatedUser,
+    solicitacaoId: string,
+  ): Promise<void> {
+    const { solicitacao } = await this.maquinaEstados.buscarNoTenant(
+      user.tenantId,
+      solicitacaoId,
+    );
     if (LEITORES_TRILHA.has(user.role)) return;
-    if (user.role === 'SOLICITANTE' && solicitacao.solicitanteId === user.userId) return;
-    throw new ForbiddenException('RBAC: sem permissão para consultar a trilha desta solicitação.');
+    if (
+      user.role === "SOLICITANTE" &&
+      solicitacao.solicitanteId === user.userId
+    )
+      return;
+    throw new ForbiddenException(
+      "RBAC: sem permissão para consultar a trilha desta solicitação.",
+    );
   }
 
   /**
@@ -598,8 +672,11 @@ export class DecisoesService {
    * - Exige no mínimo 10 caracteres úteis (ex.: "Sem verba" tem 9 chars -> 400 Bad Request;
    *   "Fora do orçamento" tem 17 chars -> aceito).
    */
-  private validateDecisionReason(rawMotivo: unknown, actionLabel: string): string {
-    if (typeof rawMotivo !== 'string') {
+  private validateDecisionReason(
+    rawMotivo: unknown,
+    actionLabel: string,
+  ): string {
+    if (typeof rawMotivo !== "string") {
       throw new BadRequestException(
         `CA-03.2: O motivo de ${actionLabel} é obrigatório e deve ter no mínimo 10 caracteres.`,
       );
@@ -623,22 +700,25 @@ export class DecisoesService {
     user: AuthenticatedUser,
     solicitacao: SolicitacaoResponseDto,
   ): Promise<void> {
-    if (solicitacao.solicitanteId && solicitacao.solicitanteId === user.userId) {
+    if (
+      solicitacao.solicitanteId &&
+      solicitacao.solicitanteId === user.userId
+    ) {
       await this.auditoria.recordEvent({
         tenantId: user.tenantId,
         requestId: solicitacao.id,
-        tipoEvento: 'BLOQUEIO_SOD',
+        tipoEvento: "BLOQUEIO_SOD",
         authorId: user.userId,
         authorRole: user.role,
         payload: {
           solicitacaoId: solicitacao.id,
           tentativaAprovadorId: user.userId,
-          motivoBloqueio: 'SOD_AUTOAPROVACAO',
+          motivoBloqueio: "SOD_AUTOAPROVACAO",
         },
       });
 
       throw new ForbiddenException(
-        'SoD: O solicitante está estritamente proibido de aprovar ou decidir a própria solicitação.',
+        "SoD: O solicitante está estritamente proibido de aprovar ou decidir a própria solicitação.",
       );
     }
   }
@@ -659,25 +739,27 @@ export class DecisoesService {
 
     const level: ApprovalLevel =
       user.level ??
-      (user.role === 'APROVADOR_N1'
-        ? 'N1'
-        : user.role === 'DIRETOR_CFO' || user.role === 'SUPER_USER'
-          ? 'N3'
-          : 'N2');
+      (user.role === "APROVADOR_N1"
+        ? "N1"
+        : user.role === "DIRETOR_CFO" || user.role === "SUPER_USER"
+          ? "N3"
+          : "N2");
 
     // 1. Verifica se há teto explícito no token do aprovador ou nas faixas salvas no Firestore do tenant
     let maxAmount: number | null | undefined = user.maxApprovalLimit;
-    let unlimited = level === 'N3' && maxAmount === undefined;
+    let unlimited = level === "N3" && maxAmount === undefined;
 
     if (maxAmount === undefined) {
-      const configuredTiers = await this.firestore.listTenantCollection<ApprovalTier>(
-        user.tenantId,
-        APPROVAL_TIERS_COLLECTION,
-      );
+      const configuredTiers =
+        await this.firestore.listTenantCollection<ApprovalTier>(
+          user.tenantId,
+          APPROVAL_TIERS_COLLECTION,
+        );
 
       const matchingTier =
         configuredTiers.find(
-          (t) => t.level === level && t.costCenterId === solicitacao.centroCustoId,
+          (t) =>
+            t.level === level && t.costCenterId === solicitacao.centroCustoId,
         ) ?? configuredTiers.find((t) => t.level === level && !t.costCenterId);
 
       if (matchingTier) {
@@ -692,7 +774,9 @@ export class DecisoesService {
     // Anti-Fracionamento (RF05 / CA-06.1 a CA-06.4): pedido sinalizado com splitSuspected
     // bloqueia aprovação por níveis inferiores (N1/N2) e exige deliberação do nível superior (N3).
     const ehNivelSuperior =
-      user.role === 'DIRETOR_CFO' || user.role === 'SUPER_USER' || level === 'N3';
+      user.role === "DIRETOR_CFO" ||
+      user.role === "SUPER_USER" ||
+      level === "N3";
     if (solicitacao.splitSuspected && !ehNivelSuperior) {
       throw new ForbiddenException(
         `RF05 / CA-06.2: Suspeita de fracionamento na janela de 30 dias (acumulado R$ ${(solicitacao.somaJanela30Dias ?? solicitacao.valor).toFixed(2)}). Aprovação bloqueada para ${level}; escalonada ao nível superior (DIRETOR_CFO).`,
@@ -702,10 +786,15 @@ export class DecisoesService {
     const isTriagemInicialN1 =
       (solicitacao.etapaAtual ?? 1) === 1 &&
       (solicitacao.totalEtapas ?? 1) > 1 &&
-      user.role === 'APROVADOR_N1' &&
-      solicitacao.aprovadorEsperadoPapel === 'APROVADOR_N1';
+      user.role === "APROVADOR_N1" &&
+      solicitacao.aprovadorEsperadoPapel === "APROVADOR_N1";
 
-    if (!isTriagemInicialN1 && !unlimited && maxAmount !== null && solicitacao.valor > maxAmount) {
+    if (
+      !isTriagemInicialN1 &&
+      !unlimited &&
+      maxAmount !== null &&
+      solicitacao.valor > maxAmount
+    ) {
       throw new ForbiddenException(
         `CA-01.2 / CA-03.1: O valor da solicitação (R$ ${solicitacao.valor.toFixed(2)}) ultrapassa o teto de alçada do aprovador (${level}: R$ ${maxAmount.toFixed(2)}). O pedido permanece PENDENTE para o nível superior.`,
       );
@@ -721,10 +810,17 @@ export class DecisoesService {
     user: AuthenticatedUser,
     solicitacao: SolicitacaoResponseDto,
   ): void {
-    if (user.role === 'ADMIN' || user.role === 'SUPER_USER' || user.role === 'DIRETOR_CFO') {
+    if (
+      user.role === "ADMIN" ||
+      user.role === "SUPER_USER" ||
+      user.role === "DIRETOR_CFO"
+    ) {
       return;
     }
-    if (solicitacao.aprovadorEsperadoPapel && user.role !== solicitacao.aprovadorEsperadoPapel) {
+    if (
+      solicitacao.aprovadorEsperadoPapel &&
+      user.role !== solicitacao.aprovadorEsperadoPapel
+    ) {
       throw new ForbiddenException(
         `Apenas o aprovador da etapa corrente (${solicitacao.aprovadorEsperadoPapel}) possui competência para deliberar nesta fase da esteira.`,
       );
@@ -741,15 +837,21 @@ export class DecisoesService {
     solicitacao: SolicitacaoResponseDto,
   ): Promise<void> {
     // 1. Papéis com escopo global deliberam sobre todos os departamentos
-    if (user.role === 'DIRETOR_CFO' || user.role === 'ADMIN' || user.role === 'SUPER_USER') {
+    if (
+      user.role === "DIRETOR_CFO" ||
+      user.role === "ADMIN" ||
+      user.role === "SUPER_USER"
+    ) {
       return;
     }
 
     // 2. Se o aprovador setorial possui centro de custo ou departamento associado
     if (user.costCenterId || user.departmentId) {
-      const ccAprovador = (user.costCenterId || '').trim().toLowerCase();
-      const depAprovador = (user.departmentId || '').trim().toLowerCase();
-      const ccSolicitacao = (solicitacao.centroCustoId || '').trim().toLowerCase();
+      const ccAprovador = (user.costCenterId || "").trim().toLowerCase();
+      const depAprovador = (user.departmentId || "").trim().toLowerCase();
+      const ccSolicitacao = (solicitacao.centroCustoId || "")
+        .trim()
+        .toLowerCase();
 
       const coincide =
         (ccAprovador && ccAprovador === ccSolicitacao) ||
@@ -779,31 +881,33 @@ export class DecisoesService {
     tetoMaximo: number | null;
     limiteAlcada: number | null;
   }> {
-    const workflows = await this.firestore.listTenantCollection<Record<string, unknown>>(
-      tenantId,
-      WORKFLOWS_COLLECTION,
-    );
+    const workflows = await this.firestore.listTenantCollection<
+      Record<string, unknown>
+    >(tenantId, WORKFLOWS_COLLECTION);
     const centro = centroCustoId.toLowerCase().trim();
-    const { fluxo: ativo } = resolverFluxoPorCategoria(workflows, categoria, (w) =>
-      ['locationOrCenter', 'department', 'costCenter']
-        .map((campo) => String(w[campo] ?? '').toLowerCase())
-        .some((v) => Boolean(centro) && v.includes(centro)),
+    const { fluxo: ativo } = resolverFluxoPorCategoria(
+      workflows,
+      categoria,
+      (w) =>
+        ["locationOrCenter", "department", "costCenter"]
+          .map((campo) => String(w[campo] ?? "").toLowerCase())
+          .some((v) => Boolean(centro) && v.includes(centro)),
     );
 
     if (ativo) {
       const tetoWf = this.extrairTetoDeWorkflow(ativo);
       const totalEtapas =
-        Array.isArray(ativo['steps']) && ativo['steps'].length > 1
-          ? ativo['steps'].length
+        Array.isArray(ativo["steps"]) && ativo["steps"].length > 1
+          ? ativo["steps"].length
           : valor > 5000
             ? 3
             : valor > 1000
               ? 2
               : 1;
       return {
-        fluxoId: String(ativo['id'] ?? 'wf-custom'),
-        fluxoNome: String(ativo['title'] ?? 'Fluxo Customizado de Alçada'),
-        origemFluxo: 'CATEGORIA',
+        fluxoId: String(ativo["id"] ?? "wf-custom"),
+        fluxoNome: String(ativo["title"] ?? "Fluxo Customizado de Alçada"),
+        origemFluxo: "CATEGORIA",
         totalEtapas,
         tetoMaximo: tetoWf,
         limiteAlcada: tetoWf,
@@ -812,9 +916,9 @@ export class DecisoesService {
 
     if (valor <= 1000) {
       return {
-        fluxoId: 'tier-n1',
-        fluxoNome: 'Alçada N1 — Coordenação',
-        origemFluxo: 'PADRAO',
+        fluxoId: "tier-n1",
+        fluxoNome: "Alçada N1 — Coordenação",
+        origemFluxo: "PADRAO",
         totalEtapas: 1,
         tetoMaximo: null,
         limiteAlcada: null,
@@ -823,9 +927,9 @@ export class DecisoesService {
 
     if (valor <= 5000) {
       return {
-        fluxoId: 'tier-n2',
-        fluxoNome: 'Alçada N2 — Gerência',
-        origemFluxo: 'PADRAO',
+        fluxoId: "tier-n2",
+        fluxoNome: "Alçada N2 — Gerência",
+        origemFluxo: "PADRAO",
         totalEtapas: 2,
         tetoMaximo: null,
         limiteAlcada: null,
@@ -833,9 +937,9 @@ export class DecisoesService {
     }
 
     return {
-      fluxoId: 'tier-n3',
-      fluxoNome: 'Alçada N3 — Diretoria Executiva / CFO',
-      origemFluxo: 'PADRAO',
+      fluxoId: "tier-n3",
+      fluxoNome: "Alçada N3 — Diretoria Executiva / CFO",
+      origemFluxo: "PADRAO",
       totalEtapas: 3,
       tetoMaximo: null,
       limiteAlcada: null,
@@ -856,29 +960,37 @@ export class DecisoesService {
   ): Promise<number> {
     // Limites gravados pertencem ao fluxo da categoria original (#119).
     const mesmaCategoria = categoria === solicitacao.categoria;
-    if (mesmaCategoria && typeof solicitacao.limiteAlcada === 'number' && solicitacao.limiteAlcada > 0) {
+    if (
+      mesmaCategoria &&
+      typeof solicitacao.limiteAlcada === "number" &&
+      solicitacao.limiteAlcada > 0
+    ) {
       return solicitacao.limiteAlcada;
     }
-    if (mesmaCategoria && typeof solicitacao.tetoMaximo === 'number' && solicitacao.tetoMaximo > 0) {
+    if (
+      mesmaCategoria &&
+      typeof solicitacao.tetoMaximo === "number" &&
+      solicitacao.tetoMaximo > 0
+    ) {
       return solicitacao.tetoMaximo;
     }
 
     // 1. Verifica fluxos customizados ativos do tenant (coleção 'workflows')
-    const workflows = await this.firestore.listTenantCollection<Record<string, unknown>>(
-      tenantId,
-      WORKFLOWS_COLLECTION,
-    );
+    const workflows = await this.firestore.listTenantCollection<
+      Record<string, unknown>
+    >(tenantId, WORKFLOWS_COLLECTION);
     if (workflows.length > 0) {
       // Se o reenvio trocou a categoria, o fluxo antigo deixa de valer (#119).
-      const wfPorId = solicitacao.fluxoId && mesmaCategoria
-        ? workflows.find((w) => w['id'] === solicitacao.fluxoId)
-        : undefined;
+      const wfPorId =
+        solicitacao.fluxoId && mesmaCategoria
+          ? workflows.find((w) => w["id"] === solicitacao.fluxoId)
+          : undefined;
       const centro = centroCustoId.toLowerCase().trim();
       const wfCompativel =
         wfPorId ??
         resolverFluxoPorCategoria(workflows, categoria, (w) =>
-          ['locationOrCenter', 'department', 'costCenter']
-            .map((campo) => String(w[campo] ?? '').toLowerCase())
+          ["locationOrCenter", "department", "costCenter"]
+            .map((campo) => String(w[campo] ?? "").toLowerCase())
             .some((valor) => Boolean(centro) && valor.includes(centro)),
         ).fluxo;
 
@@ -902,9 +1014,12 @@ export class DecisoesService {
         return (ordem[a.level] ?? 99) - (ordem[b.level] ?? 99);
       });
       const tierCompativel = ordenadas.find(
-        (t) => !t.unlimited && typeof t.maxAmount === 'number' && solicitacao.valor <= t.maxAmount,
+        (t) =>
+          !t.unlimited &&
+          typeof t.maxAmount === "number" &&
+          solicitacao.valor <= t.maxAmount,
       );
-      if (tierCompativel && typeof tierCompativel.maxAmount === 'number') {
+      if (tierCompativel && typeof tierCompativel.maxAmount === "number") {
         return tierCompativel.maxAmount;
       }
     }
@@ -920,26 +1035,26 @@ export class DecisoesService {
   }
 
   private extrairTetoDeWorkflow(wf: Record<string, unknown>): number | null {
-    if (Array.isArray(wf['nodes'])) {
-      for (const rawNode of wf['nodes']) {
+    if (Array.isArray(wf["nodes"])) {
+      for (const rawNode of wf["nodes"]) {
         const node = rawNode as Record<string, unknown>;
-        const config = (node['config'] as Record<string, unknown>) ?? {};
+        const config = (node["config"] as Record<string, unknown>) ?? {};
         if (
-          node['type'] === 'CONDITION_VALUE' &&
-          typeof config['valueMax'] === 'number' &&
-          Number.isFinite(config['valueMax']) &&
-          config['valueMax'] > 0
+          node["type"] === "CONDITION_VALUE" &&
+          typeof config["valueMax"] === "number" &&
+          Number.isFinite(config["valueMax"]) &&
+          config["valueMax"] > 0
         ) {
-          return config['valueMax'];
+          return config["valueMax"];
         }
       }
     }
     if (
-      typeof wf['ceilingAmount'] === 'number' &&
-      Number.isFinite(wf['ceilingAmount']) &&
-      wf['ceilingAmount'] > 0
+      typeof wf["ceilingAmount"] === "number" &&
+      Number.isFinite(wf["ceilingAmount"]) &&
+      wf["ceilingAmount"] > 0
     ) {
-      return wf['ceilingAmount'];
+      return wf["ceilingAmount"];
     }
     return null;
   }
@@ -949,7 +1064,10 @@ export class DecisoesService {
     solicitacaoAtualId: string,
   ): Promise<SolicitacaoResponseDto[]> {
     const [canonicas, alias] = await Promise.all([
-      this.firestore.listTenantCollection<Record<string, unknown>>(tenantId, REQUESTS_COLLECTION),
+      this.firestore.listTenantCollection<Record<string, unknown>>(
+        tenantId,
+        REQUESTS_COLLECTION,
+      ),
       this.firestore.listTenantCollection<Record<string, unknown>>(
         tenantId,
         SOLICITACOES_COLLECTION_ALIAS,
@@ -958,11 +1076,11 @@ export class DecisoesService {
 
     const porId = new Map<string, SolicitacaoResponseDto>();
     for (const raw of [...alias, ...canonicas]) {
-      const id = String(raw['id'] ?? '');
+      const id = String(raw["id"] ?? "");
       if (!id || id === solicitacaoAtualId) continue;
-      if (raw['tenantId'] && raw['tenantId'] !== tenantId) continue;
+      if (raw["tenantId"] && raw["tenantId"] !== tenantId) continue;
       const norm = normalizarSolicitacao(raw, id, tenantId);
-      if (norm.status === 'PENDENTE' || norm.status === 'APROVADA') {
+      if (norm.status === "PENDENTE" || norm.status === "APROVADA") {
         porId.set(id, norm);
       }
     }
