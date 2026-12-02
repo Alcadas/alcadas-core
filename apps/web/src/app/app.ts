@@ -43,6 +43,6 @@ export class App {
 
   readonly isPublicRoute = computed(() => {
     const url = this.currentUrl().split('?')[0];
-    return this.rotasPublicas.some((r) => url.startsWith(r));
+    return url === '' || url === '/' || this.rotasPublicas.some((r) => url.startsWith(r));
   });
 }
