@@ -11,7 +11,7 @@ async function entrar(page: Page, email: string, senha = '123456'): Promise<void
   await page.goto('/login');
   await page.locator('#email').fill(email);
   await page.locator('#password').fill(senha);
-  await page.getByRole('button', { name: 'Entrar na plataforma' }).click();
+  await page.getByRole('button', { name: 'Entrar', exact: true }).click();
   await expect(page).not.toHaveURL(/\/login/);
   await expect(page.locator('aside.sidebar')).toBeVisible();
 }
@@ -33,13 +33,16 @@ test.describe('#109 — Tutorial na primeira inicialização', () => {
       if (msg.type() === 'error') errosDeConsole.push(msg.text());
     });
 
-    await page.goto('/');
-    await expect(page).toHaveURL(/\/login/);
-    await page.waitForTimeout(ESPERA_BOAS_VINDAS_MS);
+    // `/` é a landing pública (#151); as rotas internas continuam levando ao login.
+    for (const rota of ['/', '/dashboard']) {
+      await page.goto(rota);
+      await expect(page).toHaveURL(rota === '/' ? /\/$/ : /\/login/);
+      await page.waitForTimeout(ESPERA_BOAS_VINDAS_MS);
 
-    await expect(page.locator('app-welcome-modal')).toHaveCount(0);
-    await expect(page.locator('app-tour-overlay')).toHaveCount(0);
-    await expect(page.getByText(/Bem-vindo ao Alçadas/)).toHaveCount(0);
+      await expect(page.locator('app-welcome-modal')).toHaveCount(0);
+      await expect(page.locator('app-tour-overlay')).toHaveCount(0);
+      await expect(page.getByText(/Bem-vindo ao Alçadas/)).toHaveCount(0);
+    }
     expect(errosDeConsole).toEqual([]);
   });
 
