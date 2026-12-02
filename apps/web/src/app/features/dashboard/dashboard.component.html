@@ -56,15 +56,19 @@
       </div>
 
       <div class="welcome-actions">
-        <button type="button" class="btn-welcome-primary" (click)="goToApprovals()">
-          <span class="material-symbols-rounded">view_kanban</span>
-          <span>Ir para Aprovações ({{ requestsService.stats().pendentes }})</span>
-        </button>
+        @if (podeVerAprovacoes()) {
+          <button type="button" class="btn-welcome-primary" (click)="goToApprovals()">
+            <span class="material-symbols-rounded">view_kanban</span>
+            <span>Ir para Aprovações ({{ requestsService.stats().pendentes }})</span>
+          </button>
+        }
 
-        <button type="button" class="btn-welcome-outline" (click)="goToNewRequest()">
-          <span class="material-symbols-rounded">add</span>
-          <span>Nova Solicitação</span>
-        </button>
+        @if (podeCriarSolicitacao()) {
+          <button type="button" class="btn-welcome-outline" (click)="goToNewRequest()">
+            <span class="material-symbols-rounded">add</span>
+            <span>Nova Solicitação</span>
+          </button>
+        }
       </div>
     </section>
 

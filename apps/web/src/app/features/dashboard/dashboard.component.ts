@@ -68,6 +68,15 @@ export class DashboardComponent {
     return profileName || authName || 'Gestor';
   });
 
+  // Os atalhos do banner só aparecem para quem pode abrir o destino; antes o guard de rota
+  // devolvia o usuário ao dashboard sem aviso (#167, ADR-007).
+  readonly podeVerAprovacoes = computed(() =>
+    this.settingsService.canCurrentUserAccessUrl('/aprovacoes'),
+  );
+  readonly podeCriarSolicitacao = computed(() =>
+    this.settingsService.canCurrentUserAccessUrl('/solicitacoes'),
+  );
+
   goToNewRequest(): void {
     void this.router.navigate(['/solicitacoes'], { queryParams: { nova: 'true' } });
   }

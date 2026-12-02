@@ -2,6 +2,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { DashboardComponent } from './dashboard.component';
 import { AuthService } from '../../core/auth/auth.service';
 import { RequestsService } from '../requests/services/requests.service';
+import { SettingsService } from '../settings/services/settings.service';
 
 describe('DashboardComponent', () => {
   let component: DashboardComponent;
@@ -41,6 +42,42 @@ describe('DashboardComponent', () => {
   it('should have initial chart data and budget segments', () => {
     expect(component.chartRequests().length).toBeGreaterThan(0);
     expect(component.budgetSegments().length).toBeGreaterThan(0);
+  });
+
+  describe('#167: atalhos do banner respeitam o papel (ADR-007)', () => {
+    const botoes = () =>
+      Array.from(
+        (fixture.nativeElement as HTMLElement).querySelectorAll<HTMLButtonElement>(
+          '.welcome-actions button',
+        ),
+      ).map((b) => b.textContent?.replace(/\s+/g, ' ').trim() ?? '');
+
+    const entrarComo = (role: string) => {
+      TestBed.inject(SettingsService).syncSessionContext({
+        email: `${role.toLowerCase()}@startop.test`,
+        tenantId: 'startop',
+        name: role,
+        role,
+      });
+      fixture.detectChanges();
+    };
+
+    it('solicitante não vê "Ir para Aprovações", só "Nova Solicitação"', () => {
+      entrarComo('SOLICITANTE');
+      expect(botoes().some((t) => t.includes('Ir para Aprovações'))).toBe(false);
+      expect(botoes().some((t) => t.includes('Nova Solicitação'))).toBe(true);
+    });
+
+    it('gerente vê "Ir para Aprovações" e não vê "Nova Solicitação" (SoD)', () => {
+      entrarComo('APROVADOR_N2');
+      expect(botoes().some((t) => t.includes('Ir para Aprovações'))).toBe(true);
+      expect(botoes().some((t) => t.includes('Nova Solicitação'))).toBe(false);
+    });
+
+    it('auditor não vê nenhum dos dois atalhos', () => {
+      entrarComo('AUDITOR');
+      expect(botoes()).toEqual([]);
+    });
   });
 
   it('should toggle period filter', () => {
