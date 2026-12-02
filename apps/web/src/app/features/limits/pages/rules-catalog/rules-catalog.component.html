@@ -206,55 +206,525 @@
   }
 
   <!-- ========================================================================= -->
-  <!-- CONTEÚDO DA ABA 2: MODELOS PREDEFINIDOS DE REGRAS                         -->
+  <!-- CONTEÚDO DA ABA 2: GALERIA DE MODELOS DE REGRAS (#121)                   -->
+  <!-- Protótipo Figma "Alçadas — Galeria de Modelos de Regras":                -->
+  <!--   frame 8:2  · Galeria de modelos (hover: "Usar modelo" / "Ver detalhes") -->
+  <!--   frame 9:190 · Prévia do modelo (modal)                                 -->
+  <!--   frame 10:403 · Ajuste a regra (página própria)                         -->
   <!-- ========================================================================= -->
-  @if (activeCatalogTab() === 'templates') {
-    <main class="templates-view-wrapper">
-      <div class="templates-intro-card">
-        <div class="intro-left">
-          <span class="material-symbols-rounded intro-icon">widgets</span>
-          <div>
-            <h3>Biblioteca de Modelos de Alçadas</h3>
-            <p>Selecione um dos modelos corporativos prontos para criar ou enriquecer fluxos de governança.</p>
+  @if (activeCatalogTab() === 'templates' && etapaGaleria() === 'galeria') {
+    <main class="gallery">
+      <!-- Cabeçalho: título, frase de apoio e saída -->
+      <header class="gallery-header">
+        <nav class="adjust-breadcrumb" aria-label="Caminho">
+          <span>Minhas Regras</span>
+          <span class="material-symbols-rounded" aria-hidden="true">chevron_right</span>
+          <strong>Nova regra</strong>
+        </nav>
+        <div class="gallery-title-row">
+          <h2 class="gallery-title">Escolha um modelo</h2>
+          <button type="button" class="gallery-btn-secondary" (click)="activeCatalogTab.set('rules')">
+            Cancelar
+          </button>
+        </div>
+        <p class="gallery-subtitle">Comece com uma regra pronta e ajuste só o que precisar.</p>
+      </header>
+
+      <!-- Busca -->
+      <label class="gallery-search">
+        <span class="material-symbols-rounded" aria-hidden="true">search</span>
+        <input
+          type="search"
+          placeholder="Buscar modelo: viagem, TI, contrato…"
+          aria-label="Buscar modelo"
+          [ngModel]="buscaGaleria()"
+          (ngModelChange)="buscaGaleria.set($event)"
+        />
+      </label>
+
+      <!-- Começar do zero (em branco, IA, importar) -->
+      <section class="gallery-section">
+        <h3 class="gallery-section-title">Ou comece do zero</h3>
+        <div class="gallery-start-row">
+          <button type="button" class="gallery-start-card" (click)="comecarDoZero('manual')">
+            <span class="start-icon"><span class="material-symbols-rounded">add</span></span>
+            <span class="start-text">
+              <strong>Regra em branco</strong>
+              <span>Configure tudo manualmente</span>
+            </span>
+          </button>
+          <button type="button" class="gallery-start-card" (click)="comecarDoZero('prompt')">
+            <span class="start-icon"><span class="material-symbols-rounded">auto_awesome</span></span>
+            <span class="start-text">
+              <strong>Descrever com IA</strong>
+              <span>Conte a regra em uma frase</span>
+            </span>
+          </button>
+          <button type="button" class="gallery-start-card" (click)="comecarDoZero('document')">
+            <span class="start-icon"><span class="material-symbols-rounded">upload_file</span></span>
+            <span class="start-text">
+              <strong>Importar documento</strong>
+              <span>Envie um PDF ou Word</span>
+            </span>
+          </button>
+        </div>
+      </section>
+
+      <!-- Modelos prontos -->
+      <section class="gallery-section gallery-models">
+        <div class="gallery-models-head">
+          <h3 class="gallery-models-title">Modelos prontos</h3>
+          <div class="gallery-tabs" role="tablist" aria-label="Origem dos modelos">
+            <button
+              type="button"
+              role="tab"
+              [attr.aria-selected]="abaGaleria() === 'alcadas'"
+              [class.is-active]="abaGaleria() === 'alcadas'"
+              (click)="trocarAbaGaleria('alcadas')"
+            >
+              Da Alçadas
+            </button>
+            <button
+              type="button"
+              role="tab"
+              [attr.aria-selected]="abaGaleria() === 'meus'"
+              [class.is-active]="abaGaleria() === 'meus'"
+              (click)="trocarAbaGaleria('meus')"
+            >
+              Meus modelos <span class="count">{{ cartoesMeus().length }}</span>
+            </button>
           </div>
         </div>
-        <button type="button" class="btn-create-rule" (click)="openCreateModal()">
-          <span class="material-symbols-rounded">add</span>
-          <span>Criar Regra Personalizada</span>
-        </button>
-      </div>
 
-      <div class="templates-grid">
-        @for (tpl of limitsService.ruleTemplatesState(); track tpl.title) {
-          <article class="template-card">
-            <div class="template-top">
-              <span class="template-badge" [style.backgroundColor]="tpl.badgeColor + '18'" [style.color]="tpl.badgeColor">
-                {{ tpl.badge }}
-              </span>
-              <span class="material-symbols-rounded template-icon" [style.color]="tpl.badgeColor">{{ tpl.icon }}</span>
-            </div>
+        <!-- Filtros por categoria (só categorias presentes na aba) -->
+        <div class="gallery-chips" role="group" aria-label="Filtrar por categoria">
+          <button
+            type="button"
+            class="gallery-chip"
+            [class.is-selected]="categoriaGaleria() === 'TODOS'"
+            [attr.aria-pressed]="categoriaGaleria() === 'TODOS'"
+            (click)="categoriaGaleria.set('TODOS')"
+          >
+            Todos <span class="count">{{ abaGaleria() === 'alcadas' ? cartoesOficiais.length : cartoesMeus().length }}</span>
+          </button>
+          @for (f of filtrosGaleria(); track f.categoria) {
+            <button
+              type="button"
+              class="gallery-chip"
+              [class.is-selected]="categoriaGaleria() === f.categoria"
+              [attr.aria-pressed]="categoriaGaleria() === f.categoria"
+              (click)="categoriaGaleria.set(f.categoria)"
+            >
+              {{ categoryMeta[f.categoria].label }} <span class="count">{{ f.total }}</span>
+            </button>
+          }
+        </div>
 
-            <h4 class="template-title">{{ tpl.title }}</h4>
-            <p class="template-desc">{{ tpl.description }}</p>
+        <!-- Grade de cartões -->
+        @if (cartoesVisiveis().length === 0) {
+          <p class="gallery-empty">Nenhum modelo encontrado. Tente outra busca ou categoria.</p>
+        } @else {
+          <div class="gallery-grid">
+            @for (c of cartoesVisiveis(); track c.id) {
+              <article class="model-card" [attr.data-cat]="c.categoria">
+                <!-- Miniatura: faixas de valor → quem aprova; ao passar o mouse, as ações -->
+                <div class="model-thumb">
+                  <div class="model-paper" aria-hidden="true">
+                    @for (f of c.faixas; track $index) {
+                      <span class="model-tier">
+                        <span class="tier-value">{{ f.rotulo }}</span>
+                        <span class="tier-approver">{{ f.aprovador }}</span>
+                      </span>
+                    }
+                  </div>
+                  <div class="model-overlay">
+                    <button
+                      type="button"
+                      class="gallery-btn-primary"
+                      [attr.aria-label]="'Usar modelo ' + c.titulo"
+                      (click)="usarCartao(c)"
+                    >
+                      Usar modelo
+                      <span class="material-symbols-rounded" aria-hidden="true">arrow_forward</span>
+                    </button>
+                    <button
+                      type="button"
+                      class="gallery-btn-secondary"
+                      [attr.aria-label]="'Ver detalhes do modelo ' + c.titulo"
+                      (click)="abrirPrevia(c)"
+                    >
+                      Ver detalhes
+                      <span class="material-symbols-rounded" aria-hidden="true">visibility</span>
+                    </button>
+                  </div>
+                </div>
 
-            <div class="template-footer">
-              <span class="template-usage">Usado em {{ tpl.usageCount || 10 }} fluxos</span>
-              <button
-                type="button"
-                class="btn-use-template"
-                (click)="useRuleTemplate(tpl)"
-              >
-                <span>Usar Modelo</span>
-                <span class="material-symbols-rounded">arrow_forward</span>
-              </button>
-            </div>
-          </article>
+                <!-- Clique no corpo do cartão abre a prévia (notas de design do Figma) -->
+                <button type="button" class="model-body" tabindex="-1" (click)="abrirPrevia(c)">
+                  <span class="model-tag">
+                    <span class="material-symbols-rounded" aria-hidden="true">{{ c.icone }}</span>
+                    {{ categoryMeta[c.categoria].label }}
+                  </span>
+                  <strong class="model-title">{{ c.titulo }}</strong>
+                  <span class="model-desc">{{ c.resumo }}</span>
+                  <span class="model-meta">
+                    <span><span class="material-symbols-rounded" aria-hidden="true">schedule</span>Resposta em {{ c.respostaHoras }} h</span>
+                    <span><span class="material-symbols-rounded" aria-hidden="true">person</span>{{ c.aprovadores }}</span>
+                  </span>
+                </button>
+              </article>
+            }
+          </div>
         }
+      </section>
+    </main>
+  }
+
+  <!-- ========================================================================= -->
+  <!-- AJUSTE A REGRA (#121 · frame 10:403)                                      -->
+  <!-- ========================================================================= -->
+  @if (activeCatalogTab() === 'templates' && etapaGaleria() === 'ajustar') {
+    <main class="gallery adjust">
+      <header class="gallery-header">
+        <nav class="adjust-breadcrumb" aria-label="Caminho">
+          <span>Minhas Regras</span>
+          <span class="material-symbols-rounded" aria-hidden="true">chevron_right</span>
+          <span>Nova regra</span>
+          <span class="material-symbols-rounded" aria-hidden="true">chevron_right</span>
+          <strong>{{ tituloDoModeloEscolhido() }}</strong>
+        </nav>
+        <div class="gallery-title-row">
+          <h2 class="gallery-title">Ajuste a regra</h2>
+          <button type="button" class="gallery-btn-secondary" (click)="voltarParaGaleria()">
+            Trocar de modelo
+            <span class="material-symbols-rounded" aria-hidden="true">arrow_back</span>
+          </button>
+        </div>
+        <p class="gallery-subtitle">Confira o que veio do modelo e mude só o que precisar.</p>
+      </header>
+
+      <!-- Etapas: 1 modelo escolhido (feito) · 2 ajustar (atual) · 3 salvar -->
+      <ol class="adjust-steps" aria-label="Etapas">
+        <li class="is-done">
+          <span class="step-dot"><span class="material-symbols-rounded" aria-hidden="true">check</span></span>
+          Modelo escolhido
+        </li>
+        <li class="step-line is-done" aria-hidden="true"></li>
+        <li class="is-current" aria-current="step">
+          <span class="step-dot">2</span>
+          Ajustar
+        </li>
+        <li class="step-line" aria-hidden="true"></li>
+        <li>
+          <span class="step-dot">3</span>
+          Salvar
+        </li>
+      </ol>
+
+      <div class="adjust-columns">
+        <!-- Formulário -->
+        <section class="adjust-form" aria-label="Formulário da regra">
+          <div class="adjust-block">
+            <h3 class="gallery-section-title">Dados da regra</h3>
+            <div class="adjust-row">
+              <div class="adjust-field">
+                <label for="ajusteNome">Nome da regra</label>
+                <input
+                  id="ajusteNome"
+                  type="text"
+                  class="adjust-input"
+                  [class.has-error]="wizardNameError()"
+                  [ngModel]="wizardName()"
+                  (ngModelChange)="wizardName.set($event)"
+                />
+              </div>
+              <div class="adjust-field">
+                <label for="ajusteCentroCusto">Centro de custo</label>
+                <input
+                  id="ajusteCentroCusto"
+                  type="text"
+                  class="adjust-input"
+                  list="ajusteCcOptions"
+                  placeholder="Todos os departamentos"
+                  [ngModel]="wizardCostCenter()"
+                  (ngModelChange)="wizardCostCenter.set($event)"
+                />
+                <datalist id="ajusteCcOptions">
+                  @for (cc of costCenterSuggestions(); track cc) { <option [value]="cc"></option> }
+                </datalist>
+              </div>
+            </div>
+            <div class="adjust-row">
+              <div class="adjust-field">
+                <label for="ajustePrazo">Prazo de resposta</label>
+                <div class="adjust-input with-suffix" [class.has-error]="wizardSlaError()">
+                  <input
+                    id="ajustePrazo"
+                    type="number"
+                    min="1"
+                    [ngModel]="wizardSlaHours()"
+                    (ngModelChange)="wizardSlaHours.set($event)"
+                  />
+                  <span class="suffix">horas</span>
+                </div>
+              </div>
+              <div class="adjust-field">
+                <span class="adjust-label" id="ajusteQuorum">Quantos aprovam</span>
+                <div class="gallery-tabs adjust-segmented" role="radiogroup" aria-labelledby="ajusteQuorum">
+                  <button
+                    type="button"
+                    role="radio"
+                    [attr.aria-checked]="wizardQuorum() === 'Aprovador Único'"
+                    [class.is-active]="wizardQuorum() === 'Aprovador Único'"
+                    (click)="definirQuorumAjuste('Aprovador Único')"
+                  >
+                    Um aprovador
+                  </button>
+                  <button
+                    type="button"
+                    role="radio"
+                    [attr.aria-checked]="wizardQuorum() === 'Quórum Duplo'"
+                    [class.is-active]="wizardQuorum() === 'Quórum Duplo'"
+                    (click)="definirQuorumAjuste('Quórum Duplo')"
+                  >
+                    Dois aprovadores
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="adjust-block adjust-tiers">
+            <div class="adjust-block-head">
+              <h3 class="gallery-section-title">Quem aprova, por valor</h3>
+              <p>Cada faixa diz quem decide pedidos naquele valor.</p>
+            </div>
+            <div class="tier-grid tier-head" aria-hidden="true">
+              <span></span><span>De</span><span>Até</span><span>Quem aprova</span><span></span>
+            </div>
+            @for (f of wizardFaixas(); track f.id; let i = $index, last = $last) {
+              <div class="tier-grid" role="group" [attr.aria-label]="'Faixa ' + (i + 1)">
+                <span class="tier-number">{{ i + 1 }}</span>
+                <input
+                  type="text"
+                  inputmode="decimal"
+                  class="adjust-input"
+                  [attr.aria-label]="'Valor inicial da faixa ' + (i + 1)"
+                  [class.has-error]="faixaError(i, 'valorMinimo')"
+                  [value]="formatarMoeda(f.valorMinimo)"
+                  (change)="atualizarValorAjuste(i, 'valorMinimo', $any($event.target).value)"
+                />
+                <input
+                  type="text"
+                  inputmode="decimal"
+                  class="adjust-input"
+                  [attr.aria-label]="'Valor final da faixa ' + (i + 1)"
+                  [placeholder]="last ? 'Sem limite' : 'R$ 0,00'"
+                  [class.has-error]="faixaError(i, 'valorMaximo')"
+                  [value]="formatarMoeda(f.valorMaximo)"
+                  (change)="atualizarValorAjuste(i, 'valorMaximo', $any($event.target).value)"
+                />
+                <div class="adjust-input with-suffix select-wrap">
+                  <select
+                    [attr.aria-label]="'Quem aprova a faixa ' + (i + 1)"
+                    [ngModel]="f.papelAprovador"
+                    (ngModelChange)="updateFaixa(i, { papelAprovador: $event })"
+                  >
+                    @for (p of papeisAprovador; track p.id) { <option [value]="p.id">{{ papelCurto(p.id) }}</option> }
+                  </select>
+                  <span class="material-symbols-rounded suffix" aria-hidden="true">expand_more</span>
+                </div>
+                <button
+                  type="button"
+                  class="tier-remove"
+                  [attr.aria-label]="'Remover faixa ' + (i + 1)"
+                  [disabled]="wizardFaixas().length === 1"
+                  (click)="removeFaixa(i)"
+                >
+                  <span class="material-symbols-rounded" aria-hidden="true">delete</span>
+                </button>
+              </div>
+            }
+            <button type="button" class="gallery-btn-ghost" (click)="addFaixa()">
+              Adicionar faixa
+              <span class="material-symbols-rounded" aria-hidden="true">add</span>
+            </button>
+          </div>
+        </section>
+
+        <!-- Resumo da regra -->
+        <aside class="adjust-summary" aria-live="polite">
+          <div class="adjust-block-head">
+            <h3 class="gallery-section-title">Resumo da regra</h3>
+            <p>{{ resumoDoAjuste() }}</p>
+          </div>
+          <ol class="flow-steps">
+            @for (p of passosDoAjuste(); track p.numero; let last = $last) {
+              <li class="flow-step" [class.is-last]="last">
+                <span class="flow-marker"><span class="flow-badge">{{ p.numero }}</span></span>
+                <span class="flow-text">
+                  <strong>{{ p.titulo }}</strong>
+                  <span>{{ p.detalhe }}</span>
+                </span>
+              </li>
+            }
+          </ol>
+          @if (erroDoAjuste(); as erro) {
+            <div class="adjust-validation is-error" role="alert">
+              <span class="material-symbols-rounded" aria-hidden="true">error</span>
+              {{ erro }}
+            </div>
+          } @else {
+            <div class="adjust-validation">
+              <span class="material-symbols-rounded" aria-hidden="true">check_circle</span>
+              Tudo certo: faixas sem sobreposição.
+            </div>
+          }
+          @if (wizardSaveError(); as err) {
+            <div class="adjust-validation is-error" role="alert">
+              <span class="material-symbols-rounded" aria-hidden="true">error</span>
+              {{ err }}
+            </div>
+          }
+          <div class="adjust-toggle">
+            <button
+              type="button"
+              class="switch-control is-lg"
+              role="switch"
+              [class.active]="modalActivateImmediately()"
+              [attr.aria-checked]="modalActivateImmediately()"
+              aria-labelledby="ajusteAtivarRotulo"
+              (click)="modalActivateImmediately.update(v => !v)"
+            >
+              <span class="switch-handle"></span>
+            </button>
+            <span id="ajusteAtivarRotulo">Ativar regra ao salvar</span>
+          </div>
+          <button
+            type="button"
+            class="gallery-btn-primary is-block"
+            [disabled]="!canSaveWizard()"
+            (click)="saveRuleFromTemplate()"
+          >
+            {{ wizardSaving() ? 'Salvando...' : 'Salvar regra' }}
+            <span class="material-symbols-rounded" aria-hidden="true">check</span>
+          </button>
+        </aside>
       </div>
     </main>
   }
 
 </div>
+
+<!-- ========================================================================= -->
+<!-- PRÉVIA DO MODELO (#121 · frame 9:190)                                     -->
+<!-- ========================================================================= -->
+@if (previa(); as p) {
+  <div class="preview-scrim" tabindex="-1" (click)="fecharPrevia()" (keydown.escape)="fecharPrevia()">
+    <div
+      class="preview-modal"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="previaTitulo"
+      [attr.data-cat]="p.categoria"
+      (click)="$event.stopPropagation()"
+      (keydown.tab)="prenderFoco($event)"
+      (keydown.shift.tab)="prenderFoco($event)"
+    >
+      <div class="preview-thumb">
+        <div class="preview-paper">
+          <span class="preview-paper-label">Quem aprova</span>
+          @for (f of p.faixas; track $index) {
+            <span class="preview-tier">
+              <strong>{{ f.rotulo }}</strong>
+              <span class="preview-pill">{{ f.aprovador }}</span>
+            </span>
+          }
+        </div>
+      </div>
+
+      <div class="preview-details">
+        <div class="preview-top">
+          <span class="model-tag">
+            <span class="material-symbols-rounded" aria-hidden="true">{{ p.icone }}</span>
+            {{ categoryMeta[p.categoria].label }}
+          </span>
+          <button #fecharPreviaBtn type="button" class="preview-close" aria-label="Fechar prévia" (click)="fecharPrevia()">
+            <span class="material-symbols-rounded" aria-hidden="true">close</span>
+          </button>
+        </div>
+
+        <div class="preview-heading">
+          <h2 id="previaTitulo">{{ p.titulo }}</h2>
+          <p>{{ p.resumo }}</p>
+        </div>
+
+        <div class="preview-section">
+          <h3 class="gallery-section-title">Como funciona</h3>
+          <ol class="flow-steps">
+            @for (passo of passosDaPrevia(); track passo.numero; let last = $last) {
+              <li class="flow-step" [class.is-last]="last">
+                <span class="flow-marker"><span class="flow-badge">{{ passo.numero }}</span></span>
+                <span class="flow-text">
+                  <strong>{{ passo.titulo }}</strong>
+                  <span>{{ passo.detalhe }}</span>
+                </span>
+              </li>
+            }
+          </ol>
+        </div>
+
+        <div class="preview-facts">
+          <span><span class="material-symbols-rounded" aria-hidden="true">schedule</span>Resposta em {{ p.respostaHoras }} h</span>
+          <span><span class="material-symbols-rounded" aria-hidden="true">person</span>{{ p.aprovadores }}</span>
+        </div>
+
+        <div class="preview-tech" [class.is-open]="detalhesTecnicosAbertos()">
+          <button
+            type="button"
+            class="preview-tech-toggle"
+            [attr.aria-expanded]="detalhesTecnicosAbertos()"
+            aria-controls="previaDetalhesTecnicos"
+            (click)="detalhesTecnicosAbertos.update(v => !v)"
+          >
+            <span class="preview-tech-text">
+              <strong>Ver detalhes técnicos</strong>
+              <span>Centro de custo, faixas exatas e quórum</span>
+            </span>
+            <span class="material-symbols-rounded" aria-hidden="true">{{ detalhesTecnicosAbertos() ? 'expand_less' : 'expand_more' }}</span>
+          </button>
+          @if (detalhesTecnicosAbertos()) {
+            <dl class="preview-tech-body" id="previaDetalhesTecnicos">
+              <dt>Centro de custo</dt>
+              <dd>{{ p.modelo.centroCustoSugerido || 'Todos os departamentos' }}</dd>
+              <dt>Quórum</dt>
+              <dd>{{ p.modelo.quorum }}</dd>
+              <dt>Faixas exatas</dt>
+              <dd>
+                <ul>
+                  @for (f of p.modelo.faixas; track f.id) {
+                    <li>
+                      {{ formatarMoeda(f.valorMinimo) }} a {{ f.valorMaximo === null ? 'sem limite' : formatarMoeda(f.valorMaximo) }}
+                      → {{ rotuloPapel(f.papelAprovador) }}
+                    </li>
+                  }
+                </ul>
+              </dd>
+            </dl>
+          }
+        </div>
+
+        <div class="preview-actions">
+          <button type="button" class="gallery-btn-primary" (click)="usarCartao(p)">
+            Usar este modelo
+            <span class="material-symbols-rounded" aria-hidden="true">arrow_forward</span>
+          </button>
+          <button type="button" class="gallery-btn-secondary" (click)="fecharPrevia()">Voltar à galeria</button>
+        </div>
+      </div>
+    </div>
+  </div>
+}
 
 <!-- ========================================================================= -->
 <!-- POP-UP DO EDITOR DA REGRA (CONFORME MÉTODO SELECIONADO)                   -->
