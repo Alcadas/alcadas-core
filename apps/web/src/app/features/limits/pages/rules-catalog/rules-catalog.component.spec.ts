@@ -106,6 +106,94 @@ describe('RulesCatalogComponent', () => {
     }, 1000);
   });
 
+  describe('galeria de modelos (#121)', () => {
+    it('mostra os modelos da Alçadas e filtra por categoria', () => {
+      expect(component.cartoesVisiveis().length).toBe(component.modelos.length);
+      component.categoriaGaleria.set('CONTRACTS');
+      expect(component.cartoesVisiveis().every((c) => c.categoria === 'CONTRACTS')).toBe(true);
+    });
+
+    it('troca para "Meus modelos" e limpa o filtro de categoria', () => {
+      component.categoriaGaleria.set('CAPEX');
+      component.trocarAbaGaleria('meus');
+      expect(component.categoriaGaleria()).toBe('TODOS');
+      expect(component.cartoesVisiveis()).toEqual(component.cartoesMeus());
+      expect(component.cartoesMeus().every((c) => !!c.template)).toBe(true);
+    });
+
+    it('CA-121.3: clicar no cartão abre a prévia; detalhes técnicos ficam recolhidos', () => {
+      const cartao = component.cartoesVisiveis()[0];
+      component.abrirPrevia(cartao);
+      expect(component.previa()?.id).toBe(cartao.id);
+      expect(component.detalhesTecnicosAbertos()).toBe(false);
+      expect(component.passosDaPrevia().length).toBe(cartao.modelo.faixas.length);
+
+      component.onEscape();
+      expect(component.previa()).toBeNull();
+    });
+
+    it('"Usar modelo" leva à página "Ajuste a regra" já preenchida, sem abrir o modal antigo', () => {
+      const cartao = component.cartoesVisiveis()[0];
+      component.abrirPrevia(cartao);
+      component.usarCartao(cartao);
+
+      expect(component.etapaGaleria()).toBe('ajustar');
+      expect(component.previa()).toBeNull();
+      expect(component.isCreateModalOpen()).toBe(false);
+      expect(component.selectedModelo()?.id).toBe(cartao.modelo.id);
+      expect(component.passosDoAjuste().map((p) => p.numero)).toEqual(
+        cartao.modelo.faixas.map((_, i) => i + 1),
+      );
+      expect(component.erroDoAjuste()).toBeNull();
+
+      component.voltarParaGaleria();
+      expect(component.etapaGaleria()).toBe('galeria');
+    });
+
+    it('na página de ajuste lê os valores em reais e trata "Até" vazio da última faixa como sem limite', () => {
+      component.usarCartao(component.cartoesVisiveis()[0]);
+      const ultima = component.wizardFaixas().length - 1;
+
+      component.atualizarValorAjuste(0, 'valorMaximo', 'R$ 600,00');
+      component.atualizarValorAjuste(1, 'valorMinimo', 'R$ 600,01');
+      expect(component.wizardFaixas()[0].valorMaximo).toBe(600);
+
+      component.atualizarValorAjuste(ultima, 'valorMaximo', '');
+      expect(component.wizardFaixas()[ultima].valorMaximo).toBeNull();
+      expect(component.isMaximoEmBranco(component.wizardFaixas()[ultima])).toBe(false);
+
+      component.atualizarValorAjuste(0, 'valorMaximo', '');
+      expect(component.erroDoAjuste()).toBe('Informe o valor máximo.');
+    });
+
+    it('"Regra em branco" abre a página de ajuste com uma faixa e pede o nome', () => {
+      component.comecarDoZero('manual');
+      expect(component.etapaGaleria()).toBe('ajustar');
+      expect(component.wizardFaixas().length).toBe(1);
+      expect(component.erroDoAjuste()).toBe('Informe o nome da regra.');
+    });
+
+    it('"Descrever com IA" e "Importar documento" abrem o editor no método escolhido', () => {
+      jest.spyOn(TestBed.inject(LimitsService), 'persistWorkflowsToBackend').mockImplementation(() => undefined);
+      component.comecarDoZero('prompt');
+      expect(component.editingMode()).toBe('prompt');
+      component.comecarDoZero('document');
+      expect(component.editingMode()).toBe('document');
+    });
+
+    it('salvar a partir da página de ajuste volta para a lista de regras', () => {
+      jest
+        .spyOn(TestBed.inject(LimitsService), 'saveRuleCatalogEntry')
+        .mockReturnValue(of({ savedWorkflows: 0, savedRules: 1 }));
+      component.activeCatalogTab.set('templates');
+      component.usarCartao(component.cartoesVisiveis()[0]);
+      component.saveRuleFromTemplate();
+
+      expect(component.etapaGaleria()).toBe('galeria');
+      expect(component.activeCatalogTab()).toBe('rules');
+    });
+  });
+
   describe('wizard de modelos pré-definidos (#69)', () => {
     let limitsService: LimitsService;
 
