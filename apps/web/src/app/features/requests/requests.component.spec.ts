@@ -690,6 +690,9 @@ describe('RequestsComponent', () => {
       expect(component.selectedRequest()?.status).toBe('REJEITADA');
       expect(component.isCancelConfirmOpen()).toBe(false);
       expect(botaoCancelar()).toBeNull();
+      // #173: o card do fluxo não fica "em andamento" depois de a solicitação terminar.
+      expect(texto()).toContain('Fluxo Encerrado');
+      expect(texto()).not.toContain('Fluxo em Andamento');
     });
 
     it('não mostra o botão para solicitação PENDENTE nem para quem não é o autor', () => {

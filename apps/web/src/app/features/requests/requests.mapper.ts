@@ -205,11 +205,12 @@ export function fluxoDaAlcada(
     };
   }
 
-  // Padrão de 2 etapas (Submissão + Decisão do Nível)
+  // Padrão de 2 etapas (Submissão + Decisão do Nível). Aprovada ou rejeitada, a solicitação
+  // parou na etapa de decisão: "Etapa 1 de 2" num pedido rejeitado contradizia o status (#173).
   return {
     nome: nomeDoNivel,
     totalEtapas: 2,
-    etapaAtualNumero: status === 'APROVADA' ? 2 : 1,
+    etapaAtualNumero: status === 'APROVADA' || status === 'REJEITADA' ? 2 : 1,
     etapaAtualNome: decisao.atual,
     etapas: [
       { numero: 1, nome: 'Submissão', papel: 'Solicitante', status: 'CONCLUIDA' },
