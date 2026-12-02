@@ -1488,6 +1488,62 @@ $bg-page: #f8fafc;
   gap: 1.15rem;
 }
 
+// Código copiável no cabeçalho do modal (#120)
+.copy-code-area {
+  display: flex;
+  align-items: center;
+}
+
+.btn-copy-code {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  height: 34px;
+  padding: 0 0.75rem;
+  border: 1px solid $border;
+  border-radius: 8px;
+  background: #ffffff;
+  color: $muted;
+  font-size: 0.775rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: all 0.15s ease;
+
+  .material-symbols-rounded {
+    font-size: 17px;
+  }
+
+  &:hover {
+    color: $primary;
+    border-color: $primary-light;
+    background: #f5f3ff;
+  }
+
+  &:focus-visible {
+    outline: 2px solid $primary;
+    outline-offset: 2px;
+  }
+
+  &.is-copied {
+    color: #15803d;
+    border-color: #86efac;
+    background: #f0fdf4;
+  }
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
 .detail-summary-card {
   background: #f8fafc;
   border: 1px solid $border;
@@ -1496,19 +1552,6 @@ $bg-page: #f8fafc;
   display: flex;
   flex-direction: column;
   gap: 0.75rem;
-
-  .summary-top {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-
-    .summary-value-box {
-      display: flex;
-      flex-direction: column;
-      .summary-value-label { font-size: 0.625rem; text-transform: uppercase; font-weight: 700; color: $muted; }
-      .summary-value-amount { font-size: 1.35rem; font-weight: 800; color: $text; }
-    }
-  }
 
   .summary-meta-grid {
     display: grid;
@@ -1705,6 +1748,9 @@ $bg-page: #f8fafc;
     display: flex;
     flex-direction: column;
     gap: 0.4rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
   }
 
   .detail-att-card {
@@ -1821,6 +1867,95 @@ $bg-page: #f8fafc;
       color: #1e40af;
     }
   }
+}
+
+// Cancelamento pelo autor (T06 / #120)
+.btn-drawer-danger-outline,
+.btn-drawer-danger {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.5rem 0.9rem;
+  border-radius: 8px;
+  font-size: 0.775rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease;
+
+  .material-symbols-rounded { font-size: 16px; }
+  &:disabled { opacity: 0.6; cursor: not-allowed; }
+}
+
+.btn-drawer-danger-outline {
+  margin-right: auto;
+  background: #ffffff;
+  color: #b91c1c;
+  border: 1px solid #fca5a5;
+
+  &:hover { background: #fef2f2; }
+}
+
+.btn-drawer-danger {
+  background: #dc2626;
+  color: #ffffff;
+  border: none;
+
+  &:hover:not(:disabled) { background: #b91c1c; }
+}
+
+.cancel-confirm {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  padding: 0.85rem 1rem;
+  border: 1px solid #fecaca;
+  border-radius: 10px;
+  background: #fef2f2;
+}
+
+.cancel-confirm-title {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0;
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: #991b1b;
+
+  .material-symbols-rounded { font-size: 18px; }
+}
+
+.cancel-confirm-text {
+  margin: 0;
+  font-size: 0.775rem;
+  color: #7f1d1d;
+}
+
+.cancel-confirm-label {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: #334155;
+}
+
+.cancel-confirm-input {
+  padding: 0.45rem 0.6rem;
+  border: 1px solid #cbd5e1;
+  border-radius: 7px;
+  font-size: 0.8rem;
+  background: #ffffff;
+}
+
+.cancel-confirm-error {
+  margin: 0;
+  font-size: 0.75rem;
+  color: #b91c1c;
+}
+
+.cancel-confirm-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
 }
 
 .btn-drawer-edit {

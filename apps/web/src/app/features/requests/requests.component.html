@@ -622,17 +622,39 @@
   </main>
 
   <!-- ========================================================================= -->
-  <!-- DRAWER LATERAL: DETALHES DA SOLICITAÇÃO (NA DIV DEBAIXO DO HEADER)        -->
+  <!-- MODAL: DETALHES DA SOLICITAÇÃO                                            -->
   <!-- ========================================================================= -->
-  <app-right-drawer
+  <app-dialog-modal
     [isOpen]="isDetailDrawerOpen()"
     [title]="selectedRequest()?.codigo || 'Detalhes da Solicitação'"
     [subtitle]="selectedRequest()?.titulo"
     icon="timeline"
-    width="560px"
+    width="820px"
     [badge]="selectedRequest() ? { text: selectedRequest()!.statusLabel, variant: getStatusBadgeVariant(selectedRequest()!.status) } : undefined"
     (closed)="closeDetailDrawer()"
   >
+    @if (selectedRequest(); as req) {
+      <div modal-header-actions class="copy-code-area">
+        <button
+          type="button"
+          class="btn-copy-code"
+          [class.is-copied]="codigoCopiado() === 'ok'"
+          (click)="copiarCodigo(req.codigo)"
+          [attr.aria-label]="'Copiar código ' + req.codigo"
+        >
+          <span class="material-symbols-rounded" aria-hidden="true">
+            {{ codigoCopiado() === 'ok' ? 'check' : 'content_copy' }}
+          </span>
+          <span>
+            {{ codigoCopiado() === 'ok' ? 'Copiado!' : codigoCopiado() === 'erro' ? 'Não foi possível copiar' : 'Copiar código' }}
+          </span>
+        </button>
+        <span class="sr-only" aria-live="polite">
+          {{ codigoCopiado() === 'ok' ? 'Código copiado' : codigoCopiado() === 'erro' ? 'Não foi possível copiar o código' : '' }}
+        </span>
+      </div>
+    }
+
     @if (selectedRequest(); as req) {
       <div class="detail-container">
         <!-- Card de Prioridade: Nome, Valor, Solicitante e Data -->
@@ -828,39 +850,76 @@
               <span class="material-symbols-rounded">attach_file</span>
               <span>Documentos Comprobatórios ({{ req.anexos.length }})</span>
             </h4>
-            <div class="attachments-list">
+            <ul class="detail-attachments-grid">
               @for (att of req.anexos; track att.id) {
-                <div class="attachment-item">
-                  <span class="material-symbols-rounded att-icon">{{ att.icone }}</span>
-                  <div class="att-info">
-                    <span class="att-name">{{ att.nome }}</span>
-                    <span class="att-size">{{ att.tamanho }}</span>
-                  </div>
-                  <button type="button" class="btn-att-download" title="Visualizar anexo">
-                    <span class="material-symbols-rounded">visibility</span>
-                  </button>
-                </div>
+                <li class="detail-att-card">
+                  <span class="material-symbols-rounded file-doc-icon" aria-hidden="true">{{ att.icone }}</span>
+                  <span class="att-name-group">
+                    <span class="att-filename" [title]="att.nome">{{ att.nome }}</span>
+                    <span class="att-meta-size">{{ att.tamanho }}</span>
+                  </span>
+                </li>
               }
-            </div>
+            </ul>
           </div>
         }
       </div>
     }
 
-    <div drawer-footer class="drawer-footer-actions">
-      @if (selectedRequest(); as req) {
-        @if (canEditRequest(req)) {
-          <button type="button" class="btn-drawer-edit" (click)="openEditModal(req)">
-            <span class="material-symbols-rounded">edit</span>
-            <span>Editar Solicitação</span>
-          </button>
+    <div modal-footer class="drawer-footer-actions">
+      @if (isCancelConfirmOpen() && selectedRequest(); as req) {
+        <div class="cancel-confirm" role="group" aria-labelledby="cancel-confirm-title">
+          <p id="cancel-confirm-title" class="cancel-confirm-title">
+            <span class="material-symbols-rounded" aria-hidden="true">warning</span>
+            Cancelar a solicitação {{ req.codigo }}?
+          </p>
+          <p class="cancel-confirm-text">
+            Ela passa a <strong>Rejeitada</strong> e não poderá ser reenviada. Nada é apagado: o cancelamento
+            fica registrado na trilha de auditoria.
+          </p>
+          <label class="cancel-confirm-label" for="cancel-motivo">Motivo (opcional)</label>
+          <input
+            id="cancel-motivo"
+            type="text"
+            class="cancel-confirm-input"
+            maxlength="300"
+            [ngModel]="cancelMotivo()"
+            (ngModelChange)="cancelMotivo.set($event)"
+          />
+          @if (cancelError()) {
+            <p class="cancel-confirm-error" role="alert">{{ cancelError() }}</p>
+          }
+          <div class="cancel-confirm-actions">
+            <button type="button" class="btn-drawer-cancel" (click)="abortCancel()" [disabled]="isCancelling()">
+              Voltar
+            </button>
+            <button type="button" class="btn-drawer-danger" (click)="confirmCancel()" [disabled]="isCancelling()">
+              <span class="material-symbols-rounded" aria-hidden="true">block</span>
+              {{ isCancelling() ? 'Cancelando...' : 'Confirmar cancelamento' }}
+            </button>
+          </div>
+        </div>
+      } @else {
+        @if (selectedRequest(); as req) {
+          @if (canCancelSelected()) {
+            <button type="button" class="btn-drawer-danger-outline" (click)="askCancel()">
+              <span class="material-symbols-rounded" aria-hidden="true">block</span>
+              <span>Cancelar solicitação</span>
+            </button>
+          }
+          @if (canEditRequest(req)) {
+            <button type="button" class="btn-drawer-edit" (click)="openEditModal(req)">
+              <span class="material-symbols-rounded">edit</span>
+              <span>Editar Solicitação</span>
+            </button>
+          }
         }
+        <button type="button" class="btn-drawer-cancel" (click)="closeDetailDrawer()">
+          Fechar
+        </button>
       }
-      <button type="button" class="btn-drawer-cancel" (click)="closeDetailDrawer()">
-        Fechar
-      </button>
     </div>
-  </app-right-drawer>
+  </app-dialog-modal>
 </div>
 
 <!-- ========================================================================= -->

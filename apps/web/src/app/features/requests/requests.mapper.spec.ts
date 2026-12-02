@@ -26,6 +26,10 @@ describe('requests.mapper', () => {
     });
   });
 
+  it('#120: não inventa anexos que a API não enviou', () => {
+    expect(paraRequestItem(solicitacaoDaApi(), contexto).anexos).toEqual([]);
+  });
+
   it('usa o id quando o centro de custo não foi carregado', () => {
     const item = paraRequestItem(solicitacaoDaApi({ centroCustoId: 'cc-desconhecido' }), { ...contexto, centrosDeCusto: [] });
     expect(item.centroCustoNome).toBe('cc-desconhecido');

@@ -8,6 +8,7 @@ import {
   ApprovalLevel,
   ApprovalTier,
   AuthenticatedUser,
+  CancelamentoSolicitacaoDto,
   DecisaoAjusteDto,
   DecisaoAprovacaoDto,
   DecisaoRejeicaoDto,
@@ -171,6 +172,41 @@ export class DecisoesService {
     return this.decidirComMotivo(user, solicitacaoId, 'SOLICITAR_AJUSTE', dto?.versao, motivo);
   }
 
+  /**
+   * T06 — POST /api/solicitacoes/{id}/cancelar
+   * Desistência do autor enquanto a solicitação está EM_AJUSTE. Nada é apagado:
+   * ela passa a REJEITADA e o cancelamento entra na trilha SHA-256 (#120).
+   */
+  async cancelarSolicitacao(
+    user: AuthenticatedUser,
+    solicitacaoId: string,
+    dto: CancelamentoSolicitacaoDto,
+  ): Promise<SolicitacaoResponseDto> {
+    const motivo = typeof dto?.motivo === 'string' && dto.motivo.trim() ? dto.motivo.trim() : null;
+
+    return this.maquinaEstados.executar({
+      user,
+      solicitacaoId,
+      acao: 'CANCELAR',
+      versaoInformada: dto?.versao,
+      validar: (solicitacao) => {
+        if (solicitacao.solicitanteId !== user.userId) {
+          throw new ForbiddenException('Só o autor da solicitação pode cancelá-la (T06).');
+        }
+      },
+      alteracoes: () => ({
+        decididoPorId: user.userId,
+        motivoDecisao: motivo ?? 'Cancelada pelo solicitante.',
+      }),
+      payload: (solicitacao) => ({
+        solicitacaoId: solicitacao.id,
+        autorId: user.userId,
+        desistencia: true,
+        motivo,
+      }),
+    });
+  }
+
   /** T05 — PUT /api/solicitacoes/{id} (Edição e reenvio pelo solicitante) */
   async atualizarOuReenviarSolicitacao(
     user: AuthenticatedUser,
@@ -188,6 +224,12 @@ export class DecisoesService {
       user.tenantId,
       solicitacaoId,
     );
+
+    // Só o autor edita ou reenvia (T05). Sem esta checagem, um aprovador ou auditor do mesmo
+    // tenant reescrevia o pedido que vai decidir (alcadas-core#154, segregação de funções).
+    if (solicitacao.solicitanteId !== user.userId) {
+      throw new ForbiddenException('Só o autor da solicitação pode editá-la ou reenviá-la.');
+    }
 
     if (solicitacao.status === 'APROVADA' || solicitacao.status === 'REJEITADA') {
       throw new BadRequestException(

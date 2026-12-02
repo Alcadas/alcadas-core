@@ -26,15 +26,15 @@ Qualquer outra origem fica sem `Access-Control-Allow-Origin`. Em produção `loc
 
 | Variável | Exemplo | Para quê |
 | :--- | :--- | :--- |
-| `WEB_URL` | `https://alcadas-app.web.app` | Origem oficial do frontend |
-| `FIREBASE_HOSTING_SITE` | `alcadas-app` | Site cujos canais de preview são aceitos |
+| `WEB_URL` | `https://alcadas-producao-f40ec.web.app` | Origem oficial do frontend |
+| `FIREBASE_HOSTING_SITE` | `alcadas-producao-f40ec` | Site cujos canais de preview são aceitos |
 
 ```bash
-curl -i -H "Origin: https://site-qualquer.com" https://<api>.onrender.com/api/healthz
+curl -i -H "Origin: https://site-qualquer.com" https://alcadas-core.onrender.com/api/healthz
 # sem o cabeçalho Access-Control-Allow-Origin
 
-curl -i -H "Origin: https://alcadas-app--pr12-abc123.web.app" https://<api>.onrender.com/api/healthz
-# Access-Control-Allow-Origin: https://alcadas-app--pr12-abc123.web.app
+curl -i -H "Origin: https://alcadas-producao-f40ec--pr-48-abc123.web.app" https://alcadas-core.onrender.com/api/healthz
+# Access-Control-Allow-Origin: https://alcadas-producao-f40ec--pr-48-abc123.web.app
 ```
 
 ---
@@ -78,7 +78,7 @@ credencial válida. Nesse caso `/api/healthz` responde 200 (processo vivo) e `/a
 até a credencial ser corrigida.
 
 ```bash
-curl -i https://<api>.onrender.com/api/readyz
+curl -i https://alcadas-core.onrender.com/api/readyz
 # 200 {"status":"ok","firestore":"ok"}
 # 503 {"statusCode":503,"error":"NAO_PRONTO","message":"Firestore indisponível.", ...}
 ```
@@ -140,8 +140,8 @@ e `createdAt` são sempre os já gravados pela plataforma.
 O papel vem exclusivamente das claims do token verificado; cabeçalhos como `x-user-role` são ignorados.
 
 ```bash
-curl -i https://<api>.onrender.com/api/saas/tenants                                   # 401
-curl -i -H "Authorization: Bearer <token de colaborador>" https://<api>.onrender.com/api/saas/tenants   # 403
+curl -i https://alcadas-core.onrender.com/api/saas/tenants                                   # 401
+curl -i -H "Authorization: Bearer <token de colaborador>" https://alcadas-core.onrender.com/api/saas/tenants   # 403
 ```
 
 ---

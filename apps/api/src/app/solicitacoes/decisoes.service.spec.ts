@@ -165,6 +165,47 @@ describe('DecisoesService — decisões via máquina de estados', () => {
     );
   });
 
+  describe('T06: cancelamento pelo autor (#120)', () => {
+    async function criarEmAjuste(id: string, solicitanteId = 'ana') {
+      await criarSolicitacao(id, 3200, solicitanteId);
+      await service.solicitarAjuste(gerente, id, { versao: 1, motivo: 'Anexar os três orçamentos comparativos' });
+    }
+
+    it('autor cancela EM_AJUSTE → REJEITADA, sem apagar, com elo REJEICAO de desistência', async () => {
+      await criarEmAjuste('sol-t06-1');
+
+      const r = await service.cancelarSolicitacao(ana, 'sol-t06-1', { versao: 2, motivo: 'Compra não é mais necessária' });
+
+      expect(r).toMatchObject({ status: 'REJEITADA', versao: 3, decididoPorId: 'ana' });
+      const atual = await firestore.getTenantDocument<{ status: string }>(TENANT_A, 'requests', 'sol-t06-1');
+      expect(atual?.status).toBe('REJEITADA');
+      const trilha = await auditoria.getAuditTrail(TENANT_A, 'sol-t06-1');
+      expect(trilha[trilha.length - 1]).toMatchObject({ tipoEvento: 'REJEICAO', authorId: 'ana' });
+      expect(trilha[trilha.length - 1].payload).toMatchObject({
+        transicao: 'T06',
+        de: 'EM_AJUSTE',
+        para: 'REJEITADA',
+        desistencia: true,
+      });
+    });
+
+    it('quem não é o autor recebe 403 e nada muda', async () => {
+      await criarEmAjuste('sol-t06-2', 'outra-pessoa');
+      await expect(service.cancelarSolicitacao(ana, 'sol-t06-2', { versao: 2 })).rejects.toBeInstanceOf(
+        ForbiddenException,
+      );
+      const atual = await firestore.getTenantDocument<{ status: string }>(TENANT_A, 'requests', 'sol-t06-2');
+      expect(atual?.status).toBe('EM_AJUSTE');
+    });
+
+    it('cancelar uma solicitação PENDENTE → 409', async () => {
+      await criarSolicitacao('sol-t06-3', 3200);
+      await expect(service.cancelarSolicitacao(ana, 'sol-t06-3', { versao: 1 })).rejects.toBeInstanceOf(
+        ConflictException,
+      );
+    });
+  });
+
   describe('trilha', () => {
     it('US-08: verificação íntegra após decisões e acesso do solicitante ao próprio pedido', async () => {
       await criarSolicitacao('sol-11', 3200);
@@ -454,6 +495,41 @@ describe('DecisoesService — decisões via máquina de estados', () => {
         versao: 2,
         aprovadorId: 'super-geral',
       });
+    });
+  });
+
+  describe('T05 só pelo autor (alcadas-core#154)', () => {
+    const auditor: AuthenticatedUser = { userId: 'aud-1', tenantId: TENANT_A, role: 'AUDITOR' };
+    const outroSolicitante: AuthenticatedUser = { ...ana, userId: 'bruno' };
+
+    it.each([
+      ['aprovador', gerente],
+      ['auditor', auditor],
+      ['outro solicitante', outroSolicitante],
+    ])('%s do mesmo tenant recebe 403 e a solicitação não muda', async (_rotulo, usuario) => {
+      await criarSolicitacao('sol-154', 1000);
+
+      await expect(
+        service.atualizarOuReenviarSolicitacao(usuario, 'sol-154', {
+          valor: 50,
+          justificativa: 'Alteração indevida feita por terceiro',
+        }),
+      ).rejects.toBeInstanceOf(ForbiddenException);
+
+      const salva = await firestore.getTenantDocument<{ valor: number }>(
+        TENANT_A,
+        'requests',
+        'sol-154',
+      );
+      expect(salva?.valor).toBe(1000);
+    });
+
+    it('o autor continua editando a própria solicitação', async () => {
+      await criarSolicitacao('sol-154-autor', 1000);
+      const editada = await service.atualizarOuReenviarSolicitacao(ana, 'sol-154-autor', {
+        valor: 900,
+      });
+      expect(editada.valor).toBe(900);
     });
   });
 
