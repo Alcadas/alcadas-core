@@ -1,19 +1,30 @@
-<div class="login-page">
-  <!-- Moving Background Shapes (#644EF3 e #BDB4FC) -->
-  <div class="shapes-container" aria-hidden="true">
-    <div class="shape shape-blob-1"></div>
-    <div class="shape shape-blob-2"></div>
-  </div>
+<main class="auth-split-page">
+  <section class="auth-split-card">
+    <!-- Painel Visual Esquerdo (Degradê Roxo/Azul inspirado na referência) -->
+    <aside class="auth-visual-panel">
+      <a routerLink="/" class="visual-brand-link" title="Voltar à apresentação">
+        <img src="/alcadas.png" alt="Alçadas" class="visual-brand-icon" />
+        <span>Alçadas</span>
+      </a>
 
-  <!-- Foreground Content -->
-  <main class="login-card-container">
-    <div class="login-card">
-      <header class="login-header">
-        <div class="logo-wrapper">
-          <img src="/alcadas-banner.png" alt="Logotipo Alçadas" class="logo-img" />
-        </div>
-        <p class="login-subtitle">Governança de aprovações e workflows financeiros</p>
-      </header>
+      <div class="visual-copy">
+        <span class="visual-eyebrow">Governança Corporativa</span>
+        <h2 class="visual-headline">
+          Acesse seu hub de solicitações e alçadas com clareza
+        </h2>
+      </div>
+    </aside>
+
+    <!-- Painel Direito com Formulário de Login -->
+    <div class="auth-form-panel">
+      <div class="form-brand-mark" aria-hidden="true">
+        <span class="material-symbols-rounded">shield_lock</span>
+      </div>
+
+      <h1 class="auth-title">Entrar no Alçadas</h1>
+      <p class="auth-subtitle">
+        Acesse suas solicitações, fluxos de aprovação e trilha criptográfica em um só lugar.
+      </p>
 
       @if (errorMessage()) {
         <div class="alert-error" role="alert">
@@ -25,15 +36,16 @@
       }
 
       <form [formGroup]="loginForm" (ngSubmit)="onSubmit()" novalidate class="login-form">
-        <div class="form-field">
+        <div class="auth-field">
           <label for="email">E-mail corporativo</label>
-          <div class="input-wrapper">
+          <div class="auth-input-box">
             <input
               id="email"
               type="email"
               formControlName="email"
               placeholder="exemplo@organizacao.com"
               autocomplete="username"
+              [class.invalido]="loginForm.controls.email.touched && loginForm.controls.email.invalid"
             />
           </div>
           @if (loginForm.controls.email.touched && loginForm.controls.email.invalid) {
@@ -41,25 +53,35 @@
           }
         </div>
 
-        <div class="form-field">
-          <div class="field-header">
+        <div class="auth-field">
+          <div class="field-header-row">
             <label for="password">Senha</label>
-            <a class="forgot-link" routerLink="/recuperar-senha">Esqueceu a senha?</a>
+            <a class="auth-link" routerLink="/recuperar-senha">Esqueceu a senha?</a>
           </div>
-          <div class="input-wrapper">
+          <div class="auth-input-box">
             <input
               id="password"
-              type="password"
+              [type]="showPassword() ? 'text' : 'password'"
               formControlName="password"
               placeholder="••••••••"
               autocomplete="current-password"
             />
+            <button
+              type="button"
+              class="btn-eye-toggle"
+              (click)="togglePasswordVisibility()"
+              [attr.aria-label]="showPassword() ? 'Ocultar senha' : 'Mostrar senha'"
+            >
+              <span class="material-symbols-rounded">
+                {{ showPassword() ? 'visibility_off' : 'visibility' }}
+              </span>
+            </button>
           </div>
         </div>
 
         <button
           type="submit"
-          class="btn-submit"
+          class="btn-auth-primary"
           [disabled]="isLoading()"
         >
           @if (isLoading()) {
@@ -87,9 +109,9 @@
         }
       </form>
 
-      <footer class="login-footer">
-        <p>Acesso restrito e auditado • Trilha de integridade SHA-256</p>
-      </footer>
+      <p class="auth-footer-note">
+        Acesso restrito e auditado • Trilha SHA-256 · <a routerLink="/">Voltar ao início</a>
+      </p>
     </div>
-  </main>
-</div>
+  </section>
+</main>
