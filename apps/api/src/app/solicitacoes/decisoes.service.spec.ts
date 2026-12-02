@@ -533,6 +533,52 @@ describe('DecisoesService — decisões via máquina de estados', () => {
     });
   });
 
+  describe('CA-02.1: T05 não troca para centro de custo inexistente (alcadas-core#169)', () => {
+    it('trocar para um centro que não existe no tenant → 400 e a solicitação não muda', async () => {
+      await criarSolicitacao('sol-169', 1000);
+
+      await expect(
+        service.atualizarOuReenviarSolicitacao(ana, 'sol-169', { centroCustoId: 'cc-inventado' }),
+      ).rejects.toThrow(/centroCustoId/);
+
+      const salva = await firestore.getTenantDocument<{ centroCustoId: string; versao: number }>(
+        TENANT_A,
+        'requests',
+        'sol-169',
+      );
+      expect(salva).toMatchObject({ centroCustoId: 'cc-clinica-centro', versao: 1 });
+    });
+
+    it('trocar para um centro de outro tenant → 400 (o ID só vale dentro do tenant)', async () => {
+      await firestore.setTenantDocument(TENANT_B, 'cost_centers', 'cc-empresa-b', { active: true });
+      await criarSolicitacao('sol-169-b', 1000);
+
+      await expect(
+        service.atualizarOuReenviarSolicitacao(ana, 'sol-169-b', { centroCustoId: 'cc-empresa-b' }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+    });
+
+    it('trocar para um centro ativo do tenant é aceito', async () => {
+      await firestore.setTenantDocument(TENANT_A, 'cost_centers', 'cc-ti', { active: true });
+      await criarSolicitacao('sol-169-ok', 1000);
+
+      const editada = await service.atualizarOuReenviarSolicitacao(ana, 'sol-169-ok', {
+        centroCustoId: 'cc-ti',
+      });
+      expect(editada.centroCustoId).toBe('cc-ti');
+    });
+
+    it('manter o centro original não exige que ele esteja cadastrado (pedidos antigos)', async () => {
+      await criarSolicitacao('sol-169-legado', 1000);
+
+      const editada = await service.atualizarOuReenviarSolicitacao(ana, 'sol-169-legado', {
+        centroCustoId: 'cc-clinica-centro',
+        valor: 900,
+      });
+      expect(editada.valor).toBe(900);
+    });
+  });
+
   describe('Bloqueio de Reenvio Acima do Limite, Anti-Fracionamento e Duplicidade (Issue #109 / US-11)', () => {
     const aprovadorLimite10k: AuthenticatedUser = {
       userId: 'aprov-10k',

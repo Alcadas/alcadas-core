@@ -19,6 +19,7 @@ import {
 } from '@alcadas-core/models';
 import { AuditoriaService, VerificacaoTrilhaResultado } from '../auditoria/auditoria.service';
 import { FirestoreService } from '../database/firestore.service';
+import { garantirCentroDeCustoAtivo } from './centro-de-custo';
 import {
   MaquinaEstadosService,
   REQUESTS_COLLECTION,
@@ -247,6 +248,11 @@ export class DecisoesService {
           'CA-02.3: O valor da solicitação deve possuir no máximo duas casas decimais.',
         );
       }
+    }
+
+    // Trocar o centro no reenvio passa pela mesma conferência da criação (CA-02.1, #169).
+    if (dto.centroCustoId !== undefined && dto.centroCustoId !== solicitacao.centroCustoId) {
+      await garantirCentroDeCustoAtivo(this.firestore, user.tenantId, dto.centroCustoId);
     }
 
     const novoCentroCustoId = dto.centroCustoId ?? solicitacao.centroCustoId;

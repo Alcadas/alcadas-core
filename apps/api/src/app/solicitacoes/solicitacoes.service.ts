@@ -9,6 +9,7 @@ import { FiltroListagem, ISolicitacoesRepository, SOLICITACOES_REPOSITORY } from
 import { FirestoreService } from '../database/firestore.service';
 import { UsuarioAutenticado } from '../auth/usuario-autenticado';
 import { OrigemFluxo, resolverFluxoPorCategoria } from '@alcadas-core/models';
+import { garantirCentroDeCustoAtivo } from './centro-de-custo';
 
 @Injectable()
 export class SolicitacoesService {
@@ -135,6 +136,10 @@ export class SolicitacoesService {
           );
         }
       }
+    }
+
+    if (this.firestore) {
+      await garantirCentroDeCustoAtivo(this.firestore, tenantId, dto.centroCustoId);
     }
 
     const fluxo = await this.avaliarFluxoCompativel(tenantId, dto);

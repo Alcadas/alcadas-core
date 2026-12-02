@@ -1,4 +1,4 @@
-import { NotFoundException } from '@nestjs/common';
+import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { SolicitacoesService } from './solicitacoes.service';
 import { SolicitacaoValidator } from './solicitacao.validator';
@@ -177,7 +177,10 @@ describe('SolicitacoesService', () => {
     let comFluxos: SolicitacoesService;
 
     beforeEach(async () => {
-      const firestoreMock = { listTenantCollection: jest.fn().mockResolvedValue(fluxos) };
+      const firestoreMock = {
+        listTenantCollection: jest.fn().mockResolvedValue(fluxos),
+        getTenantDocument: jest.fn().mockResolvedValue({ active: true }),
+      };
       const module: TestingModule = await Test.createTestingModule({
         providers: [
           SolicitacoesService,
@@ -241,6 +244,64 @@ describe('SolicitacoesService', () => {
 
       expect(result.fluxoId).toBe('ALC-102');
     });
+  });
+
+  describe('CA-02.1: centro de custo precisa existir e estar ativo no tenant (#169)', () => {
+    const centros: Record<string, Record<string, unknown>> = {
+      'cc-ativo': { id: 'cc-ativo', active: true },
+      'cc-cadastro-inativo': { id: 'cc-cadastro-inativo', isActive: false },
+      'cc-sync-inativo': { id: 'cc-sync-inativo', active: false },
+    };
+    let comCentros: SolicitacoesService;
+    let getTenantDocument: jest.Mock;
+
+    beforeEach(async () => {
+      getTenantDocument = jest.fn(async (_tenant: string, colecao: string, id: string) =>
+        colecao === 'cost_centers' ? (centros[id] ?? null) : null,
+      );
+      const module: TestingModule = await Test.createTestingModule({
+        providers: [
+          SolicitacoesService,
+          { provide: SolicitacaoValidator, useValue: validadorMock },
+          { provide: SOLICITACOES_REPOSITORY, useValue: repositoryMock },
+          {
+            provide: FirestoreService,
+            useValue: { listTenantCollection: jest.fn().mockResolvedValue([]), getTenantDocument },
+          },
+        ],
+      }).compile();
+      comCentros = module.get(SolicitacoesService);
+    });
+
+    const dto = (centroCustoId: string) =>
+      ({ centroCustoId, valor: 500, categoria: 'MATERIAL_ESCRITORIO' }) as CriarSolicitacaoDto;
+
+    it('aceita um centro de custo ativo do próprio tenant', async () => {
+      const result = await comCentros.criarSolicitacao(dto('cc-ativo'), 'tenant-123', 'user-456');
+
+      expect(result.centroCustoId).toBe('cc-ativo');
+      expect(getTenantDocument).toHaveBeenCalledWith('tenant-123', 'cost_centers', 'cc-ativo');
+    });
+
+    it('recusa com 400 um centro de custo que não existe no tenant e não grava nada', async () => {
+      await expect(
+        comCentros.criarSolicitacao(dto('cc-inventado'), 'tenant-123', 'user-456'),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      await expect(
+        comCentros.criarSolicitacao(dto('cc-inventado'), 'tenant-123', 'user-456'),
+      ).rejects.toThrow(/centroCustoId/);
+      expect(repositoryMock.salvarComTrilha).not.toHaveBeenCalled();
+    });
+
+    it.each(['cc-cadastro-inativo', 'cc-sync-inativo'])(
+      'recusa com 400 o centro de custo inativo %s',
+      async (centro) => {
+        await expect(
+          comCentros.criarSolicitacao(dto(centro), 'tenant-123', 'user-456'),
+        ).rejects.toThrow('O centro de custo informado está inativo (CA-02.1).');
+        expect(repositoryMock.salvarComTrilha).not.toHaveBeenCalled();
+      },
+    );
   });
 
   describe('obterPorId (BUG-002 / RNF07)', () => {

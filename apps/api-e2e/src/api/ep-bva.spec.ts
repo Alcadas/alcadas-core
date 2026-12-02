@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { criarCentroDeCustoIsolado } from '../support/centros-de-custo';
 
 function criarToken(claims: Record<string, unknown> & { role: string }): string {
   const base64 = (obj: object) => Buffer.from(JSON.stringify(obj)).toString('base64url');
@@ -69,7 +70,10 @@ async function criarSolicitacao(
   justificativa = JUSTIFICATIVA_LONGA,
   opcoes?: { centroCustoId?: string; fornecedor?: string },
 ): Promise<Solicitacao> {
-  const centroCustoId = opcoes?.centroCustoId ?? `${CENTRO_CUSTO}-iso-${++contadorCentroCusto}`;
+  // Um centro novo por pedido isola a janela de risco; desde o #169 ele precisa estar cadastrado.
+  const centroCustoId =
+    opcoes?.centroCustoId ??
+    (await criarCentroDeCustoIsolado(`CC EP-BVA ${++contadorCentroCusto}`));
   const res = await axios.post(
     '/api/solicitacoes',
     {
@@ -196,7 +200,8 @@ describe('[CP2] EP/BVA — US-01 a US-05', () => {
 
   describe('CT-05 — Motor de Riscos: Anti-Fracionamento 30d (CA-06.2), Duplicidade 7d (RF06) e Exportação (RF09)', () => {
     it('CT-05: dois pedidos na janela de 30 dias somando R$ 5.000,01 sinalizam fracionamento, bloqueiam N1/N2 (403) e liberam ao Diretor/CFO (CA-06.2 / #138)', async () => {
-      const ccFracionamento = `cc-ct05-split-${Date.now()}`;
+      // Centro novo a cada execução: a janela de 30 dias conta só estes dois pedidos (#169).
+      const ccFracionamento = await criarCentroDeCustoIsolado('CC CT-05 Fracionamento');
 
       // 1º pedido de R$ 2.500,00 -> sem fracionamento
       const primeira = await criarSolicitacao(2500, 'EQUIPAMENTOS', JUSTIFICATIVA_LONGA, {
@@ -254,7 +259,7 @@ describe('[CP2] EP/BVA — US-01 a US-05', () => {
     });
 
     it('CT-05 / RF06: lançamento duplicado (< 7 dias, mesmo valor + CC + fornecedor) sinaliza alerta sem bloquear decisão (#138)', async () => {
-      const ccDup = `cc-ct05-dup-${Date.now()}`;
+      const ccDup = await criarCentroDeCustoIsolado('CC CT-05 Duplicidade');
       const primeira = await criarSolicitacao(400, 'MATERIAL_ESCRITORIO', JUSTIFICATIVA_LONGA, {
         centroCustoId: ccDup,
         fornecedor: 'Papelaria Central LTDA',
