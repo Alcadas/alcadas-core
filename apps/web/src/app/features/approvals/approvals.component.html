@@ -305,19 +305,38 @@
   >
     @if (selectedRequest(); as req) {
       <div class="detail-container">
-        <!-- Card de Resumo de Valor e Solicitante -->
+        <!-- Card de Prioridade: Nome, Valor, Solicitante e Data -->
         <div class="detail-summary-card">
-          <div class="summary-top">
-            <div class="summary-value-box">
-              <span class="summary-value-label">Valor da Solicitação</span>
-              <strong class="summary-value-amount">
-                {{ req.valor | currency:'BRL':'symbol':'1.2-2' }}
-              </strong>
+          <div class="drawer-priority-header">
+            <div class="priority-title-block">
+              <span class="summary-value-label">Nome da Solicitação</span>
+              <h3 class="drawer-req-title">{{ req.titulo }}</h3>
             </div>
             <span class="status-pill" [ngClass]="getStatusBadgeClass(req.status)">
               <span class="status-dot"></span>
               <span>{{ req.statusLabel }}</span>
             </span>
+          </div>
+
+          <div class="summary-priority-grid">
+            <div class="priority-stat-box">
+              <span class="meta-label">Valor</span>
+              <strong class="summary-value-amount">
+                {{ req.valor | currency:'BRL':'symbol':'1.2-2' }}
+              </strong>
+            </div>
+
+            <div class="priority-stat-box">
+              <span class="meta-label">Solicitante</span>
+              <strong class="priority-val-strong">{{ req.solicitante.nome }}</strong>
+              <span class="priority-sub">{{ req.solicitante.cargo }}</span>
+            </div>
+
+            <div class="priority-stat-box">
+              <span class="meta-label">Dia da Solicitação</span>
+              <strong class="priority-val-strong">{{ req.dataCriacao | date:'dd/MM/yyyy' }}</strong>
+              <span class="priority-sub">{{ req.dataCriacao | date:'HH:mm' }}</span>
+            </div>
           </div>
 
           <div class="summary-meta-grid">
@@ -333,17 +352,32 @@
               <span class="meta-label">Categoria</span>
               <span class="meta-val">{{ req.categoriaLabel }}</span>
             </div>
-            <div class="meta-item">
-              <span class="meta-label">Prioridade</span>
-              <span class="meta-val font-semibold">{{ req.prioridade }}</span>
+          </div>
+        </div>
+
+        <!-- Card Dedicado: Fluxo, Procedimento e Etapa Atual -->
+        <div class="drawer-workflow-status-card">
+          <div class="wf-card-header">
+            <div class="wf-title-wrap">
+              <span class="material-symbols-rounded wf-icon">account_tree</span>
+              <div>
+                <span class="wf-eyebrow">Fluxo em Andamento</span>
+                <strong class="wf-name">{{ req.fluxoDestinado.nome }}</strong>
+              </div>
             </div>
-            <div class="meta-item">
-              <span class="meta-label">Solicitante</span>
-              <span class="meta-val font-semibold">{{ req.solicitante.nome }}</span>
+          </div>
+
+          <div class="wf-details-grid">
+            <div class="wf-detail-item">
+              <span class="wf-detail-label">Procedimento do Fluxo</span>
+              <strong class="wf-detail-value">{{ req.fluxoDestinado.etapaAtualNome }}</strong>
             </div>
-            <div class="meta-item">
-              <span class="meta-label">Cargo do Solicitante</span>
-              <span class="meta-val">{{ req.solicitante.cargo }}</span>
+
+            <div class="wf-detail-item">
+              <span class="wf-detail-label">Etapa Atual</span>
+              <strong class="wf-detail-value">
+                Etapa {{ req.fluxoDestinado.etapaAtualNumero }} de {{ req.fluxoDestinado.totalEtapas }}
+              </strong>
             </div>
           </div>
         </div>

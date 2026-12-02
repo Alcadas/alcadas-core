@@ -428,3 +428,166 @@ html, body {
   animation: shimmer 1.6s infinite;
   border-radius: var(--radius-md, 6px);
 }
+
+/* ========================================================================= */
+/* DRAWER COMPARTILHADO: PRIORIDADE DE CAMPOS E CARD DE FLUXO / ETAPA        */
+/* ========================================================================= */
+.drawer-priority-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.85rem;
+
+  .priority-title-block {
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+    min-width: 0;
+  }
+
+  .drawer-req-title {
+    margin: 0;
+    font-size: 1rem;
+    font-weight: 700;
+    color: #0f172a;
+    line-height: 1.35;
+  }
+}
+
+.summary-priority-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.75rem;
+  padding: 0.75rem;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  margin-bottom: 0.85rem;
+
+  @media (max-width: 520px) {
+    grid-template-columns: 1fr;
+  }
+}
+
+.priority-stat-box {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  min-width: 0;
+
+  .summary-value-amount {
+    font-size: 1.05rem;
+    font-weight: 800;
+    color: var(--color-primary, #644ef3);
+    line-height: 1.2;
+  }
+
+  .priority-val-strong {
+    font-size: 0.84rem;
+    font-weight: 700;
+    color: #0f172a;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .priority-sub {
+    font-size: 0.7rem;
+    color: #64748b;
+  }
+}
+
+.drawer-workflow-status-card {
+  background: #f8f7ff;
+  border: 1px solid #e0dbff;
+  border-radius: 12px;
+  padding: 0.95rem 1rem;
+  margin-bottom: 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+
+  .wf-card-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+  }
+
+  .wf-title-wrap {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+
+    .wf-icon {
+      width: 32px;
+      height: 32px;
+      border-radius: 8px;
+      background: #ede9fe;
+      color: var(--color-primary, #644ef3);
+      font-size: 18px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .wf-eyebrow {
+      display: block;
+      font-size: 0.68rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: #64748b;
+    }
+
+    .wf-name {
+      font-size: 0.88rem;
+      font-weight: 700;
+      color: #0f172a;
+    }
+  }
+
+  .wf-details-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.75rem;
+    padding-top: 0.55rem;
+    border-top: 1px solid rgba(100, 78, 243, 0.14);
+
+    .wf-detail-item {
+      display: flex;
+      flex-direction: column;
+      gap: 0.15rem;
+
+      .wf-detail-label {
+        font-size: 0.68rem;
+        font-weight: 600;
+        color: #64748b;
+      }
+
+      .wf-detail-value {
+        font-size: 0.82rem;
+        font-weight: 700;
+        color: #312e81;
+      }
+    }
+  }
+
+  .wf-progress-track {
+    width: 100%;
+    height: 6px;
+    background: #e2e8f0;
+    border-radius: 999px;
+    overflow: hidden;
+
+    .wf-progress-fill {
+      height: 100%;
+      background: var(--color-primary, #644ef3);
+      border-radius: 999px;
+      transition: width 0.25s ease;
+    }
+  }
+}
