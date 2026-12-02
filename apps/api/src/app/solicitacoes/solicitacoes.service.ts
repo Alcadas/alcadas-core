@@ -7,7 +7,6 @@ import { RiscosService } from './riscos.service';
 import { TrilhaAuditoria } from './trilha';
 import { FiltroListagem, ISolicitacoesRepository, SOLICITACOES_REPOSITORY } from './solicitacoes.repository';
 import { FirestoreService } from '../database/firestore.service';
-import { RiscosService } from './riscos.service';
 import { UsuarioAutenticado } from '../auth/usuario-autenticado';
 import { OrigemFluxo, resolverFluxoPorCategoria } from '@alcadas-core/models';
 
