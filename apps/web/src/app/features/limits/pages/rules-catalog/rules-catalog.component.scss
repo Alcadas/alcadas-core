@@ -568,6 +568,21 @@ $bg-page: #f8fafc;
     }
   }
 
+  // Switch do "Ajuste a regra" (#121, Figma 16:472): 48×28, botão de 22px, ligado em roxo.
+  &.is-lg {
+    width: 48px;
+    height: 28px;
+    padding: 3px;
+    flex-shrink: 0;
+
+    .switch-handle { width: 22px; height: 22px; box-shadow: none; }
+
+    &.active {
+      background: var(--color-primary);
+      .switch-handle { transform: translateX(20px); }
+    }
+  }
+
   &:focus-visible {
     outline: 2px solid $primary;
     outline-offset: 2px;
@@ -683,7 +698,7 @@ $bg-page: #f8fafc;
   color: var(--text-primary);
 
   button {
-    font: inherit;
+    font-family: inherit;
     cursor: pointer;
   }
 
@@ -732,6 +747,47 @@ $bg-page: #f8fafc;
   font-size: 1rem;
 
   &:hover { background: var(--bg-subtle); }
+}
+
+// Componente Button do Figma (3:11): Primary, Secondary e Ghost, texto 16px semibold.
+.gallery-btn-primary,
+.gallery-btn-secondary,
+.gallery-btn-ghost {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  line-height: 1.5rem;
+  white-space: nowrap;
+
+  .material-symbols-rounded { font-size: 24px; }
+}
+
+.gallery-btn-primary {
+  padding: 0.75rem 1.375rem;
+  border: none;
+  border-radius: 10px;
+  background: var(--color-primary);
+  color: #ffffff;
+  font-size: 1rem;
+  font-weight: var(--font-semibold);
+
+  &:hover:not(:disabled) { background: var(--color-primary-hover); }
+  &:disabled { opacity: 0.55; cursor: not-allowed; }
+  &.is-block { width: 100%; }
+}
+
+.gallery-btn-ghost {
+  align-self: flex-start;
+  padding: 0.75rem 1.375rem;
+  border: none;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--color-primary-dark);
+  font-size: 1rem;
+  font-weight: var(--font-semibold);
+
+  &:hover { background: var(--color-primary-subtle); }
 }
 
 // Busca ----------------------------------------------------------------------
@@ -941,22 +997,27 @@ $bg-page: #f8fafc;
   border-radius: 16px;
   background: var(--bg-card);
   text-align: left;
-  transition: border-color 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease;
+  cursor: pointer;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
 
   &[data-cat="CAPEX"] { --cat-bg: var(--color-info-bg); --cat-fg: var(--color-info-dark); }
   &[data-cat="CONTRACTS"] { --cat-bg: var(--color-success-bg); --cat-fg: #065f46; }
   &[data-cat="GOVERNANCE"] { --cat-bg: var(--color-warning-bg); --cat-fg: #92400e; }
   &[data-cat="AUDIT"] { --cat-bg: var(--color-danger-bg); --cat-fg: #991b1b; }
 
+  // Estado "Hover" do componente Template Card (Figma 5:30): borda 2px e sombra maior.
+  // A segunda borda vem do box-shadow para não deslocar o conteúdo.
   &:hover,
-  &:focus-visible {
+  &:focus-within {
     border-color: var(--color-primary-light);
-    box-shadow: 0 6px 16px rgba(15, 23, 41, 0.08);
-    transform: translateY(-2px);
+    box-shadow: 0 0 0 1px var(--color-primary-light), 0 10px 28px rgba(15, 23, 41, 0.14);
+
+    .model-overlay { opacity: 1; pointer-events: auto; }
   }
 }
 
 .model-thumb {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1000,6 +1061,10 @@ $bg-page: #f8fafc;
 }
 
 .model-body {
+  width: 100%;
+  border: none;
+  background: transparent;
+  text-align: left;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -1022,7 +1087,23 @@ $bg-page: #f8fafc;
   .material-symbols-rounded { font-size: 20px; }
 }
 
+.model-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  background: rgba(15, 23, 41, 0.58);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.15s ease;
+}
+
 .model-title {
+  margin: 0;
+  display: block;
   font-size: 1.25rem;
   line-height: 1.75rem;
   font-weight: var(--font-semibold);
@@ -1030,6 +1111,7 @@ $bg-page: #f8fafc;
 }
 
 .model-desc {
+  margin: 0;
   font-size: 1rem;
   line-height: 1.5rem;
   color: var(--text-secondary);
@@ -2355,4 +2437,600 @@ $bg-page: #f8fafc;
 @keyframes slideInUp {
   from { opacity: 0; transform: translateY(12px); }
   to { opacity: 1; transform: translateY(0); }
+}
+
+// -----------------------------------------------------------------------------
+// FLOW STEP (componente Figma 6:37): número em círculo, conector e frase curta.
+// Usado na prévia do modelo e no resumo da página de ajuste (#121).
+// -----------------------------------------------------------------------------
+.flow-steps {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.flow-step {
+  display: flex;
+  gap: 16px;
+  height: 80px;
+
+  &.is-last .flow-marker::after { display: none; }
+}
+
+.flow-marker {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+
+  &::after {
+    content: '';
+    flex: 1;
+    width: 2px;
+    background: var(--color-slate-300);
+  }
+}
+
+.flow-badge {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 999px;
+  background: var(--color-primary);
+  color: #ffffff;
+  font-size: 1rem;
+  line-height: 1.5rem;
+  font-weight: var(--font-semibold);
+}
+
+.flow-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 4px 0 20px;
+
+  strong {
+    font-size: 1.125rem;
+    line-height: 1.75rem;
+    font-weight: var(--font-semibold);
+    color: var(--text-primary);
+  }
+
+  span {
+    font-size: 1rem;
+    line-height: 1.5rem;
+    color: var(--text-secondary);
+  }
+}
+
+// -----------------------------------------------------------------------------
+// PRÉVIA DO MODELO (#121 · Figma 9:236)
+// -----------------------------------------------------------------------------
+.preview-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1.5rem;
+  background: rgba(15, 23, 41, 0.5);
+}
+
+.preview-modal {
+  --cat-bg: var(--color-primary-subtle);
+  --cat-fg: var(--color-primary-dark);
+
+  display: flex;
+  width: min(1000px, 100%);
+  max-height: calc(100vh - 3rem);
+  overflow: hidden;
+  border-radius: 20px;
+  background: var(--bg-card);
+  box-shadow: 0 24px 64px rgba(15, 23, 41, 0.25);
+  color: var(--text-primary);
+
+  &[data-cat="CAPEX"] { --cat-bg: var(--color-info-bg); --cat-fg: var(--color-info-dark); }
+  &[data-cat="CONTRACTS"] { --cat-bg: var(--color-success-bg); --cat-fg: #065f46; }
+  &[data-cat="GOVERNANCE"] { --cat-bg: var(--color-warning-bg); --cat-fg: #92400e; }
+  &[data-cat="AUDIT"] { --cat-bg: var(--color-danger-bg); --cat-fg: #991b1b; }
+
+  button { font-family: inherit; cursor: pointer; }
+
+  @media (max-width: 900px) {
+    flex-direction: column;
+    overflow-y: auto;
+    .preview-thumb { width: 100%; }
+  }
+}
+
+.preview-thumb {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 420px;
+  padding: 36px;
+  background: var(--cat-bg);
+}
+
+.preview-paper {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  width: 100%;
+  padding: 28px;
+  border-radius: 16px;
+  background: var(--bg-card);
+  box-shadow: 0 4px 14px rgba(15, 23, 41, 0.14);
+}
+
+.preview-paper-label {
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  font-weight: var(--font-semibold);
+  color: var(--color-slate-600);
+}
+
+.preview-tier {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+
+  strong {
+    font-size: 1.125rem;
+    line-height: 1.75rem;
+    font-weight: var(--font-semibold);
+  }
+}
+
+.preview-pill {
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: var(--color-primary-subtle);
+  color: var(--color-primary-dark);
+  font-size: 1rem;
+  line-height: 1.5rem;
+  font-weight: var(--font-semibold);
+  white-space: nowrap;
+}
+
+.preview-details {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 22px;
+  min-width: 0;
+  padding: 32px 40px 36px;
+  overflow-y: auto;
+}
+
+.preview-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.preview-close {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border: none;
+  border-radius: 999px;
+  background: var(--bg-subtle);
+  color: var(--text-secondary);
+
+  .material-symbols-rounded { font-size: 24px; }
+  &:hover { background: var(--color-slate-200); }
+}
+
+.preview-heading {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+
+  h2 {
+    margin: 0;
+    font-size: 2rem;
+    line-height: 2.5rem;
+    font-weight: var(--font-bold);
+  }
+
+  p {
+    margin: 0;
+    font-size: 1.125rem;
+    line-height: 1.75rem;
+    color: var(--text-secondary);
+  }
+}
+
+.preview-section {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.preview-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+
+  > span {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 14px 8px 12px;
+    border-radius: 999px;
+    background: var(--bg-subtle);
+    color: var(--text-secondary);
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+    font-weight: var(--font-semibold);
+  }
+
+  .material-symbols-rounded { font-size: 20px; }
+}
+
+.preview-tech {
+  border: 1px solid var(--color-slate-200);
+  border-radius: 12px;
+  background: var(--bg-card);
+}
+
+.preview-tech-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 14px 18px;
+  border: none;
+  border-radius: 12px;
+  background: transparent;
+  text-align: left;
+  color: var(--color-slate-600);
+
+  .material-symbols-rounded { font-size: 24px; }
+}
+
+.preview-tech-text {
+  display: flex;
+  flex-direction: column;
+
+  strong {
+    font-size: 1rem;
+    line-height: 1.5rem;
+    font-weight: var(--font-semibold);
+    color: var(--text-primary);
+  }
+
+  span {
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+    font-weight: var(--font-medium);
+    color: var(--color-slate-600);
+  }
+}
+
+.preview-tech-body {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 8px 16px;
+  margin: 0;
+  padding: 0 18px 16px;
+  font-size: 1rem;
+  line-height: 1.5rem;
+
+  dt { font-weight: var(--font-semibold); color: var(--text-primary); }
+  dd { margin: 0; color: var(--text-secondary); }
+  ul { margin: 0; padding-left: 1.125rem; }
+}
+
+.preview-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+// -----------------------------------------------------------------------------
+// AJUSTE A REGRA (#121 · Figma 10:434)
+// -----------------------------------------------------------------------------
+.adjust {
+  gap: 28px;
+}
+
+.adjust-breadcrumb {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  font-weight: var(--font-medium);
+  color: var(--color-slate-600);
+
+  .material-symbols-rounded { font-size: 20px; }
+  strong { font-weight: var(--font-semibold); color: var(--text-primary); }
+}
+
+.adjust-steps {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 1rem;
+  line-height: 1.5rem;
+  color: var(--color-slate-600);
+
+  > li:not(.step-line) {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .step-dot {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    border: 2px solid var(--color-slate-300);
+    border-radius: 999px;
+    background: var(--bg-card);
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+    font-weight: var(--font-semibold);
+    color: var(--color-slate-600);
+
+    .material-symbols-rounded { font-size: 20px; }
+  }
+
+  .step-line {
+    width: 48px;
+    height: 2px;
+    background: var(--color-slate-300);
+
+    &.is-done { background: #047857; }
+  }
+
+  .is-done:not(.step-line) {
+    color: var(--text-primary);
+    .step-dot { border: none; background: #047857; color: #ffffff; }
+  }
+
+  .is-current {
+    color: var(--text-primary);
+    font-weight: var(--font-semibold);
+    .step-dot { border: none; background: var(--color-primary); color: #ffffff; }
+  }
+}
+
+.adjust-columns {
+  display: flex;
+  align-items: flex-start;
+  gap: 28px;
+
+  @media (max-width: 1100px) {
+    flex-direction: column;
+    align-items: stretch;
+    .adjust-summary { width: 100%; }
+  }
+}
+
+.adjust-form {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 32px;
+  min-width: 0;
+  padding: 32px;
+  border: 1px solid var(--color-slate-200);
+  border-radius: 16px;
+  background: var(--bg-card);
+}
+
+.adjust-block {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.adjust-tiers { gap: 16px; }
+
+.adjust-block-head {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+
+  p {
+    margin: 0;
+    font-size: 1rem;
+    line-height: 1.5rem;
+    color: var(--color-slate-600);
+  }
+}
+
+.adjust-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 20px;
+
+  @media (max-width: 700px) { grid-template-columns: 1fr; }
+}
+
+.adjust-field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+
+  label,
+  .adjust-label {
+    font-size: 1rem;
+    line-height: 1.5rem;
+    font-weight: var(--font-semibold);
+    color: var(--text-primary);
+  }
+}
+
+.adjust-input {
+  width: 100%;
+  min-width: 0;
+  padding: 13px 16px;
+  border: 1.5px solid var(--color-slate-300);
+  border-radius: 10px;
+  background: var(--bg-card);
+  font: inherit;
+  font-size: 1rem;
+  line-height: 1.5rem;
+  color: var(--text-primary);
+
+  &::placeholder { color: var(--color-slate-600); }
+
+  &:focus,
+  &:focus-within {
+    outline: none;
+    border-color: var(--color-primary);
+    box-shadow: 0 0 0 3px var(--color-primary-glow);
+  }
+
+  &.has-error { border-color: var(--color-danger); }
+
+  &.with-suffix {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+
+    input,
+    select {
+      flex: 1;
+      min-width: 0;
+      padding: 0;
+      border: none;
+      outline: none;
+      background: transparent;
+      font: inherit;
+      color: inherit;
+      appearance: none;
+    }
+
+    .suffix { color: var(--color-slate-600); }
+  }
+
+  &.select-wrap {
+    position: relative;
+
+    select { cursor: pointer; }
+    .material-symbols-rounded { font-size: 24px; pointer-events: none; }
+  }
+}
+
+.adjust-segmented {
+  button {
+    flex: 1;
+    justify-content: center;
+    padding: 10px 4px;
+    white-space: nowrap;
+  }
+}
+
+.tier-grid {
+  display: grid;
+  grid-template-columns: 36px 132px 132px minmax(0, 1fr) 44px;
+  align-items: center;
+  gap: 12px;
+
+  &.tier-head {
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+    font-weight: var(--font-semibold);
+    color: var(--color-slate-600);
+  }
+
+  @media (max-width: 700px) {
+    grid-template-columns: 36px 1fr 1fr;
+    .select-wrap { grid-column: 2 / 4; }
+  }
+}
+
+.tier-number {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 999px;
+  background: var(--color-primary-subtle);
+  color: var(--color-primary-dark);
+  font-size: 1rem;
+  line-height: 1.5rem;
+  font-weight: var(--font-semibold);
+}
+
+.tier-remove {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border: none;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--color-slate-600);
+
+  .material-symbols-rounded { font-size: 24px; }
+  &:hover:not(:disabled) { background: var(--color-danger-bg); color: var(--color-danger-dark); }
+  &:disabled { opacity: 0.4; cursor: not-allowed; }
+}
+
+.adjust-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  flex-shrink: 0;
+  width: 420px;
+  padding: 28px;
+  border: 2px solid var(--color-primary-light);
+  border-radius: 16px;
+  background: var(--bg-card);
+}
+
+.adjust-validation {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--color-success-bg);
+  color: #047857;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  font-weight: var(--font-semibold);
+
+  .material-symbols-rounded { font-size: 24px; }
+
+  &.is-error {
+    background: var(--color-danger-bg);
+    color: #b91c1c;
+  }
+}
+
+.adjust-toggle {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 1rem;
+  line-height: 1.5rem;
+  font-weight: var(--font-semibold);
+  color: var(--text-primary);
 }

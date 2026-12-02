@@ -171,3 +171,50 @@ export function contarPorCategoria(
 function normalizar(texto: string): string {
   return texto.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 }
+
+/** Nome curto do papel aprovador ("GERENTE" → "Gerência"), usado também no select das faixas. */
+export function papelCurto(papel: string): string {
+  return PAPEL_CURTO[papel] ?? papel;
+}
+
+/** Um passo do "Como funciona" / "Resumo da regra": frase curta + quem aprova. */
+export interface PassoFluxo {
+  numero: number;
+  titulo: string;
+  detalhe: string;
+}
+
+/**
+ * Passos numerados do fluxo, um por faixa, em frases curtas (#121):
+ * "Pedido até R$ 500 · Coordenação aprova", ..., "Acima de R$ 2.000 · Diretoria aprova".
+ */
+export function passosDoFluxo(faixas: readonly FaixaRegraAlcada[]): PassoFluxo[] {
+  return faixasDoCartao(faixas).map((f, i) => ({
+    numero: i + 1,
+    titulo: f.rotulo.startsWith('Até ') ? `Pedido até ${f.rotulo.slice(4)}` : f.rotulo,
+    detalhe: `${f.aprovador} aprova`,
+  }));
+}
+
+/** Valor em reais com centavos: 2000.01 → "R$ 2.000,01"; `null` vira texto vazio. */
+export function formatarMoeda(valor: number | null | undefined): string {
+  if (typeof valor !== 'number' || !Number.isFinite(valor)) return '';
+  return `R$ ${valor.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}
+
+/**
+ * Lê o que a pessoa digitou no campo de valor ("R$ 2.000,01", "2000", "500,5").
+ * Texto vazio vira `null`; texto inválido também (a validação das faixas aponta o erro).
+ */
+export function lerMoeda(texto: string | null | undefined): number | null {
+  const limpo = (texto ?? '').replace(/R\$/g, '').replace(/\s/g, '');
+  if (!limpo) return null;
+  const normalizado = limpo.includes(',') ? limpo.replace(/\./g, '').replace(',', '.') : limpo;
+  const valor = Number(normalizado);
+  return Number.isFinite(valor) ? valor : null;
+}
+
+/** Quórum curto ("Aprovador único", "Dois aprovadores"...) para o resumo e a prévia. */
+export function quorumCurto(quorum: QuorumRegra): string {
+  return QUORUM_CURTO[quorum] ?? quorum;
+}

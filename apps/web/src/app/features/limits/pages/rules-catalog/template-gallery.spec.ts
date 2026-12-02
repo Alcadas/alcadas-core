@@ -4,7 +4,12 @@ import {
   contarPorCategoria,
   faixasDoCartao,
   filtrarCartoes,
+  formatarMoeda,
   formatarValorCurto,
+  lerMoeda,
+  papelCurto,
+  passosDoFluxo,
+  quorumCurto,
 } from './template-gallery';
 
 describe('template-gallery (#121)', () => {
@@ -47,5 +52,37 @@ describe('template-gallery (#121)', () => {
       { categoria: 'CONTRACTS', total: 2 },
       { categoria: 'GOVERNANCE', total: 1 },
     ]);
+  });
+});
+
+describe('galeria de modelos — prévia e ajuste (#121, frames 9:190 e 10:403)', () => {
+  const faixas = [
+    { id: 'f1', valorMinimo: 0, valorMaximo: 500, papelAprovador: 'COORDENADOR' as const },
+    { id: 'f2', valorMinimo: 500.01, valorMaximo: 2000, papelAprovador: 'GERENTE' as const },
+    { id: 'f3', valorMinimo: 2000.01, valorMaximo: null, papelAprovador: 'DIRETOR' as const },
+  ];
+
+  it('CA-121.1: cada etapa do fluxo vira uma frase curta e numerada', () => {
+    expect(passosDoFluxo(faixas)).toEqual([
+      { numero: 1, titulo: 'Pedido até R$ 500', detalhe: 'Coordenação aprova' },
+      { numero: 2, titulo: 'Pedido até R$ 2.000', detalhe: 'Gerência aprova' },
+      { numero: 3, titulo: 'Acima de R$ 2.000', detalhe: 'Diretoria aprova' },
+    ]);
+  });
+
+  it('formata e lê valores em reais nos campos De/Até', () => {
+    expect(formatarMoeda(2000.01)).toBe('R$ 2.000,01');
+    expect(formatarMoeda(0)).toBe('R$ 0,00');
+    expect(formatarMoeda(null)).toBe('');
+    expect(lerMoeda('R$ 2.000,01')).toBe(2000.01);
+    expect(lerMoeda('500')).toBe(500);
+    expect(lerMoeda('  ')).toBeNull();
+    expect(lerMoeda('abc')).toBeNull();
+  });
+
+  it('usa nomes curtos para papel e quórum', () => {
+    expect(papelCurto('GERENTE')).toBe('Gerência');
+    expect(papelCurto('OUTRO')).toBe('OUTRO');
+    expect(quorumCurto('Quórum Duplo')).toBe('Dois aprovadores');
   });
 });

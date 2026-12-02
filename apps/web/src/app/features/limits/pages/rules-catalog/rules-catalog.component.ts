@@ -1,4 +1,4 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, ElementRef, HostListener, computed, effect, inject, signal, viewChild } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
@@ -28,11 +28,18 @@ import {
   cartaoDoModelo,
   contarPorCategoria,
   filtrarCartoes,
+  formatarMoeda,
+  lerMoeda,
+  papelCurto,
+  passosDoFluxo,
+  quorumCurto,
 } from './template-gallery';
 
 export type RuleCategoryType = CategoriaRegraAlcada;
 export type CreationMethodType = 'prompt' | 'manual' | 'document';
 export type CatalogSubTab = 'rules' | 'templates' | 'editor';
+/** Tela da aba de modelos (#121): galeria (frame 8:2) ou "Ajuste a regra" (frame 10:403). */
+export type EtapaGaleria = 'galeria' | 'ajustar';
 /** Passos do wizard de criação: escolha → (modelo → configuração) | do zero. */
 export type WizardStep = 'choose' | 'template' | 'configure' | 'scratch';
 
@@ -317,6 +324,20 @@ export class RulesCatalogComponent {
     ),
   );
 
+  /** Galeria ou página "Ajuste a regra" (o modelo escolhido pré-preenche o formulário). */
+  readonly etapaGaleria = signal<EtapaGaleria>('galeria');
+  /** Cartão aberto na prévia (modal "Prévia do modelo", frame 9:190). */
+  readonly previa = signal<CartaoModelo | null>(null);
+  readonly detalhesTecnicosAbertos = signal<boolean>(false);
+  /** Nome curto do modelo escolhido, no breadcrumb da página de ajuste. */
+  readonly tituloDoModeloEscolhido = signal<string>('Regra em branco');
+  private readonly botaoFecharPrevia = viewChild<ElementRef<HTMLButtonElement>>('fecharPreviaBtn');
+  private elementoAntesDaPrevia: HTMLElement | null = null;
+  readonly passosDaPrevia = computed(() => passosDoFluxo(this.previa()?.modelo.faixas ?? []));
+  readonly papelCurto = papelCurto;
+  readonly quorumCurto = quorumCurto;
+  readonly formatarMoeda = formatarMoeda;
+
   readonly wizardStep = signal<WizardStep>('choose');
   readonly selectedModelo = signal<ModeloRegraAlcada | null>(null);
   readonly wizardName = signal<string>('');
@@ -387,6 +408,20 @@ export class RulesCatalogComponent {
     return maximos.length ? Math.max(...maximos) : 0;
   });
 
+  /** Passos do "Resumo da regra" na página de ajuste, recalculados a cada edição das faixas. */
+  readonly passosDoAjuste = computed(() => passosDoFluxo(this.wizardFaixas()));
+
+  /** "Reembolso de despesas · CC-ADM": nome e código do centro de custo (antes do " · "). */
+  readonly resumoDoAjuste = computed(() => {
+    const codigo = this.wizardCostCenter().split(' · ')[0].trim();
+    return [this.wizardName().trim() || 'Regra sem nome', codigo || 'Todos os departamentos'].join(' · ');
+  });
+
+  /** Primeira mensagem de erro do formulário de ajuste (nome, prazo ou faixas). */
+  readonly erroDoAjuste = computed(
+    () => this.wizardNameError() ?? this.wizardSlaError() ?? this.wizardFaixaErrors()[0]?.mensagem ?? null,
+  );
+
   // =========================================================================
   // ESTADO DO EDITOR DA REGRA (ABA DEPOIS QUE CRIA OU EDITA)
   // =========================================================================
@@ -425,6 +460,8 @@ export class RulesCatalogComponent {
   readonly toast = signal<{ title: string; message: string; type: 'success' | 'info' | 'warning' } | null>(null);
 
   constructor() {
+    // Ao abrir a prévia, o foco vai para o botão "Fechar" (modal acessível, #121).
+    effect(() => this.botaoFecharPrevia()?.nativeElement.focus());
     this.limitsService.loadFromBackend((catalog) => {
       this.rulesList.set(catalog as RuleListItem[]);
     });
@@ -477,14 +514,82 @@ export class RulesCatalogComponent {
   }
 
   // --- Galeria de modelos (#121) --------------------------------------------
-  /** Clique em um cartão: abre o wizard já no passo de configuração do modelo. */
+  /** "Usar modelo": pré-preenche a regra e abre a página "Ajuste a regra" (frame 10:403). */
   usarCartao(cartao: CartaoModelo): void {
-    if (cartao.template) {
-      this.useRuleTemplate(cartao.template);
+    this.tituloDoModeloEscolhido.set(cartao.titulo);
+    this.modalActivateImmediately.set(true);
+    this.selectTemplate(cartao.modelo);
+    // O protótipo usa o nome curto do cartão ("Reembolso de despesas") como nome da regra.
+    this.wizardName.set(cartao.titulo);
+    this.previa.set(null);
+    this.etapaGaleria.set('ajustar');
+  }
+
+  /** Clique no cartão ou em "Ver detalhes": abre a prévia do modelo (frame 9:190). */
+  abrirPrevia(cartao: CartaoModelo): void {
+    this.elementoAntesDaPrevia =
+      typeof document !== 'undefined' ? (document.activeElement as HTMLElement | null) : null;
+    this.detalhesTecnicosAbertos.set(false);
+    this.previa.set(cartao);
+  }
+
+  fecharPrevia(): void {
+    this.previa.set(null);
+    this.elementoAntesDaPrevia?.focus?.();
+    this.elementoAntesDaPrevia = null;
+  }
+
+  /** Mantém o foco do teclado dentro da prévia enquanto ela está aberta (Tab / Shift+Tab). */
+  prenderFoco(evento: Event): void {
+    const teclado = evento as KeyboardEvent;
+    const dialogo = (teclado.currentTarget as HTMLElement | null) ?? null;
+    if (!dialogo) return;
+    const focaveis = Array.from(
+      dialogo.querySelectorAll<HTMLElement>('button:not([disabled]), [href], input, select, textarea'),
+    );
+    if (focaveis.length === 0) return;
+    const primeiro = focaveis[0];
+    const ultimo = focaveis[focaveis.length - 1];
+    const ativo = document.activeElement;
+    if (teclado.shiftKey && ativo === primeiro) {
+      teclado.preventDefault();
+      ultimo.focus();
+    } else if (!teclado.shiftKey && ativo === ultimo) {
+      teclado.preventDefault();
+      primeiro.focus();
+    }
+  }
+
+  /** "Trocar de modelo": volta para a galeria sem salvar nada. */
+  voltarParaGaleria(): void {
+    this.etapaGaleria.set('galeria');
+  }
+
+  /** `Esc` fecha a prévia (acessibilidade do modal). */
+  @HostListener('document:keydown.escape')
+  onEscape(): void {
+    if (this.previa()) this.fecharPrevia();
+  }
+
+  /** "Quantos aprovam": um aprovador ou dois aprovadores. */
+  definirQuorumAjuste(quorum: QuorumRegra): void {
+    this.wizardQuorum.set(quorum);
+  }
+
+  /**
+   * Campos De/Até da página de ajuste, em reais ("R$ 2.000,01"). Na última faixa, o "Até"
+   * vazio significa "Sem limite"; nas demais, vazio é erro ("Informe o valor máximo").
+   */
+  atualizarValorAjuste(index: number, campo: 'valorMinimo' | 'valorMaximo', texto: string): void {
+    const valor = lerMoeda(texto);
+    const ultima = index === this.wizardFaixas().length - 1;
+    if (campo === 'valorMaximo' && valor === null && ultima) {
+      const id = this.wizardFaixas()[index]?.id;
+      if (id) this.marcarMaximoEmBranco(id, false);
+      this.updateFaixa(index, { valorMaximo: null });
       return;
     }
-    this.openCreateModal();
-    this.selectTemplate(cartao.modelo);
+    this.updateFaixaValor(index, campo, valor ?? '');
   }
 
   /** Troca a aba da galeria e limpa o filtro de categoria (as contagens mudam). */
@@ -493,11 +598,36 @@ export class RulesCatalogComponent {
     this.categoriaGaleria.set('TODOS');
   }
 
-  /** "Ou comece do zero": regra em branco (manual) ou descrita com IA (prompt). */
-  comecarDoZero(metodo: Extract<CreationMethodType, 'manual' | 'prompt'>): void {
+  /** "Ou comece do zero": regra em branco (manual), descrita com IA (prompt) ou importada (document). */
+  comecarDoZero(metodo: CreationMethodType): void {
+    if (metodo === 'manual') {
+      this.iniciarRegraEmBranco();
+      return;
+    }
+    // IA e documento usam os editores existentes (chat / extração de cláusulas).
     this.openCreateModal();
     this.modalCreationMethod.set(metodo);
-    this.startFromScratch();
+    this.modalRuleName.set(metodo === 'prompt' ? 'Nova regra descrita com IA' : 'Nova regra importada');
+    this.confirmCreateRule();
+  }
+
+  /** "Regra em branco": abre a página de ajuste com uma única faixa, sem modelo. */
+  private iniciarRegraEmBranco(): void {
+    this.tituloDoModeloEscolhido.set('Regra em branco');
+    this.selectedModelo.set(null);
+    this.wizardName.set('');
+    this.wizardCostCenter.set('');
+    this.wizardQuorum.set('Aprovador Único');
+    this.wizardSlaHours.set(24);
+    this.wizardDescription.set('');
+    this.wizardFaixas.set([
+      { id: this.nextFaixaId(), valorMinimo: 0, valorMaximo: null, papelAprovador: 'GERENTE' },
+    ]);
+    this.faixasMaximoEmBranco.set(new Set());
+    this.wizardSaveError.set(null);
+    this.modalActivateImmediately.set(true);
+    this.previa.set(null);
+    this.etapaGaleria.set('ajustar');
   }
 
   /** Converte um modelo do catálogo de regras no formato do wizard (faixas, quórum, SLA). */
@@ -652,6 +782,7 @@ export class RulesCatalogComponent {
         this.wizardSaving.set(false);
         this.rulesList.update((list) => [newRule, ...list]);
         this.closeCreateModal();
+        this.etapaGaleria.set('galeria');
         this.activeCatalogTab.set('rules');
         this.triggerToast(
           'Regra Criada a partir do Modelo',
