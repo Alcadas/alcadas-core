@@ -9,6 +9,7 @@ import { APP_CONFIG } from '../../core/config/app-config';
 import { eloDaApi, solicitacaoDaApi, tetoDaApi } from '../../core/testing/api-fixtures';
 import { CONFIG_DE_TESTE } from '../../core/testing/test-config';
 import { RequestsComponent } from './requests.component';
+import { RequestItem } from './requests.models';
 import { RequestsService } from './services/requests.service';
 
 const URL_LISTA = '/api/solicitacoes?page=1&limit=50';
@@ -492,6 +493,116 @@ describe('RequestsComponent', () => {
       expect(component.filteredRequests()[0].status).toBe('PENDENTE');
       expect(component.filteredRequests()[0].valor).toBe(9000);
       expect(component.toastMessage()).toContain('atualizada e reenviada com sucesso');
+    });
+  });
+
+  describe('modal de detalhes (#120)', () => {
+    let writeText: jest.Mock;
+
+    beforeEach(() => {
+      iniciar();
+      responderCarga();
+      writeText = jest.fn().mockResolvedValue(undefined);
+      Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    });
+
+    function abrir(): RequestItem {
+      const item = component.filteredRequests()[0];
+      component.openDetailDrawer(item);
+      http.expectOne(`/api/solicitacoes/${item.id}/trilha`).flush([]);
+      fixture.detectChanges();
+      return item;
+    }
+
+    it('#120: abre como dialog com o código da solicitação no título', () => {
+      const item = abrir();
+      const dialogo: HTMLElement = fixture.nativeElement.querySelector('[role="dialog"]');
+      const titulo = document.getElementById(dialogo.getAttribute('aria-labelledby')!);
+      expect(titulo?.textContent).toContain(item.codigo);
+    });
+
+    it('#120: copia o código e avisa no botão', async () => {
+      const item = abrir();
+      await component.copiarCodigo(item.codigo);
+      expect(writeText).toHaveBeenCalledWith(item.codigo);
+      expect(component.codigoCopiado()).toBe('ok');
+    });
+
+    it('#120: avisa quando o navegador não deixa copiar', async () => {
+      writeText.mockRejectedValue(new Error('negado'));
+      const item = abrir();
+      await component.copiarCodigo(item.codigo);
+      expect(component.codigoCopiado()).toBe('erro');
+    });
+  });
+
+  describe('cancelamento pelo autor (T06 / #120)', () => {
+    function abrirPorId(id: string): RequestItem {
+      const item = TestBed.inject(RequestsService).getRequestById(id)!;
+      component.openDetailDrawer(item);
+      http.expectOne(`/api/solicitacoes/${id}/trilha`).flush([]);
+      fixture.detectChanges();
+      return item;
+    }
+
+    function botaoCancelar(): HTMLButtonElement | null {
+      return fixture.nativeElement.querySelector('.btn-drawer-danger-outline');
+    }
+
+    it('autor de uma solicitação EM_AJUSTE confirma e ela vira REJEITADA', () => {
+      usuario = { id: 'ana', email: 'ana@startop.test', role: 'SOLICITANTE', tenantId: 'startop' };
+      iniciar();
+      responderCarga();
+      const item = abrirPorId('sol-003');
+
+      botaoCancelar()!.click();
+      fixture.detectChanges();
+      expect(texto()).toContain(`Cancelar a solicitação ${item.codigo}?`);
+      expect(texto()).toContain('Nada é apagado');
+
+      component.cancelMotivo.set('Compra não é mais necessária');
+      component.confirmCancel();
+      const req = http.expectOne('/api/solicitacoes/sol-003/cancelar');
+      expect(req.request.method).toBe('POST');
+      expect(req.request.body).toEqual({ versao: item.versao, motivo: 'Compra não é mais necessária' });
+      req.flush({ ...solicitacoes[2], status: 'REJEITADA', versao: item.versao + 1, decididoPorId: 'ana' });
+      http.expectOne('/api/solicitacoes/sol-003/trilha').flush([]);
+      fixture.detectChanges();
+
+      expect(component.selectedRequest()?.status).toBe('REJEITADA');
+      expect(component.isCancelConfirmOpen()).toBe(false);
+      expect(botaoCancelar()).toBeNull();
+    });
+
+    it('não mostra o botão para solicitação PENDENTE nem para quem não é o autor', () => {
+      usuario = { id: 'ana', email: 'ana@startop.test', role: 'SOLICITANTE', tenantId: 'startop' };
+      iniciar();
+      responderCarga();
+      abrirPorId('sol-001');
+      expect(component.canCancelSelected()).toBe(false);
+      expect(botaoCancelar()).toBeNull();
+
+      usuario = { id: 'carlos', email: 'gerente@startop.test', role: 'APROVADOR_N2', tenantId: 'startop' };
+      abrirPorId('sol-003');
+      expect(component.canCancelSelected()).toBe(false);
+      expect(botaoCancelar()).toBeNull();
+    });
+
+    it('erro da API aparece na confirmação, que continua aberta', () => {
+      usuario = { id: 'ana', email: 'ana@startop.test', role: 'SOLICITANTE', tenantId: 'startop' };
+      iniciar();
+      responderCarga();
+      abrirPorId('sol-003');
+      component.askCancel();
+      component.confirmCancel();
+      http
+        .expectOne('/api/solicitacoes/sol-003/cancelar')
+        .flush({ message: 'Conflito de versão.' }, { status: 409, statusText: 'Conflict' });
+      fixture.detectChanges();
+
+      expect(component.isCancelConfirmOpen()).toBe(true);
+      expect(component.cancelError()).toBeTruthy();
+      expect(component.selectedRequest()?.status).toBe('EM_AJUSTE');
     });
   });
 });

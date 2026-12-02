@@ -6,7 +6,7 @@ import { APP_CONFIG } from '../../../core/config/app-config';
 import { eloDaApi, solicitacaoDaApi, tetoDaApi } from '../../../core/testing/api-fixtures';
 import { CONFIG_DE_TESTE } from '../../../core/testing/test-config';
 import { RequestItem, RequestStatusChangeEvent } from '../requests.models';
-import { RequestsService } from './requests.service';
+import { RequestsService, STORAGE_KEY_REQUESTS, lerRequestsDoStorage } from './requests.service';
 import { SettingsService } from '../../settings/services/settings.service';
 
 describe('RequestsService', () => {
@@ -35,6 +35,25 @@ describe('RequestsService', () => {
   });
 
   afterEach(() => http.verify());
+
+  describe('sem dados simulados na tela (#120)', () => {
+    afterEach(() => localStorage.removeItem(STORAGE_KEY_REQUESTS));
+
+    it('#120: sem nada guardado, a lista começa vazia em vez de mostrar exemplos', () => {
+      localStorage.removeItem(STORAGE_KEY_REQUESTS);
+      const novo = TestBed.runInInjectionContext(() => new RequestsService());
+      novo.ensureLoaded();
+      expect(novo.requests()).toEqual([]);
+    });
+
+    it('#120: ignora exemplos gravados no navegador por versões antigas', () => {
+      localStorage.setItem(STORAGE_KEY_REQUESTS, JSON.stringify([{ id: 'sol-seed-001' }, { id: 'sol-real-01' }]));
+      expect(lerRequestsDoStorage()?.map((r) => r.id)).toEqual(['sol-real-01']);
+
+      localStorage.setItem(STORAGE_KEY_REQUESTS, JSON.stringify([{ id: 'sol-seed-001' }]));
+      expect(lerRequestsDoStorage()).toBeNull();
+    });
+  });
 
   it('carrega solicitações, centros de custo e tetos da API', () => {
     service.load();

@@ -9,7 +9,7 @@ import { SettingsService } from '../settings/services/settings.service';
 import { mensagemDeErroDaApi } from '../../core/http/api-error';
 import { ActivatedRoute, Router } from '@angular/router';
 import { TourService } from '../../core/services/tour.service';
-import { RightDrawerComponent } from '../../shared/components/right-drawer/right-drawer.component';
+import { DialogModalComponent } from '../../shared/components/dialog-modal/dialog-modal.component';
 import { PageHeaderComponent, PageHeaderTab } from '../../shared/components/page-header/page-header.component';
 import { fluxoDaAlcada } from './requests.mapper';
 import {
@@ -45,7 +45,7 @@ const MENSAGEM_DE_SUCESSO: Record<DecisionAction, string> = {
 @Component({
   selector: 'app-requests',
   standalone: true,
-  imports: [CommonModule, FormsModule, RightDrawerComponent, PageHeaderComponent],
+  imports: [CommonModule, FormsModule, DialogModalComponent, PageHeaderComponent],
   templateUrl: './requests.component.html',
   styleUrl: './requests.component.scss',
 })
@@ -105,6 +105,8 @@ export class RequestsComponent implements OnInit, OnDestroy {
   readonly isCreateDrawerOpen = signal<boolean>(false);
   readonly isDetailDrawerOpen = signal<boolean>(false);
   readonly selectedRequest = signal<RequestItem | null>(null);
+  readonly codigoCopiado = signal<'ok' | 'erro' | null>(null);
+  private codigoCopiadoTimer?: ReturnType<typeof setTimeout>;
 
   // Modal / Modo de Edição pelo Solicitante
   readonly isEditModalOpen = signal<boolean>(false);
@@ -253,6 +255,24 @@ export class RequestsComponent implements OnInit, OnDestroy {
   readonly isDeciding = signal<boolean>(false);
   readonly motivoMinimo = MOTIVO_MINIMO_DA_DECISAO;
 
+  // Cancelamento pelo autor (T06 / #120)
+  readonly isCancelConfirmOpen = signal<boolean>(false);
+  readonly cancelMotivo = signal<string>('');
+  readonly cancelError = signal<string | null>(null);
+  readonly isCancelling = signal<boolean>(false);
+
+  /** Só o próprio autor, e só enquanto EM_AJUSTE (T06). A API confere de novo. */
+  readonly canCancelSelected = computed(() => {
+    const solicitacao = this.selectedRequest();
+    const usuario = this.authService.currentUser();
+    return (
+      solicitacao !== null &&
+      solicitacao.status === 'EM_AJUSTE' &&
+      !!usuario?.id &&
+      solicitacao.solicitante.id === usuario.id
+    );
+  });
+
   readonly stats = this.requestsService.stats;
 
   readonly suggestedWorkflow = computed<WorkflowDestination>(() =>
@@ -394,6 +414,7 @@ export class RequestsComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    clearTimeout(this.codigoCopiadoTimer);
     this.requestsService.stopPolling();
     this.pollingSub?.unsubscribe();
     this.pollingSub = null;
@@ -645,6 +666,7 @@ export class RequestsComponent implements OnInit, OnDestroy {
     this.selectedRequest.set(request);
     this.decisionMotivo.set('');
     this.decisionError.set(null);
+    this.abortCancel();
     this.isDetailDrawerOpen.set(true);
     this.loadTrail(request.id);
   }
@@ -652,6 +674,54 @@ export class RequestsComponent implements OnInit, OnDestroy {
   closeDetailDrawer(): void {
     this.isDetailDrawerOpen.set(false);
     this.selectedRequest.set(null);
+    this.codigoCopiado.set(null);
+    this.abortCancel();
+  }
+
+  askCancel(): void {
+    this.cancelMotivo.set('');
+    this.cancelError.set(null);
+    this.isCancelConfirmOpen.set(true);
+  }
+
+  abortCancel(): void {
+    this.isCancelConfirmOpen.set(false);
+    this.cancelMotivo.set('');
+    this.cancelError.set(null);
+  }
+
+  confirmCancel(): void {
+    const solicitacao = this.selectedRequest();
+    if (!solicitacao || !this.canCancelSelected()) {
+      return;
+    }
+    this.cancelError.set(null);
+    this.isCancelling.set(true);
+    this.requestsService.cancel(solicitacao, this.cancelMotivo().trim()).subscribe({
+      next: (atualizada) => {
+        this.isCancelling.set(false);
+        this.isCancelConfirmOpen.set(false);
+        this.selectedRequest.set(atualizada);
+        this.loadTrail(atualizada.id);
+        this.showToast(`Solicitação ${atualizada.codigo} cancelada. O registro continua na trilha de auditoria.`, 'info');
+      },
+      error: (erro: unknown) => {
+        this.isCancelling.set(false);
+        this.cancelError.set(mensagemDeErroDaApi(erro));
+      },
+    });
+  }
+
+  /** Copia o código da solicitação e mostra o resultado no próprio botão por 2 s (#120). */
+  async copiarCodigo(codigo: string): Promise<void> {
+    clearTimeout(this.codigoCopiadoTimer);
+    try {
+      await navigator.clipboard.writeText(codigo);
+      this.codigoCopiado.set('ok');
+    } catch {
+      this.codigoCopiado.set('erro');
+    }
+    this.codigoCopiadoTimer = setTimeout(() => this.codigoCopiado.set(null), 2000);
   }
 
   loadTrail(id: string): void {
