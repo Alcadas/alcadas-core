@@ -11,12 +11,14 @@ services:
         value: production
       - key: PORT
         value: 3000
-      # CORS (#34): só o domínio oficial; os canais de preview do site abaixo são aceitos por padrão
-      # (https://alcadas-app--pr12-abc.web.app). Nenhuma outra origem é liberada em produção.
+      # CORS (#34, #153): só o domínio oficial do Firebase Hosting; os canais de preview do site
+      # abaixo são aceitos por padrão (https://alcadas-producao-f40ec--pr-48-abc.web.app).
+      # Nenhuma outra origem é liberada em produção. A API publicada responde em
+      # https://alcadas-core.onrender.com/api (environment.prod.ts do frontend).
       - key: WEB_URL
-        value: https://alcadas-app.web.app
+        value: https://alcadas-producao-f40ec.web.app
       - key: FIREBASE_HOSTING_SITE
-        value: alcadas-app
+        value: alcadas-producao-f40ec
       # Firebase real via Admin SDK (#29). Valores definidos no painel do Render, fora do Git.
       - key: FIREBASE_PROJECT_ID
         sync: false
