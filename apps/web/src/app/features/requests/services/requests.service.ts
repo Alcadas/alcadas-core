@@ -42,13 +42,18 @@ export const TAMANHO_DA_PAGINA_DA_API = 50;
 
 export const STORAGE_KEY_REQUESTS = 'alcadas.requests.v1';
 
+/** Prefixo dos exemplos de teste; versões antigas da tela chegaram a gravá-los no navegador (#120). */
+const PREFIXO_DOS_EXEMPLOS = 'sol-seed-';
+
 export function lerRequestsDoStorage(): RequestItem[] | null {
   if (typeof window === 'undefined' || typeof localStorage === 'undefined') return null;
   try {
     const raw = localStorage.getItem(STORAGE_KEY_REQUESTS);
     if (!raw) return null;
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) && parsed.length > 0 ? parsed : null;
+    if (!Array.isArray(parsed)) return null;
+    const reais = parsed.filter((r: RequestItem) => !r?.id?.startsWith(PREFIXO_DOS_EXEMPLOS));
+    return reais.length > 0 ? reais : null;
   } catch {
     return null;
   }
@@ -348,13 +353,11 @@ export class RequestsService {
    */
   ensureLoaded(): void {
     this.syncCostCentersFromOrganization();
+    // Só dados reais: a lista começa vazia (estado "carregando") até a API responder (#120).
     if (this._requests().length === 0) {
       const stored = lerRequestsDoStorage();
-      if (stored && stored.length > 0) {
+      if (stored) {
         this._requests.set(stored);
-      } else {
-        this._requests.set(INITIAL_SEED_REQUESTS);
-        salvarRequestsNoStorage(INITIAL_SEED_REQUESTS);
       }
     }
     if (this.http && this.authService?.isAuthenticated?.()) {
@@ -620,6 +623,36 @@ export class RequestsService {
     const corpo = acao === 'aprovar' ? { versao: request.versao } : { versao: request.versao, motivo };
     return this.http
       .post<SolicitacaoResponseDto>(`${this.apiBaseUrl}/solicitacoes/${encodeURIComponent(request.id)}/${acao}`, corpo)
+      .pipe(
+        map((resposta) => paraRequestItem(resposta, this.contexto())),
+        tap((atualizada) => {
+          this._requests.update((lista) => lista.map((item) => (item.id === atualizada.id ? atualizada : item)));
+          salvarRequestsNoStorage(this._requests());
+        }),
+      );
+  }
+
+  /**
+   * T06 — o autor desiste da solicitação EM_AJUSTE (#120). É exclusão lógica:
+   * ela fica REJEITADA e o cancelamento entra na trilha.
+   */
+  cancel(request: RequestItem, motivo?: string): Observable<RequestItem> {
+    if (!this.http) {
+      const cancelada: RequestItem = {
+        ...request,
+        status: 'REJEITADA',
+        statusLabel: 'Rejeitada',
+        statusIcon: 'cancel',
+        versao: request.versao + 1,
+      };
+      this._requests.update((lista) => lista.map((item) => (item.id === cancelada.id ? cancelada : item)));
+      return of(cancelada);
+    }
+    return this.http
+      .post<SolicitacaoResponseDto>(`${this.apiBaseUrl}/solicitacoes/${encodeURIComponent(request.id)}/cancelar`, {
+        versao: request.versao,
+        motivo: motivo || undefined,
+      })
       .pipe(
         map((resposta) => paraRequestItem(resposta, this.contexto())),
         tap((atualizada) => {

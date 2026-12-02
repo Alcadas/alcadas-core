@@ -397,8 +397,8 @@ export class TourService {
       {
         targetSelector: '.requests-table',
         route: '/solicitacoes',
-        title: 'Drawer Lateral de Detalhes & Auditoria',
-        description: 'Clique em qualquer linha da tabela para abrir o painel lateral com a íntegra da justificativa, documentos anexados e a linha do tempo da deliberação.',
+        title: 'Detalhes & Auditoria da Solicitação',
+        description: 'Clique em qualquer linha da tabela para abrir a janela de detalhes com a íntegra da justificativa, documentos anexados e a linha do tempo da deliberação.',
         badge: 'Transparência & Histórico',
         icon: 'description',
         position: 'top',

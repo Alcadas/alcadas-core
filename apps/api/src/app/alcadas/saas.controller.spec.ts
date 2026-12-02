@@ -1,9 +1,11 @@
-import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
-import { AuthenticatedUser, MODELOS_REGRAS_ALCADA } from '@alcadas-core/models';
+import { BadRequestException, ExecutionContext, ForbiddenException, NotFoundException } from '@nestjs/common';
+import { Reflector } from '@nestjs/core';
+import { AuthenticatedUser, MODELOS_REGRAS_ALCADA, UserRole } from '@alcadas-core/models';
+import { RolesGuard } from '../auth/roles.guard';
 import { FirestoreService } from '../database/firestore.service';
 import { AlcadasService } from './alcadas.service';
 import { ProvisionamentoColaboradoresService } from './provisionamento-colaboradores.service';
-import { SaasController } from './saas.controller';
+import { PAPEIS_GESTAO_FLUXOS, SaasController } from './saas.controller';
 
 describe('SaasController — PUT /organizacao/fluxos (#69)', () => {
   const user = { tenantId: 'tenant-a', role: 'ADMIN' } as AuthenticatedUser;
@@ -252,5 +254,39 @@ describe('SaasController — PUT /organizacao/fluxos (#69)', () => {
         controller.getDepartmentMembers(user, 'dep-inexistente', {}),
       ).rejects.toBeInstanceOf(NotFoundException);
     });
+  });
+});
+
+describe('SaasController — RBAC dos fluxos da organização (ADR-007, #152)', () => {
+  const guard = new RolesGuard(new Reflector());
+
+  function contextoPara(handler: keyof SaasController, role: UserRole): ExecutionContext {
+    const user: AuthenticatedUser = { userId: 'u1', tenantId: 'startop', role };
+    return {
+      getHandler: () => SaasController.prototype[handler],
+      getClass: () => SaasController,
+      switchToHttp: () => ({ getRequest: () => ({ user }) }),
+    } as unknown as ExecutionContext;
+  }
+
+  it.each<UserRole>(['SOLICITANTE', 'AUDITOR', 'APROVADOR_N1', 'APROVADOR_N2', 'USER_NORMAL'])(
+    '%s não altera nem exclui fluxos (403)',
+    (role) => {
+      expect(() => guard.canActivate(contextoPara('saveTenantWorkflowsAndRules', role))).toThrow(
+        ForbiddenException,
+      );
+      expect(() => guard.canActivate(contextoPara('deleteTenantWorkflow', role))).toThrow(
+        ForbiddenException,
+      );
+    },
+  );
+
+  it.each(PAPEIS_GESTAO_FLUXOS)('%s altera e exclui fluxos', (role) => {
+    expect(guard.canActivate(contextoPara('saveTenantWorkflowsAndRules', role))).toBe(true);
+    expect(guard.canActivate(contextoPara('deleteTenantWorkflow', role))).toBe(true);
+  });
+
+  it.each<UserRole>(['SOLICITANTE', 'AUDITOR', 'APROVADOR_N2'])('%s ainda lê os fluxos', (role) => {
+    expect(guard.canActivate(contextoPara('getTenantWorkflowsAndRules', role))).toBe(true);
   });
 });

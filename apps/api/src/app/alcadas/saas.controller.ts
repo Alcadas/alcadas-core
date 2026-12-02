@@ -17,6 +17,7 @@ import {
 import {
   AuthenticatedUser,
   FaixaRegraAlcada,
+  UserRole,
   validarFaixasRegra,
 } from '@alcadas-core/models';
 import { CurrentUser, Roles } from '../auth/auth.decorators';
@@ -148,6 +149,14 @@ interface SaasTenantPayload {
  *   para outra empresa recebe 403 e nunca altera plano, situação ou limites da própria;
  * - `organizacao/fluxos` usa sempre o tenant do token: não há parâmetro que permita ler outra empresa.
  */
+/**
+ * Papéis que podem criar, alterar ou excluir fluxos e o catálogo de regras da organização
+ * (os mesmos da configuração de centros de custo e tetos em AlcadasController — ADR-007).
+ * A leitura (GET /organizacao/fluxos) continua liberada a qualquer papel autenticado, porque
+ * as telas de solicitação e de aprovação mostram o fluxo aplicado.
+ */
+export const PAPEIS_GESTAO_FLUXOS: UserRole[] = ['ADMIN', 'DIRETOR_CFO', 'SUPER_USER'];
+
 @Controller()
 @UseGuards(JwtAuthGuard, RolesGuard)
 export class SaasController {
@@ -364,6 +373,7 @@ export class SaasController {
   }
 
   @Put('organizacao/fluxos')
+  @Roles(...PAPEIS_GESTAO_FLUXOS)
   @HttpCode(HttpStatus.OK)
   async saveTenantWorkflowsAndRules(
     @CurrentUser() user: AuthenticatedUser,
@@ -417,6 +427,7 @@ export class SaasController {
   }
 
   @Delete('organizacao/fluxos/:id')
+  @Roles(...PAPEIS_GESTAO_FLUXOS)
   @HttpCode(HttpStatus.OK)
   async deleteTenantWorkflow(
     @CurrentUser() user: AuthenticatedUser,

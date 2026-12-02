@@ -165,6 +165,47 @@ describe('DecisoesService — decisões via máquina de estados', () => {
     );
   });
 
+  describe('T06: cancelamento pelo autor (#120)', () => {
+    async function criarEmAjuste(id: string, solicitanteId = 'ana') {
+      await criarSolicitacao(id, 3200, solicitanteId);
+      await service.solicitarAjuste(gerente, id, { versao: 1, motivo: 'Anexar os três orçamentos comparativos' });
+    }
+
+    it('autor cancela EM_AJUSTE → REJEITADA, sem apagar, com elo REJEICAO de desistência', async () => {
+      await criarEmAjuste('sol-t06-1');
+
+      const r = await service.cancelarSolicitacao(ana, 'sol-t06-1', { versao: 2, motivo: 'Compra não é mais necessária' });
+
+      expect(r).toMatchObject({ status: 'REJEITADA', versao: 3, decididoPorId: 'ana' });
+      const atual = await firestore.getTenantDocument<{ status: string }>(TENANT_A, 'requests', 'sol-t06-1');
+      expect(atual?.status).toBe('REJEITADA');
+      const trilha = await auditoria.getAuditTrail(TENANT_A, 'sol-t06-1');
+      expect(trilha[trilha.length - 1]).toMatchObject({ tipoEvento: 'REJEICAO', authorId: 'ana' });
+      expect(trilha[trilha.length - 1].payload).toMatchObject({
+        transicao: 'T06',
+        de: 'EM_AJUSTE',
+        para: 'REJEITADA',
+        desistencia: true,
+      });
+    });
+
+    it('quem não é o autor recebe 403 e nada muda', async () => {
+      await criarEmAjuste('sol-t06-2', 'outra-pessoa');
+      await expect(service.cancelarSolicitacao(ana, 'sol-t06-2', { versao: 2 })).rejects.toBeInstanceOf(
+        ForbiddenException,
+      );
+      const atual = await firestore.getTenantDocument<{ status: string }>(TENANT_A, 'requests', 'sol-t06-2');
+      expect(atual?.status).toBe('EM_AJUSTE');
+    });
+
+    it('cancelar uma solicitação PENDENTE → 409', async () => {
+      await criarSolicitacao('sol-t06-3', 3200);
+      await expect(service.cancelarSolicitacao(ana, 'sol-t06-3', { versao: 1 })).rejects.toBeInstanceOf(
+        ConflictException,
+      );
+    });
+  });
+
   describe('trilha', () => {
     it('US-08: verificação íntegra após decisões e acesso do solicitante ao próprio pedido', async () => {
       await criarSolicitacao('sol-11', 3200);
