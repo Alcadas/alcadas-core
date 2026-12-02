@@ -290,6 +290,7 @@
                   @let progress = getWorkflowProgress(req);
                   <article
                     class="kanban-card"
+                    [ngClass]="prio.className"
                     [class.is-dragging]="draggedRequestId() === req.id"
                     draggable="true"
                     tabindex="0"
