@@ -6,7 +6,7 @@ async function entrar(page: Page): Promise<void> {
   await page.goto('/login');
   await page.locator('#email').fill('dev@alcadas.com');
   await page.locator('#password').fill('dev123456');
-  await page.getByRole('button', { name: 'Entrar na plataforma' }).click();
+  await page.getByRole('button', { name: 'Entrar', exact: true }).click();
   await expect(page).toHaveURL(/\/dashboard/);
 }
 
@@ -87,7 +87,8 @@ test.describe('#120 — Tela de detalhes da solicitação (modal)', () => {
 
     await expect(modal).toContainText(`#${id.toUpperCase()}`);
     await expect(modal.getByRole('button', { name: /Copiar código/ })).toBeVisible();
-    for (const rotulo of ['Valor', 'Solicitante', 'Categoria', 'Fluxo de aprovação']) {
+    // Rótulos do modal reorganizado no #151: card do fluxo e trilha de auditoria.
+    for (const rotulo of ['Valor', 'Solicitante', 'Categoria', 'Fluxo em Andamento', 'Trilha de Auditoria']) {
       await expect(modal).toContainText(rotulo);
     }
     await expect(modal).toContainText(marcador);
