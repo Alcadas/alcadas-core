@@ -106,6 +106,36 @@ describe('RulesCatalogComponent', () => {
     }, 1000);
   });
 
+  describe('galeria de modelos (#121)', () => {
+    it('mostra os modelos da Alçadas e filtra por categoria', () => {
+      expect(component.cartoesVisiveis().length).toBe(component.modelos.length);
+      component.categoriaGaleria.set('CONTRACTS');
+      expect(component.cartoesVisiveis().every((c) => c.categoria === 'CONTRACTS')).toBe(true);
+    });
+
+    it('troca para "Meus modelos" e limpa o filtro de categoria', () => {
+      component.categoriaGaleria.set('CAPEX');
+      component.trocarAbaGaleria('meus');
+      expect(component.categoriaGaleria()).toBe('TODOS');
+      expect(component.cartoesVisiveis()).toEqual(component.cartoesMeus());
+      expect(component.cartoesMeus().every((c) => !!c.template)).toBe(true);
+    });
+
+    it('ao clicar num cartão abre o wizard já configurando o modelo', () => {
+      const cartao = component.cartoesVisiveis()[0];
+      component.usarCartao(cartao);
+      expect(component.isCreateModalOpen()).toBe(true);
+      expect(component.wizardStep()).toBe('configure');
+      expect(component.selectedModelo()?.id).toBe(cartao.modelo.id);
+    });
+
+    it('"Descrever com IA" abre a criação do zero no método prompt', () => {
+      component.comecarDoZero('prompt');
+      expect(component.wizardStep()).toBe('scratch');
+      expect(component.modalCreationMethod()).toBe('prompt');
+    });
+  });
+
   describe('wizard de modelos pré-definidos (#69)', () => {
     let limitsService: LimitsService;
 

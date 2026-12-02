@@ -21,6 +21,14 @@ import { PageHeaderComponent, PageHeaderTab } from '../../../../shared/component
 import { RuleTemplateItem } from '../../limits.models';
 import { LimitsService } from '../../services/limits.service';
 import { modeloExemploDaRegra } from './rule-template-examples';
+import {
+  AbaGaleria,
+  CartaoModelo,
+  FiltroCategoria,
+  cartaoDoModelo,
+  contarPorCategoria,
+  filtrarCartoes,
+} from './template-gallery';
 
 export type RuleCategoryType = CategoriaRegraAlcada;
 export type CreationMethodType = 'prompt' | 'manual' | 'document';
@@ -86,7 +94,7 @@ export class RulesCatalogComponent {
       id: 'templates',
       label: 'Modelos Predefinidos',
       icon: 'auto_awesome',
-      badge: this.limitsService.ruleTemplatesState().length,
+      badge: this.cartoesOficiais.length + this.cartoesMeus().length,
       badgeVariant: 'neutral',
     },
   ]);
@@ -265,6 +273,50 @@ export class RulesCatalogComponent {
   readonly categoryMeta = CATEGORY_META;
   readonly rotuloPapel = rotuloPapelAprovador;
 
+  // =========================================================================
+  // GALERIA DE MODELOS (#121) — aba "Modelos Predefinidos"
+  // =========================================================================
+  /** Aba ativa da galeria: modelos da Alçadas ou modelos da organização. */
+  readonly abaGaleria = signal<AbaGaleria>('alcadas');
+  readonly buscaGaleria = signal<string>('');
+  readonly categoriaGaleria = signal<FiltroCategoria>('TODOS');
+
+  /** Modelos oficiais do produto (MODELOS_REGRAS_ALCADA) já no formato de cartão. */
+  readonly cartoesOficiais: readonly CartaoModelo[] = MODELOS_REGRAS_ALCADA.map((m) =>
+    cartaoDoModelo(m),
+  );
+
+  /** Modelos personalizados da organização (criados por IA, documento ou manualmente). */
+  readonly cartoesMeus = computed<CartaoModelo[]>(() =>
+    this.limitsService
+      .ruleTemplatesState()
+      .filter((t) => t.category === 'CUSTOM')
+      .map((t) =>
+        cartaoDoModelo(
+          modeloExemploDaRegra(t.title) ?? this.toModeloRegra(t),
+          { titulo: t.title, resumo: t.description },
+          t,
+        ),
+      ),
+  );
+
+  private readonly cartoesDaAba = computed(() =>
+    this.abaGaleria() === 'alcadas' ? this.cartoesOficiais : this.cartoesMeus(),
+  );
+
+  /** Filtros de categoria com contagem, calculados sobre a aba atual. */
+  readonly filtrosGaleria = computed(() => contarPorCategoria(this.cartoesDaAba()));
+
+  /** Cartões exibidos depois da busca e do filtro de categoria. */
+  readonly cartoesVisiveis = computed(() =>
+    filtrarCartoes(
+      this.cartoesDaAba(),
+      this.buscaGaleria(),
+      this.categoriaGaleria(),
+      (c) => CATEGORY_META[c].label,
+    ),
+  );
+
   readonly wizardStep = signal<WizardStep>('choose');
   readonly selectedModelo = signal<ModeloRegraAlcada | null>(null);
   readonly wizardName = signal<string>('');
@@ -422,6 +474,30 @@ export class RulesCatalogComponent {
       this.openCreateModal();
     }
     this.selectTemplate(modeloExemploDaRegra(template.title) ?? this.toModeloRegra(template));
+  }
+
+  // --- Galeria de modelos (#121) --------------------------------------------
+  /** Clique em um cartão: abre o wizard já no passo de configuração do modelo. */
+  usarCartao(cartao: CartaoModelo): void {
+    if (cartao.template) {
+      this.useRuleTemplate(cartao.template);
+      return;
+    }
+    this.openCreateModal();
+    this.selectTemplate(cartao.modelo);
+  }
+
+  /** Troca a aba da galeria e limpa o filtro de categoria (as contagens mudam). */
+  trocarAbaGaleria(aba: AbaGaleria): void {
+    this.abaGaleria.set(aba);
+    this.categoriaGaleria.set('TODOS');
+  }
+
+  /** "Ou comece do zero": regra em branco (manual) ou descrita com IA (prompt). */
+  comecarDoZero(metodo: Extract<CreationMethodType, 'manual' | 'prompt'>): void {
+    this.openCreateModal();
+    this.modalCreationMethod.set(metodo);
+    this.startFromScratch();
   }
 
   /** Converte um modelo do catálogo de regras no formato do wizard (faixas, quórum, SLA). */

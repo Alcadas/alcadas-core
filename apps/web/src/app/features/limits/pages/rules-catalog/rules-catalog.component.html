@@ -206,51 +206,149 @@
   }
 
   <!-- ========================================================================= -->
-  <!-- CONTEÚDO DA ABA 2: MODELOS PREDEFINIDOS DE REGRAS                         -->
+  <!-- CONTEÚDO DA ABA 2: GALERIA DE MODELOS DE REGRAS (#121)                   -->
+  <!-- Protótipo Figma "Alçadas — Galeria de Modelos de Regras", frame 8:2.      -->
+  <!-- Cada cartão mostra as faixas de valor e quem aprova; detalhes ficam no   -->
+  <!-- wizard, aberto ao clicar.                                                 -->
   <!-- ========================================================================= -->
   @if (activeCatalogTab() === 'templates') {
-    <main class="templates-view-wrapper">
-      <div class="templates-intro-card">
-        <div class="intro-left">
-          <span class="material-symbols-rounded intro-icon">widgets</span>
-          <div>
-            <h3>Biblioteca de Modelos de Alçadas</h3>
-            <p>Selecione um dos modelos corporativos prontos para criar ou enriquecer fluxos de governança.</p>
+    <main class="gallery">
+      <!-- Cabeçalho: título, frase de apoio e saída -->
+      <header class="gallery-header">
+        <div class="gallery-title-row">
+          <h2 class="gallery-title">Escolha um modelo</h2>
+          <button type="button" class="gallery-btn-secondary" (click)="activeCatalogTab.set('rules')">
+            Cancelar
+          </button>
+        </div>
+        <p class="gallery-subtitle">Comece com uma regra pronta e ajuste só o que precisar.</p>
+      </header>
+
+      <!-- Busca -->
+      <label class="gallery-search">
+        <span class="material-symbols-rounded" aria-hidden="true">search</span>
+        <input
+          type="search"
+          placeholder="Buscar modelo: viagem, TI, contrato…"
+          aria-label="Buscar modelo"
+          [ngModel]="buscaGaleria()"
+          (ngModelChange)="buscaGaleria.set($event)"
+        />
+      </label>
+
+      <!-- Começar do zero -->
+      <section class="gallery-section">
+        <h3 class="gallery-section-title">Ou comece do zero</h3>
+        <div class="gallery-start-row">
+          <button type="button" class="gallery-start-card" (click)="comecarDoZero('manual')">
+            <span class="start-icon"><span class="material-symbols-rounded">add</span></span>
+            <span class="start-text">
+              <strong>Regra em branco</strong>
+              <span>Configure tudo manualmente</span>
+            </span>
+          </button>
+          <button type="button" class="gallery-start-card" (click)="comecarDoZero('prompt')">
+            <span class="start-icon"><span class="material-symbols-rounded">auto_awesome</span></span>
+            <span class="start-text">
+              <strong>Descrever com IA</strong>
+              <span>Conte a regra em uma frase</span>
+            </span>
+          </button>
+        </div>
+      </section>
+
+      <!-- Modelos prontos -->
+      <section class="gallery-section gallery-models">
+        <div class="gallery-models-head">
+          <h3 class="gallery-models-title">Modelos prontos</h3>
+          <div class="gallery-tabs" role="tablist" aria-label="Origem dos modelos">
+            <button
+              type="button"
+              role="tab"
+              [attr.aria-selected]="abaGaleria() === 'alcadas'"
+              [class.is-active]="abaGaleria() === 'alcadas'"
+              (click)="trocarAbaGaleria('alcadas')"
+            >
+              Da Alçadas
+            </button>
+            <button
+              type="button"
+              role="tab"
+              [attr.aria-selected]="abaGaleria() === 'meus'"
+              [class.is-active]="abaGaleria() === 'meus'"
+              (click)="trocarAbaGaleria('meus')"
+            >
+              Meus modelos <span class="count">{{ cartoesMeus().length }}</span>
+            </button>
           </div>
         </div>
-        <button type="button" class="btn-create-rule" (click)="openCreateModal()">
-          <span class="material-symbols-rounded">add</span>
-          <span>Criar Regra Personalizada</span>
-        </button>
-      </div>
 
-      <div class="templates-grid">
-        @for (tpl of limitsService.ruleTemplatesState(); track tpl.title) {
-          <article class="template-card">
-            <div class="template-top">
-              <span class="template-badge" [style.backgroundColor]="tpl.badgeColor + '18'" [style.color]="tpl.badgeColor">
-                {{ tpl.badge }}
-              </span>
-              <span class="material-symbols-rounded template-icon" [style.color]="tpl.badgeColor">{{ tpl.icon }}</span>
-            </div>
+        <!-- Filtros por categoria (só categorias presentes na aba) -->
+        <div class="gallery-chips" role="group" aria-label="Filtrar por categoria">
+          <button
+            type="button"
+            class="gallery-chip"
+            [class.is-selected]="categoriaGaleria() === 'TODOS'"
+            [attr.aria-pressed]="categoriaGaleria() === 'TODOS'"
+            (click)="categoriaGaleria.set('TODOS')"
+          >
+            Todos <span class="count">{{ abaGaleria() === 'alcadas' ? cartoesOficiais.length : cartoesMeus().length }}</span>
+          </button>
+          @for (f of filtrosGaleria(); track f.categoria) {
+            <button
+              type="button"
+              class="gallery-chip"
+              [class.is-selected]="categoriaGaleria() === f.categoria"
+              [attr.aria-pressed]="categoriaGaleria() === f.categoria"
+              (click)="categoriaGaleria.set(f.categoria)"
+            >
+              {{ categoryMeta[f.categoria].label }} <span class="count">{{ f.total }}</span>
+            </button>
+          }
+        </div>
 
-            <h4 class="template-title">{{ tpl.title }}</h4>
-            <p class="template-desc">{{ tpl.description }}</p>
-
-            <div class="template-footer">
-              <span class="template-usage">Usado em {{ tpl.usageCount || 10 }} fluxos</span>
+        <!-- Grade de cartões -->
+        @if (cartoesVisiveis().length === 0) {
+          <p class="gallery-empty">Nenhum modelo encontrado. Tente outra busca ou categoria.</p>
+        } @else {
+          <div class="gallery-grid">
+            @for (c of cartoesVisiveis(); track c.id) {
               <button
                 type="button"
-                class="btn-use-template"
-                (click)="useRuleTemplate(tpl)"
+                class="model-card"
+                [attr.data-cat]="c.categoria"
+                [attr.aria-label]="'Usar modelo ' + c.titulo"
+                (click)="usarCartao(c)"
               >
-                <span>Usar Modelo</span>
-                <span class="material-symbols-rounded">arrow_forward</span>
+                <!-- Miniatura: faixas de valor → quem aprova -->
+                <span class="model-thumb">
+                  <span class="model-paper">
+                    @for (f of c.faixas; track $index) {
+                      <span class="model-tier">
+                        <span class="tier-value">{{ f.rotulo }}</span>
+                        <span class="tier-approver">{{ f.aprovador }}</span>
+                      </span>
+                    }
+                  </span>
+                </span>
+
+                <span class="model-body">
+                  <span class="model-tag">
+                    <span class="material-symbols-rounded" aria-hidden="true">{{ c.icone }}</span>
+                    {{ categoryMeta[c.categoria].label }}
+                  </span>
+                  <strong class="model-title">{{ c.titulo }}</strong>
+                  <span class="model-desc">{{ c.resumo }}</span>
+                  <span class="model-meta">
+                    <span><span class="material-symbols-rounded" aria-hidden="true">schedule</span>Resposta em {{ c.respostaHoras }} h</span>
+                    <span><span class="material-symbols-rounded" aria-hidden="true">person</span>{{ c.aprovadores }}</span>
+                  </span>
+                </span>
               </button>
-            </div>
-          </article>
+            }
+          </div>
         }
-      </div>
+      </section>
     </main>
   }
 
