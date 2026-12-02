@@ -1,5 +1,5 @@
 import { Component, signal } from '@angular/core';
-import { ComponentFixture, TestBed, fakeAsync, tick } from '@angular/core/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { DialogModalComponent } from './dialog-modal.component';
 
 @Component({
@@ -18,16 +18,19 @@ class HostComponent {
   fechou = 0;
 }
 
+// O app roda sem zone.js, então não dá para usar fakeAsync: espera o setTimeout de verdade.
+const esperar = () => new Promise<void>((resolve) => setTimeout(resolve));
+
 describe('DialogModalComponent (#120 — modal acessível)', () => {
   let fixture: ComponentFixture<HostComponent>;
   let host: HostComponent;
   const el = (seletor: string) => fixture.nativeElement.querySelector(seletor) as HTMLElement;
 
-  function abrir(): void {
+  async function abrir(): Promise<void> {
     el('#abrir').focus();
     host.aberto.set(true);
     fixture.detectChanges();
-    tick();
+    await esperar();
   }
 
   function tab(shiftKey = false): KeyboardEvent {
@@ -50,21 +53,21 @@ describe('DialogModalComponent (#120 — modal acessível)', () => {
     expect(el('[role="dialog"]')).toBeNull();
   });
 
-  it('tem role dialog, aria-modal e título/subtítulo ligados por aria', fakeAsync(() => {
-    abrir();
+  it('tem role dialog, aria-modal e título/subtítulo ligados por aria', async () => {
+    await abrir();
     const dialogo = el('[role="dialog"]');
     expect(dialogo.getAttribute('aria-modal')).toBe('true');
     expect(document.getElementById(dialogo.getAttribute('aria-labelledby')!)?.textContent).toContain('Detalhes');
     expect(document.getElementById(dialogo.getAttribute('aria-describedby')!)?.textContent).toContain('Sub');
-  }));
+  });
 
-  it('ao abrir, leva o foco para dentro do modal', fakeAsync(() => {
-    abrir();
+  it('ao abrir, leva o foco para dentro do modal', async () => {
+    await abrir();
     expect(el('[role="dialog"]').contains(document.activeElement)).toBe(true);
-  }));
+  });
 
-  it('Tab no último elemento volta para o primeiro, e Shift+Tab no primeiro vai para o último', fakeAsync(() => {
-    abrir();
+  it('Tab no último elemento volta para o primeiro, e Shift+Tab no primeiro vai para o último', async () => {
+    await abrir();
     const focaveis = Array.from(el('[role="dialog"]').querySelectorAll<HTMLElement>('button'));
     const primeiro = focaveis[0];
     const ultimo = focaveis[focaveis.length - 1];
@@ -75,29 +78,29 @@ describe('DialogModalComponent (#120 — modal acessível)', () => {
 
     expect(tab(true).defaultPrevented).toBe(true);
     expect(document.activeElement).toBe(ultimo);
-  }));
+  });
 
-  it('Esc fecha só quando está aberto', fakeAsync(() => {
+  it('Esc fecha só quando está aberto', async () => {
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
     expect(host.fechou).toBe(0);
 
-    abrir();
+    await abrir();
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
     expect(host.fechou).toBe(1);
-  }));
+  });
 
-  it('clique no fundo e no botão Fechar fecham o modal', fakeAsync(() => {
-    abrir();
+  it('clique no fundo e no botão Fechar fecham o modal', async () => {
+    await abrir();
     el('.dialog-backdrop').click();
     el('.dialog-close-btn').click();
     expect(host.fechou).toBe(2);
-  }));
+  });
 
-  it('ao fechar, devolve o foco para quem abriu', fakeAsync(() => {
-    abrir();
+  it('ao fechar, devolve o foco para quem abriu', async () => {
+    await abrir();
     host.aberto.set(false);
     fixture.detectChanges();
-    tick();
+    await esperar();
     expect(document.activeElement).toBe(el('#abrir'));
-  }));
+  });
 });
