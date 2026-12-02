@@ -512,18 +512,18 @@ describe('RequestsComponent', () => {
         },
       }) as unknown as DragEvent;
 
-    it('inicia no modo kanban por padrão, agrupa nas 4 colunas e permite alternar para tabela', () => {
+    it('inicia na visão em tabela por padrão para acompanhamento do solicitante e permite alternar para kanban', () => {
+      expect(component.viewMode()).toBe('table');
+      expect((fixture.nativeElement as HTMLElement).querySelector('.requests-table')).toBeTruthy();
+
+      component.setViewMode('kanban');
+      fixture.detectChanges();
       expect(component.viewMode()).toBe('kanban');
       const groups = component.kanbanGroups();
       expect(groups.PENDENTE.map((r) => r.id)).toEqual(['sol-001']);
       expect(groups.APROVADA.map((r) => r.id)).toEqual(['sol-002']);
       expect(groups.EM_AJUSTE.map((r) => r.id)).toEqual(['sol-003']);
       expect(groups.REJEITADA).toEqual([]);
-
-      component.setViewMode('table');
-      fixture.detectChanges();
-      expect(component.viewMode()).toBe('table');
-      expect((fixture.nativeElement as HTMLElement).querySelector('.requests-table')).toBeTruthy();
     });
 
     it('abre o modal de confirmação ao arrastar para Em Ajustes e exige motivo mínimo de 10 caracteres', () => {

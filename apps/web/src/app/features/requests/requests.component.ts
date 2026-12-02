@@ -118,7 +118,7 @@ export class RequestsComponent implements OnInit, OnDestroy {
   }
 
   // Filtros e navegação
-  readonly viewMode = signal<RequestViewMode>('kanban');
+  readonly viewMode = signal<RequestViewMode>('table');
   readonly kanbanColumns = KANBAN_COLUMNS;
   readonly currentTab = signal<RequestTab>('todas');
   readonly searchQuery = signal<string>('');

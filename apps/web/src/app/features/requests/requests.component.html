@@ -58,31 +58,6 @@
     <section class="toolbar-section">
       <div class="toolbar-top-row">
         <div class="toolbar-tabs-group">
-          <div class="view-switcher-tabs" role="tablist" aria-label="Modo de visualização das solicitações">
-            <button
-              type="button"
-              role="tab"
-              class="view-tab-btn"
-              [class.is-active]="viewMode() === 'kanban'"
-              [attr.aria-selected]="viewMode() === 'kanban'"
-              (click)="setViewMode('kanban')"
-            >
-              <span class="material-symbols-rounded">view_kanban</span>
-              <span>Kanban</span>
-            </button>
-            <button
-              type="button"
-              role="tab"
-              class="view-tab-btn"
-              [class.is-active]="viewMode() === 'table'"
-              [attr.aria-selected]="viewMode() === 'table'"
-              (click)="setViewMode('table')"
-            >
-              <span class="material-symbols-rounded">table_rows</span>
-              <span>Tabela</span>
-            </button>
-          </div>
-
           <div class="status-filter-pills" role="tablist" aria-label="Filtrar solicitações por status">
             @for (tab of headerTabs(); track tab.id) {
               <button

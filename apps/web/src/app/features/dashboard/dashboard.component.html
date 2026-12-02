@@ -1,12 +1,9 @@
 <!-- 1. Header do Centro de Operações (Componente Padronizado) -->
 <app-page-header
   breadcrumbRoot="Visão Geral"
-  breadcrumbCurrent="Dashboard de Operações"
+  breadcrumbCurrent="Início & Painel"
   searchPlaceholder="Buscar métricas, requisições ou centros de custo..."
-  contextIcon="dashboard"
-  contextTitle="Centro de Operações de Alçadas"
-  contextSubtitle="Monitoramento de limites orçamentários, workflow de aprovações e consumo por centro de custo em tempo real"
-  [showTier2]="true"
+  [showTier2]="false"
 >
 </app-page-header>
 
@@ -37,6 +34,40 @@
   </div>
 } @else {
   <div class="dashboard-scrollable">
+    <!-- 0. Banner de Boas-Vindas e Pendências de Aprovação -->
+    <section class="dashboard-welcome-card" aria-label="Boas-vindas e resumo de aprovações">
+      <div class="welcome-left">
+        <span class="welcome-eyebrow">{{ settingsService.organization().tradeName }} · Painel Inicial</span>
+        <h2 class="welcome-title">Bem-vindo(a), {{ welcomeDisplayName() }}!</h2>
+        <p class="welcome-subtitle">
+          @if (requestsService.stats().pendentes > 0) {
+            Você tem <strong>{{ requestsService.stats().pendentes }}</strong>
+            {{ requestsService.stats().pendentes === 1 ? 'solicitação aguardando aprovação' : 'solicitações aguardando aprovação' }}
+            no momento
+            @if (requestsService.stats().ajustes > 0) {
+              e <strong>{{ requestsService.stats().ajustes }}</strong> em revisão.
+            } @else {
+              .
+            }
+          } @else {
+            Todas as solicitações da fila estão em dia. Nenhuma pendência aguardando deliberação agora.
+          }
+        </p>
+      </div>
+
+      <div class="welcome-actions">
+        <button type="button" class="btn-welcome-primary" (click)="goToApprovals()">
+          <span class="material-symbols-rounded">view_kanban</span>
+          <span>Ir para Aprovações ({{ requestsService.stats().pendentes }})</span>
+        </button>
+
+        <button type="button" class="btn-welcome-outline" (click)="goToNewRequest()">
+          <span class="material-symbols-rounded">add</span>
+          <span>Nova Solicitação</span>
+        </button>
+      </div>
+    </section>
+
     <!-- 1. Indicadores Principais (KPIs Suaves e Diretos) -->
     <section class="dashboard-kpis-grid" aria-label="Indicadores principais">
       <!-- KPI 1: Comprometido -->

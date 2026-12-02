@@ -92,6 +92,31 @@
       </div>
 
       <div class="table-actions-strip">
+        <div class="view-switcher-tabs" role="tablist" aria-label="Modo de visualização das aprovações">
+          <button
+            type="button"
+            role="tab"
+            class="view-tab-btn"
+            [class.is-active]="viewMode() === 'kanban'"
+            [attr.aria-selected]="viewMode() === 'kanban'"
+            (click)="setViewMode('kanban')"
+          >
+            <span class="material-symbols-rounded">view_kanban</span>
+            <span>Kanban</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            class="view-tab-btn"
+            [class.is-active]="viewMode() === 'list'"
+            [attr.aria-selected]="viewMode() === 'list'"
+            (click)="setViewMode('list')"
+          >
+            <span class="material-symbols-rounded">view_list</span>
+            <span>Lista</span>
+          </button>
+        </div>
+
         <div class="counter-indicator">
           <span><strong>{{ filteredRequests().length }}</strong> solicitações</span>
         </div>
@@ -156,6 +181,130 @@
             Limpar Filtros
           </button>
         </div>
+      </section>
+    } @else if (viewMode() === 'kanban') {
+      <!-- ========================================================================= -->
+      <!-- VISÃO PRINCIPAL DE DELIBERAÇÃO: KANBAN ARRASTÁVEL                         -->
+      <!-- ========================================================================= -->
+      <section class="kanban-board" aria-label="Quadro Kanban de Aprovações">
+        @for (group of statusGroups; track group.status) {
+          @let colItems = groupedRequests()[group.status];
+          <div
+            class="kanban-column"
+            [class.is-drag-over]="dragOverColumn() === group.status"
+            [attr.data-status]="group.status"
+            (dragover)="onDragOverColumn($event, group.status)"
+            (dragleave)="onDragLeaveColumn($event, group.status)"
+            (drop)="onDropOnColumn($event, group.status)"
+          >
+            <header class="kanban-col-header">
+              <div class="col-title-group">
+                <span class="col-dot" [style.background-color]="group.dotColor"></span>
+                <h2 class="col-title">{{ group.title }}</h2>
+                <span
+                  class="col-count-pill"
+                  [style.background-color]="group.headerBg"
+                  [style.color]="group.titleColor"
+                >
+                  {{ colItems.length }}
+                </span>
+              </div>
+            </header>
+
+            <div class="kanban-col-cards">
+              @if (colItems.length === 0) {
+                <div class="kanban-empty-dropzone">
+                  <span class="material-symbols-rounded">drag_indicator</span>
+                  <span>Arraste uma solicitação para cá</span>
+                </div>
+              } @else {
+                @for (req of colItems; track req.id) {
+                  @let prio = getPriorityMeta(req.prioridade);
+                  @let progress = getWorkflowProgress(req);
+                  <article
+                    class="kanban-card"
+                    [ngClass]="prio.className"
+                    [class.is-dragging]="draggedRequestId() === req.id"
+                    draggable="true"
+                    tabindex="0"
+                    (dragstart)="onDragStart($event, req)"
+                    (dragend)="onDragEnd()"
+                    (click)="openDetailDrawer(req)"
+                    (keydown.enter)="openDetailDrawer(req)"
+                  >
+                    <div class="kcard-top-row">
+                      <span class="kcard-priority-pill" [ngClass]="prio.className">
+                        <span class="prio-dot"></span>
+                        <span>{{ prio.label }}</span>
+                      </span>
+
+                      <div class="kcard-top-right">
+                        <span class="kcard-code">{{ req.codigo }}</span>
+                      </div>
+                    </div>
+
+                    <div class="kcard-body">
+                      <span class="kcard-category" [style.color]="req.categoriaColor">
+                        <span class="material-symbols-rounded cat-ico">{{ req.categoriaIcon }}</span>
+                        <span>{{ req.categoriaLabel }}</span>
+                      </span>
+
+                      <h3 class="kcard-title" [title]="req.titulo">{{ req.titulo }}</h3>
+                      <p class="kcard-desc">{{ req.descricao }}</p>
+                    </div>
+
+                    <div class="kcard-metrics">
+                      <div class="kcard-value-row">
+                        <strong class="kcard-value">{{ req.valor | currency:'BRL':'symbol':'1.2-2' }}</strong>
+                        <span class="kcard-cc" [title]="req.centroCustoNome">{{ req.centroCustoNome }}</span>
+                      </div>
+
+                      <div class="kcard-progress-block">
+                        <div class="progress-labels">
+                          <span class="wf-name" [title]="req.fluxoDestinado.nome">{{ req.fluxoDestinado.nome }}</span>
+                          <span class="wf-pct">{{ req.fluxoDestinado.etapaAtualNumero }}/{{ req.fluxoDestinado.totalEtapas }}</span>
+                        </div>
+                        <div class="progress-track">
+                          <div
+                            class="progress-fill"
+                            [style.width.%]="progress"
+                            [style.background-color]="group.dotColor"
+                          ></div>
+                        </div>
+                      </div>
+                    </div>
+
+                    <footer class="kcard-footer">
+                      <div class="kcard-requester" [title]="req.solicitante.nome">
+                        <span class="requester-avatar">{{ getInitials(req.solicitante.nome) }}</span>
+                        <span class="requester-short">{{ req.solicitante.nome }}</span>
+                      </div>
+
+                      <div class="action-select-wrapper">
+                        <select
+                          #actionSelect
+                          class="action-select-input"
+                          [attr.aria-label]="'Ações de deliberação para ' + req.codigo"
+                          (click)="$event.stopPropagation()"
+                          (change)="onActionSelect(req, actionSelect)"
+                        >
+                          <option value="" disabled selected>Ações...</option>
+                          @if (req.status === 'PENDENTE') {
+                            <option value="aprovar">✓ Aprovar Compra</option>
+                            <option value="revisar">✎ Solicitar Ajuste</option>
+                            <option value="rejeitar">✕ Recusar / Rejeitar</option>
+                          }
+                          <option value="trilha">👁 Ver Trilha</option>
+                        </select>
+                        <span class="material-symbols-rounded select-chevron" aria-hidden="true">expand_more</span>
+                      </div>
+                    </footer>
+                  </article>
+                }
+              }
+            </div>
+          </div>
+        }
       </section>
     } @else {
       <section class="grouped-list-container" aria-label="Lista de aprovações agrupadas por estado">
