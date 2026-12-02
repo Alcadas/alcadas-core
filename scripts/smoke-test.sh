@@ -1,29 +1,5 @@
 #!/usr/bin/env bash
-# Smoke test da URL publicada — Gate do Checkpoint 3 (DoD).
-#
-# Confere, contra a produção, que:
-#   1. a API está de pé                       GET  /api/healthz
-#   2. a API fala com o Firestore             GET  /api/readyz
-#   3. rota protegida recusa quem não logou   GET  /api/solicitacoes          → 401
-#   4. o login no Firebase Auth funciona      POST accounts:signInWithPassword
-#   5. a leitura autenticada funciona         GET  /api/solicitacoes?limit=1  → 200
-#   6. (opcional) o frontend responde e o CORS libera a origem oficial
-#
-# Só faz leituras e chamadas avulsas, sem laços nem escrita: custa no máximo ~3 leituras do
-# Firestore por execução (o /readyz saudável fica em cache por 60 s) — dentro do plano Spark.
-#
-# Uso (Git Bash, Linux ou macOS):
-#   export SMOKE_API_URL=https://alcadas-core.onrender.com/api
-#   export SMOKE_WEB_URL=https://alcadas-producao-f40ec.web.app
-#   export SMOKE_EMAIL=<e-mail de um usuário de teste>
-#   export SMOKE_PASSWORD='<senha>'
-#   bash scripts/smoke-test.sh
-#
-# FIREBASE_API_KEY (chave Web pública) é opcional quando SMOKE_WEB_URL está definida: o script a
-# lê de $SMOKE_WEB_URL/__/firebase/init.json, como o frontend faz.
-# Sem SMOKE_WEB_URL, as checagens do frontend e do CORS são puladas.
-# Senha e token nunca são impressos nem passados na linha de comando do curl.
-# Sai com código 0 só quando TODAS as checagens passam.
+# Smoke test da produção (Gate CP3). Uso em docs/cloud/api-producao-cp3.md.
 
 set -uo pipefail
 
