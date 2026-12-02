@@ -18,6 +18,45 @@ import { SettingsService } from '../settings/services/settings.service';
 
 export type ApprovalsTab = 'pendentes' | 'ajustes' | 'aprovadas' | 'todas';
 
+export interface ApprovalStatusGroupConfig {
+  status: RequestStatus;
+  title: string;
+  dotColor: string;
+  headerBg: string;
+  titleColor: string;
+}
+
+export const APPROVAL_STATUS_GROUPS: ApprovalStatusGroupConfig[] = [
+  {
+    status: 'PENDENTE',
+    title: 'Para Deliberar',
+    dotColor: '#64748b',
+    headerBg: '#f1f5f9',
+    titleColor: '#334155',
+  },
+  {
+    status: 'EM_AJUSTE',
+    title: 'Em Revisão',
+    dotColor: '#8b5cf6',
+    headerBg: '#f5f3ff',
+    titleColor: '#5b21b6',
+  },
+  {
+    status: 'APROVADA',
+    title: 'Aprovadas',
+    dotColor: '#10b981',
+    headerBg: '#ecfdf5',
+    titleColor: '#065f46',
+  },
+  {
+    status: 'REJEITADA',
+    title: 'Recusadas',
+    dotColor: '#f59e0b',
+    headerBg: '#fffbeb',
+    titleColor: '#92400e',
+  },
+];
+
 @Component({
   selector: 'app-approvals',
   standalone: true,
@@ -40,7 +79,9 @@ export class ApprovalsComponent implements OnInit, OnDestroy {
   private visibilityListener: (() => void) | null = null;
 
   // Filtros e Navegação
-  readonly currentTab = signal<ApprovalsTab>('pendentes');
+  readonly currentTab = signal<ApprovalsTab>('todas');
+  readonly statusGroups = APPROVAL_STATUS_GROUPS;
+  readonly collapsedGroups = signal<Set<RequestStatus>>(new Set());
   readonly searchQuery = signal<string>('');
   readonly selectedDepartment = signal<string>('TODOS');
   readonly selectedCategory = signal<string>('TODAS');
@@ -416,6 +457,48 @@ export class ApprovalsComponent implements OnInit, OnDestroy {
 
     return list;
   });
+
+  readonly groupedRequests = computed<Record<RequestStatus, RequestItem[]>>(() => {
+    const groups: Record<RequestStatus, RequestItem[]> = {
+      PENDENTE: [],
+      EM_AJUSTE: [],
+      APROVADA: [],
+      REJEITADA: [],
+    };
+    for (const req of this.filteredRequests()) {
+      groups[req.status]?.push(req);
+    }
+    return groups;
+  });
+
+  toggleGroup(status: RequestStatus): void {
+    this.collapsedGroups.update((set) => {
+      const next = new Set(set);
+      if (next.has(status)) {
+        next.delete(status);
+      } else {
+        next.add(status);
+      }
+      return next;
+    });
+  }
+
+  isGroupCollapsed(status: RequestStatus): boolean {
+    return this.collapsedGroups().has(status);
+  }
+
+  getPriorityFlagInfo(priority?: RequestPriority): { label: string; className: string } {
+    switch (priority) {
+      case 'CRITICA':
+        return { label: 'Crítica', className: 'flag-critica' };
+      case 'ALTA':
+        return { label: 'Alta', className: 'flag-alta' };
+      case 'BAIXA':
+        return { label: 'Baixa', className: 'flag-baixa' };
+      default:
+        return { label: 'Normal', className: 'flag-normal' };
+    }
+  }
 
   // Lista paginada
   readonly paginatedRequests = computed<RequestItem[]>(() => {

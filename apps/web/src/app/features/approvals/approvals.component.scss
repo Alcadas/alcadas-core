@@ -1685,3 +1685,199 @@ $bg-page: #f8fafc;
     }
   }
 }
+
+/* ========================================================================= */
+/* LISTA AGRUPADA POR ESTADO (ESTILO PRODUCT BACKLOG)                        */
+/* ========================================================================= */
+.empty-standalone {
+  padding: 2rem;
+}
+
+.grouped-list-container {
+  display: flex;
+  flex-direction: column;
+  gap: 1.1rem;
+  padding-bottom: 1.5rem;
+}
+
+.status-group-section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.group-header-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  background: transparent;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  text-align: left;
+
+  .group-chevron {
+    font-size: 18px;
+    color: #64748b;
+    flex-shrink: 0;
+    transition: color 0.15s ease;
+  }
+
+  .group-header-bar {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    padding: 0.45rem 0.85rem;
+    border-radius: 8px;
+    transition: filter 0.15s ease;
+  }
+
+  .group-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+  }
+
+  .group-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+
+  .group-title {
+    font-size: 0.8rem;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+  }
+
+  .group-count {
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: #64748b;
+    margin-left: 0.1rem;
+  }
+
+  &:hover {
+    .group-chevron {
+      color: #0f172a;
+    }
+
+    .group-header-bar {
+      filter: brightness(0.97);
+    }
+  }
+}
+
+.group-empty-row {
+  padding: 0.75rem 2.25rem;
+  font-size: 0.78rem;
+  color: #94a3b8;
+  border-bottom: 1px solid #f1f5f9;
+}
+
+.group-table-wrap {
+  padding-left: 1.65rem;
+  overflow-x: auto;
+}
+
+.group-table {
+  width: 100%;
+  border-collapse: collapse;
+
+  thead th {
+    padding: 0.5rem 0.65rem;
+    font-size: 0.72rem;
+    font-weight: 600;
+    color: #94a3b8;
+    text-align: left;
+    border-bottom: 1px solid #f1f5f9;
+    white-space: nowrap;
+  }
+
+  .col-check {
+    width: 34px;
+  }
+
+  .col-value,
+  .col-date,
+  .col-priority,
+  .col-actions {
+    white-space: nowrap;
+  }
+
+  .group-row {
+    cursor: pointer;
+    transition: background-color 0.12s ease;
+
+    td {
+      padding: 0.65rem 0.65rem;
+      border-bottom: 1px solid #f1f5f9;
+      vertical-align: middle;
+    }
+
+    &:hover {
+      background: #f8fafc;
+    }
+
+    &.is-selected {
+      background: #f5f3ff;
+    }
+  }
+
+  .name-cell-main {
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
+
+    .req-title-text {
+      font-size: 0.84rem;
+      font-weight: 600;
+      color: #0f172a;
+    }
+
+    .name-sub-meta {
+      display: flex;
+      align-items: center;
+      gap: 0.35rem;
+      font-size: 0.71rem;
+      color: #64748b;
+      flex-wrap: wrap;
+
+      .req-code-inline {
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-weight: 600;
+      }
+
+      .req-category-inline {
+        font-weight: 600;
+      }
+    }
+  }
+
+  .priority-flag-cell {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    font-size: 0.76rem;
+    font-weight: 600;
+
+    .flag-icon {
+      font-size: 16px;
+    }
+
+    &.flag-critica,
+    &.flag-alta {
+      color: #e11d48;
+    }
+
+    &.flag-normal {
+      color: #4f46e5;
+    }
+
+    &.flag-baixa {
+      color: #64748b;
+    }
+  }
+}
