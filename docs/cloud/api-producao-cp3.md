@@ -143,3 +143,34 @@ O papel vem exclusivamente das claims do token verificado; cabeçalhos como `x-u
 curl -i https://<api>.onrender.com/api/saas/tenants                                   # 401
 curl -i -H "Authorization: Bearer <token de colaborador>" https://<api>.onrender.com/api/saas/tenants   # 403
 ```
+
+---
+## Smoke test da URL publicada (Gate do Checkpoint 3)
+
+[`scripts/smoke-test.sh`](../../scripts/smoke-test.sh) confere a produção em poucas chamadas:
+
+| # | Checagem | Esperado |
+| :--- | :--- | :--- |
+| 1 | `GET /api/healthz` (até 2 tentativas de 90 s, por causa da hibernação do Render) | 200 `status: ok` |
+| 2 | `GET /api/readyz` | 200 `firestore: ok` |
+| 3 | `GET /api/solicitacoes` sem token | 401 |
+| 4 | Login no Firebase Auth (`accounts:signInWithPassword`), como o frontend faz | `idToken` |
+| 5 | `GET /api/solicitacoes?limit=1` com o token | 200 |
+| 6 | Frontend publicado e `Access-Control-Allow-Origin` para ele (só com `SMOKE_WEB_URL`) | 200 / origem liberada |
+
+```bash
+export SMOKE_API_URL=https://alcadas-core.onrender.com/api
+export SMOKE_WEB_URL=https://alcadas-producao-f40ec.web.app
+export SMOKE_EMAIL=<usuário de teste do seed>
+export SMOKE_PASSWORD='<senha>'
+bash scripts/smoke-test.sh
+```
+
+- No Windows, rode pelo **Git Bash**.
+- A chave Web do Firebase é lida de `$SMOKE_WEB_URL/__/firebase/init.json`, do mesmo jeito que o
+  frontend faz. Para usar outra chave, defina `FIREBASE_API_KEY`.
+- Sai com código `0` só se todas as checagens passarem. Quando uma falha, o script mostra o
+  `X-Request-Id` para você procurar nos logs do Render.
+- **Cota:** só leituras, sem laços. São no máximo ~3 leituras do Firestore por execução.
+- Senha e token não aparecem na saída nem na linha de comando do `curl`. Use um dos usuários do
+  seed de produção, de preferência o Solicitante.
