@@ -511,6 +511,9 @@ async function aguardarEmuladores(): Promise<void> {
     }
     await new Promise((r) => setTimeout(r, 1000));
   }
+  throw new Error(
+    `Timeout aguardando emuladores Firebase (${authHost} e ${firestoreHost}) após 30s. Verifique se o container firebase está na mesma rede Docker.`,
+  );
 }
 
 async function main(): Promise<void> {
