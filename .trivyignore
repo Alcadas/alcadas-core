@@ -1,0 +1,7 @@
+# Exceções formalmente justificadas (Checkpoint 4 — Segurança / Metas Globais)
+# O frontend Angular (apps/web) é compilado e publicado exclusivamente como SPA estática
+# no Firebase Hosting, sem Server-Side Rendering (@angular/ssr).
+# Os 3 avisos abaixo aplicam-se exclusivamente a ambientes Angular SSR:
+GHSA-ff3f-86qr-9cv3
+GHSA-62vg-58rm-qff7
+GHSA-57xq-rjx2-v5xh

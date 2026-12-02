@@ -1,12 +1,16 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
+import { SettingsService } from '../settings/services/settings.service';
 import { DelegationsComponent } from './delegations.component';
 
 describe('DelegationsComponent', () => {
   let component: DelegationsComponent;
   let fixture: ComponentFixture<DelegationsComponent>;
+  let settingsService: SettingsService;
 
   beforeEach(async () => {
+    localStorage.clear();
+    sessionStorage.clear();
     await TestBed.configureTestingModule({
       imports: [DelegationsComponent],
       providers: [provideRouter([])],
@@ -14,6 +18,7 @@ describe('DelegationsComponent', () => {
 
     fixture = TestBed.createComponent(DelegationsComponent);
     component = fixture.componentInstance;
+    settingsService = TestBed.inject(SettingsService);
     fixture.detectChanges();
   });
 
@@ -74,6 +79,34 @@ describe('DelegationsComponent', () => {
     }
   });
 
+  describe('#114: sem acesso à conta de terceiros', () => {
+    const elemento = () => fixture.nativeElement as HTMLElement;
+
+    it('não mostra o botão de entrar como outro funcionário', () => {
+      expect(elemento().querySelector('[title*="Entrar como"]')).toBeNull();
+      const icones = Array.from(elemento().querySelectorAll('.material-symbols-rounded')).map((i) => i.textContent?.trim());
+      expect(icones).not.toContain('login');
+    });
+
+    it('não mostra a coluna nem o valor da senha dos funcionários', () => {
+      const cabecalhos = Array.from(elemento().querySelectorAll('th')).map((th) => th.textContent?.trim());
+      expect(cabecalhos).not.toContain('Senha');
+
+      // Nenhuma célula da tabela pode conter exatamente a senha de um funcionário.
+      const senhas = component.perfis.map((p) => p.senha).filter((s): s is string => !!s);
+      expect(senhas.length).toBeGreaterThan(0);
+      const celulas = Array.from(elemento().querySelectorAll('td')).map((td) => td.textContent?.trim());
+      for (const senha of senhas) {
+        expect(celulas).not.toContain(senha);
+      }
+    });
+
+    it('mantém as ações de ver permissões, editar e excluir', () => {
+      const titulos = Array.from(elemento().querySelectorAll('.col-acoes [title]')).map((b) => b.getAttribute('title'));
+      expect(titulos).toEqual(expect.arrayContaining(['Ver permissões', 'Editar funcionário', 'Excluir']));
+    });
+  });
+
   it('deve gerar iniciais do nome corretamente', () => {
     expect(component.iniciais('Ana Souza')).toBe('AS');
     expect(component.iniciais('Carlos Lima')).toBe('CL');
@@ -123,5 +156,108 @@ describe('DelegationsComponent', () => {
     const atualizado = component.perfis.find((p) => p.id === perfil.id);
     expect(atualizado?.departamentoId).toBe(novoDept.id);
     expect(atualizado?.departamento).toBe(novoDept.name);
+  });
+
+  describe('#114: cargo/papel único na área de funcionários e validação SoD (RF01, RF04, RN12)', () => {
+    const elemento = () => fixture.nativeElement as HTMLElement;
+
+    it('não renderiza seletor inline de cargo/profissão na tabela de delegações (apenas exibe o papel definido em Funcionários)', () => {
+      expect(elemento().querySelector('select.select-profissao-inline')).toBeNull();
+      const badges = elemento().querySelectorAll('[data-testid="badge-papel-funcionario"]');
+      expect(badges.length).toBeGreaterThan(0);
+      expect(badges[0].textContent?.trim()).toBe(
+        component.nomeDaProfissao(component.perfisDaPagina[0].profissaoId),
+      );
+    });
+
+    it('bloqueia tentativa de alterar cargo/papel diretamente pela tela de delegação', () => {
+      const perfil = component.perfis[0];
+      const profissaoOriginal = perfil.profissaoId;
+      const empOriginal = settingsService
+        .organization()
+        .employees.find((e) => e.id === perfil.employeeId);
+
+      component.trocarProfissaoDireto(perfil, 2);
+
+      expect(component.erro).toContain('editável apenas na área de Funcionários');
+      expect(component.perfis[0].profissaoId).toBe(profissaoOriginal);
+      const empDepois = settingsService
+        .organization()
+        .employees.find((e) => e.id === perfil.employeeId);
+      expect(empDepois?.role).toBe(empOriginal?.role);
+    });
+
+    it('reflete automaticamente em Delegações a alteração de papel feita na área de Funcionários (fonte única)', () => {
+      const emp = settingsService.organization().employees.find((e) => e.role === 'SOLICITANTE');
+      expect(emp).toBeDefined();
+      if (!emp) return;
+
+      settingsService.updateEmployee(emp.id, { role: 'GERENTE' });
+      fixture.detectChanges();
+
+      const perfilAtualizado = component.perfis.find((p) => p.employeeId === emp.id);
+      expect(perfilAtualizado).toBeDefined();
+      if (!perfilAtualizado) return;
+      expect(component.nomeDaProfissao(perfilAtualizado.profissaoId)).toBe('Gerente Aprovador');
+    });
+
+    it('bloqueia conflito de papéis (SoD) ao tentar acumular emissão de solicitações e aprovação em profissão não-admin', () => {
+      const profGerente = component.profissoes.find((p) => p.nome === 'Gerente Aprovador');
+      expect(profGerente).toBeDefined();
+      if (!profGerente) return;
+
+      component.alternarFuncionalidade(profGerente, 'solicitacoes');
+
+      expect(component.erro).toContain('Conflito de Segregação de Funções (SoD)');
+      const aposTentativa = component.profissoes.find((p) => p.id === profGerente.id);
+      expect(aposTentativa?.funcionalidades).not.toContain('solicitacoes');
+    });
+
+    it('bloqueia salvar profissão no modal com conflito de papéis (SoD)', () => {
+      const profSolicitante = component.profissoes.find((p) => p.nome === 'Engenheiro');
+      expect(profSolicitante).toBeDefined();
+      if (!profSolicitante) return;
+
+      component.abrirEdicaoProfissao(profSolicitante);
+      component.alternarNoForm('minhas_aprovacoes');
+      component.salvarProfissao();
+
+      expect(component.erro).toContain('Conflito de Segregação de Funções (SoD)');
+      expect(component.modalProfissaoAberto).toBe(true);
+    });
+
+    it('valida conflito de papéis (SoD) em delegação entre funcionários usando a fonte única de Funcionários', () => {
+      const gerente = settingsService.organization().employees.find((e) => e.role === 'GERENTE');
+      const diretor = settingsService.organization().employees.find((e) => e.role === 'DIRETOR');
+      const solicitante = settingsService
+        .organization()
+        .employees.find((e) => e.role === 'SOLICITANTE');
+      const auditor = settingsService.organization().employees.find((e) => e.role === 'AUDITOR');
+      expect(gerente && diretor && solicitante && auditor).toBeTruthy();
+      if (!gerente || !diretor || !solicitante || !auditor) return;
+
+      // Delegação para si mesmo -> bloqueada por SoD
+      const autoDelegacao = component.validarDelegacaoEntreFuncionarios(gerente.id, gerente.id);
+      expect(autoDelegacao.valido).toBe(false);
+      expect(autoDelegacao.motivo).toContain('si mesmo');
+
+      // Delegação de aprovador para solicitante -> bloqueada por conflito de papéis (SoD)
+      const paraSolicitante = component.validarDelegacaoEntreFuncionarios(
+        diretor.id,
+        solicitante.id,
+      );
+      expect(paraSolicitante.valido).toBe(false);
+      expect(paraSolicitante.motivo).toContain('Solicitante');
+
+      // Delegação para auditor -> bloqueada por conflito de papéis (SoD)
+      const paraAuditor = component.validarDelegacaoEntreFuncionarios(diretor.id, auditor.id);
+      expect(paraAuditor.valido).toBe(false);
+      expect(paraAuditor.motivo).toContain('Auditor');
+
+      // Delegação entre papéis aprovadores compatíveis -> permitida
+      const entreAprovadores = component.validarDelegacaoEntreFuncionarios(diretor.id, gerente.id);
+      expect(entreAprovadores.valido).toBe(true);
+      expect(component.erro).toBe('');
+    });
   });
 });

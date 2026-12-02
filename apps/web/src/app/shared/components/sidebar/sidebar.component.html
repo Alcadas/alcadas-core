@@ -89,24 +89,7 @@
     }
   </div>
 
-  <!-- 2. Quick Search -->
-  <div class="search-section">
-    <div class="search-input-wrap">
-      <span class="material-symbols-rounded search-icon">search</span>
-      @if (!isCollapsed()) {
-        <input
-          type="text"
-          placeholder="Pesquisar..."
-          aria-label="Pesquisar ferramentas e workflows"
-        />
-        <div class="search-badges">
-          <kbd class="kbd-badge">/</kbd>
-        </div>
-      }
-    </div>
-  </div>
-
-  <!-- 3. Navigation Menu -->
+  <!-- 2. Navigation Menu -->
   <div class="sidebar-scrollable">
     <div class="menu-group">
       @if (!isCollapsed()) {
@@ -174,54 +157,9 @@
         }
       </nav>
     </div>
-
-    <!-- 4. Departamentos & Centros de Custo -->
-    <div class="menu-group" data-tour="sidebar-departments">
-      @if (!isCollapsed()) {
-        <div class="group-title group-title-action">
-          <span>Departamentos</span>
-          @if (canManageDepartments()) {
-            <a
-              routerLink="/configuracoes/organizacao"
-              class="btn-add-action"
-              title="Gerir Departamentos e Centros de Custo"
-            >
-              <span class="material-symbols-rounded btn-add-icon">add</span>
-            </a>
-          }
-        </div>
-      }
-
-      <div class="dept-list">
-        @for (dept of departments(); track dept.id) {
-          <div
-            class="dept-item"
-            [class.pinned]="dept.isPinned"
-            [title]="isCollapsed() ? dept.name : ''"
-          >
-            <span class="dept-avatar" [style.background-color]="dept.color + '22'" [style.color]="dept.color">
-              {{ dept.code }}
-            </span>
-
-            @if (!isCollapsed()) {
-              <span class="dept-name">{{ dept.name }}</span>
-              <button
-                type="button"
-                class="btn-pin"
-                [class.active]="dept.isPinned"
-                [title]="dept.isPinned ? 'Desafixar departamento' : 'Fixar departamento'"
-                (click)="togglePin(dept.id, $event)"
-              >
-                <span class="material-symbols-rounded pin-icon">push_pin</span>
-              </button>
-            }
-          </div>
-        }
-      </div>
-    </div>
   </div>
 
-  <!-- 5. User & System Footer -->
+  <!-- 3. User & System Footer -->
   <div class="sidebar-footer" data-tour="sidebar-user">
   <div class="user-card" [class.user-card-collapsed]="isCollapsed()">
 
@@ -233,14 +171,14 @@
       aria-label="Ver meu perfil"
     >
       <div class="user-avatar-wrap">
-        <span class="user-avatar-badge">
-          {{ (authService.currentUser()?.name || settingsService.userProfile().displayName || 'U').charAt(0).toUpperCase() }}
+        <span class="user-avatar-badge" [style.background]="settingsService.userProfile().avatarColor">
+          {{ (settingsService.userProfile().displayName || authService.currentUser()?.name || 'U').charAt(0).toUpperCase() }}
         </span>
       </div>
 
       @if (!isCollapsed()) {
         <div class="user-meta">
-          <span class="user-name">{{ authService.currentUser()?.name || settingsService.userProfile().displayName || 'Usuário' }}</span>
+          <span class="user-name">{{ settingsService.userProfile().displayName || authService.currentUser()?.name || 'Usuário' }}</span>
           <span class="user-role">{{ userRoleDisplay() }}</span>
         </div>
       }

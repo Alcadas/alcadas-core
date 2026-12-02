@@ -174,12 +174,17 @@ export interface SolicitacaoResponseDto {
   status: StatusSolicitacao;
   versao: number;
   alertaRisco?: string | null;
+  splitSuspected?: boolean;
+  suspiciousDuplicate?: boolean;
+  somaJanela30Dias?: number;
   aprovadorId?: string;
   decididoPorId?: string;
   motivoDecisao?: string;
   observacaoDecisao?: string;
   fluxoId?: string | null;
   fluxoNome?: string | null;
+  /** Como o fluxo foi escolhido: `CATEGORIA` ou `PADRAO` (#119). */
+  origemFluxo?: 'CATEGORIA' | 'PADRAO' | null;
   etapaAtual?: number;
   totalEtapas?: number;
   aprovadorEsperadoPapel?: string | null;

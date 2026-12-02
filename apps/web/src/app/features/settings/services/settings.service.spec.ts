@@ -5,9 +5,15 @@ import { APP_CONFIG } from '../../../core/config/app-config';
 import { CONFIG_DE_TESTE } from '../../../core/testing/test-config';
 import {
   SettingsService,
+  criarProfissoesPadrao,
   mapearRoleParaCargoPadrao,
   mapearRoleParaLimitePadrao,
+  mapearRoleParaProfissaoId,
   obterFuncionalidadesPadraoPorRole,
+  reconciliarCargoUnicoFuncionario,
+  validarConflitoPapelDelegacao,
+  validarConflitoSodProfissao,
+  LIMITE_DELIBERACOES_NO_HISTORICO,
 } from './settings.service';
 
 describe('SettingsService - RBAC & SoD (RN03 / RF01 / ADR-007)', () => {
@@ -29,6 +35,71 @@ describe('SettingsService - RBAC & SoD (RN03 / RF01 / ADR-007)', () => {
   afterEach(() => {
     sessionStorage.clear();
     localStorage.clear();
+  });
+
+  describe('edições de "Meus dados"', () => {
+    const sessao = { tenantId: 'startop', email: 'aninha@startop.com.br', role: 'DIRETOR', name: 'Aninha' };
+
+    it('mantém nome e cor do avatar salvos depois de sincronizar o login de novo', () => {
+      service.syncSessionContext(sessao);
+      service.updateUserProfile({ displayName: 'Ana C.', fullName: 'Ana Clara', avatarColor: '#e11d48' });
+
+      // Simula recarregar a página: o login sobrescreve o perfil e as edições são reaplicadas.
+      service.syncSessionContext(sessao);
+
+      expect(service.userProfile().displayName).toBe('Ana C.');
+      expect(service.userProfile().fullName).toBe('Ana Clara');
+      expect(service.userProfile().avatarColor).toBe('#e11d48');
+    });
+
+    it('não aplica as edições de uma conta em outra', () => {
+      service.syncSessionContext(sessao);
+      service.updateUserProfile({ displayName: 'Ana C.' });
+
+      service.syncSessionContext({ ...sessao, email: 'outra@startop.com.br', name: 'Outra Pessoa' });
+
+      expect(service.userProfile().displayName).not.toBe('Ana C.');
+    });
+  });
+
+  describe('"Últimas Deliberações Assinadas" em Minha alçada', () => {
+    const sessao = { tenantId: 'startop', email: 'aninha@startop.com.br', role: 'DIRETOR', name: 'Aninha' };
+    const deliberacao = (code: string) => ({
+      code,
+      title: 'Compra de notebooks',
+      department: 'TI',
+      amount: 12000,
+      action: 'APROVADA' as const,
+      date: '01/12/2026, 15:00:00',
+      hash: 'abc...def',
+    });
+
+    it('mostra a deliberação mais recente primeiro e mantém depois de sincronizar o login de novo', () => {
+      service.syncSessionContext(sessao);
+      service.registrarDeliberacaoAssinada(deliberacao('#SOL-1'));
+      service.registrarDeliberacaoAssinada(deliberacao('#SOL-2'));
+
+      service.syncSessionContext(sessao);
+
+      expect(service.userProfile().recentApprovals.map((d) => d.code)).toEqual(['#SOL-2', '#SOL-1']);
+    });
+
+    it('guarda no máximo o limite de deliberações', () => {
+      service.syncSessionContext(sessao);
+      for (let i = 0; i < LIMITE_DELIBERACOES_NO_HISTORICO + 5; i++) {
+        service.registrarDeliberacaoAssinada(deliberacao(`#SOL-${i}`));
+      }
+      expect(service.userProfile().recentApprovals).toHaveLength(LIMITE_DELIBERACOES_NO_HISTORICO);
+    });
+
+    it('não mostra as deliberações de uma conta em outra', () => {
+      service.syncSessionContext(sessao);
+      service.registrarDeliberacaoAssinada(deliberacao('#SOL-1'));
+
+      service.syncSessionContext({ ...sessao, email: 'outra@startop.com.br', name: 'Outra Pessoa' });
+
+      expect(service.userProfile().recentApprovals).toEqual([]);
+    });
   });
 
   describe('obterFuncionalidadesPadraoPorRole', () => {
@@ -187,6 +258,102 @@ describe('SettingsService - RBAC & SoD (RN03 / RF01 / ADR-007)', () => {
       const profile = service.userProfile();
       expect(profile.jobTitle).toBe('Analista de Operações');
       expect(profile.approvalLimit).toBe(0);
+    });
+  });
+
+  describe('#114: Fonte única de cargo/papel e reconciliação de dados (RF01, RF04, RN12)', () => {
+    it('reconciliarCargoUnicoFuncionario faz prevalecer o role da área de Funcionários quando há divergência com profissaoId legado', () => {
+      const profissoes = criarProfissoesPadrao();
+      const empDivergente = {
+        id: 'emp-div-1',
+        employeeCode: 'STP-0900',
+        fullName: 'Colaborador Divergente',
+        email: 'divergente@startop.com.br',
+        phone: '',
+        jobTitle: 'Gerente de Operações',
+        role: 'GERENTE' as const,
+        departmentId: 'dep-op',
+        departmentName: 'Operações & Logística',
+        approvalLimit: 50000,
+        status: 'ATIVO' as const,
+        joinedAt: '01/01/2026',
+        // profissaoId legado 2 (Engenheiro / Solicitante) diverge de role: GERENTE (5)
+        profissaoId: 2,
+      };
+
+      const reconciliado = reconciliarCargoUnicoFuncionario(empDivergente, profissoes);
+      expect(reconciliado.role).toBe('GERENTE');
+      expect(reconciliado.profissaoId).toBe(mapearRoleParaProfissaoId('GERENTE', profissoes));
+      expect(reconciliado.profissaoId).toBe(5);
+    });
+
+    it('updateEmployee ignora profissaoId divergente e mantém sincronizado com o role de Funcionários', () => {
+      const emp = service.organization().employees.find((e) => e.role === 'SOLICITANTE');
+      expect(emp).toBeDefined();
+      if (!emp) return;
+      service.updateEmployee(emp.id, {
+        role: 'DIRETOR',
+        profissaoId: 2, // tentativa de injetar profissaoId divergente
+      });
+
+      const atualizado = service.organization().employees.find((e) => e.id === emp.id);
+      expect(atualizado?.role).toBe('DIRETOR');
+      expect(atualizado?.profissaoId).toBe(1); // Diretor prevalece sobre profissaoId 2
+    });
+
+    it('validarConflitoSodProfissao e validarConflitoPapelDelegacao aplicam SoD com base no papel único', () => {
+      expect(
+        validarConflitoSodProfissao(['dashboard', 'solicitacoes', 'minhas_aprovacoes'], 'GERENTE'),
+      ).toContain('Conflito de Segregação de Funções (SoD)');
+
+      expect(
+        validarConflitoSodProfissao(['dashboard', 'minhas_aprovacoes'], 'SOLICITANTE'),
+      ).toContain('Solicitante');
+
+      expect(
+        validarConflitoSodProfissao(['dashboard', 'solicitacoes'], 'AUDITOR'),
+      ).toContain('Auditor');
+
+      expect(
+        validarConflitoSodProfissao(['dashboard', 'minhas_aprovacoes', 'meus_fluxos'], 'GERENTE'),
+      ).toBeNull();
+
+      const resInvalido = validarConflitoPapelDelegacao(
+        { id: '1', email: 'dir@startop.com.br', role: 'DIRETOR' },
+        { id: '2', email: 'sol@startop.com.br', role: 'SOLICITANTE' },
+      );
+      expect(resInvalido.valido).toBe(false);
+
+      const resValido = validarConflitoPapelDelegacao(
+        { id: '1', email: 'dir@startop.com.br', role: 'DIRETOR' },
+        { id: '3', email: 'ger@startop.com.br', role: 'GERENTE' },
+      );
+      expect(resValido.valido).toBe(true);
+    });
+  });
+
+  describe('#116: getDepartmentMembers com filtro, paginação e isolamento RNF07', () => {
+    it('retorna membros do departamento com nome, cargo, papel e unidade', () => {
+      const res = service.getDepartmentMembers('dep-op', { page: 1, limit: 2 });
+      expect(res.tenantId).toBe('startop');
+      expect(res.departmentId).toBe('dep-op');
+      expect(res.total).toBeGreaterThanOrEqual(3);
+      expect(res.items).toHaveLength(2);
+      expect(res.items[0].fullName).toBeTruthy();
+      expect(res.items[0].jobTitle).toBeTruthy();
+      expect(res.items[0].role).toBeTruthy();
+      expect(res.items[0].unit).toBeTruthy();
+    });
+
+    it('bloqueia consulta de membros de outra organização (RNF07)', () => {
+      service.syncSessionContext({
+        email: 'mariana.alves@startop.com.br',
+        tenantId: 'startop',
+        role: 'DIRETOR_CFO',
+      });
+      expect(() =>
+        service.getDepartmentMembers('nag-dep-dir', { tenantId: 'nagoya-corp' }),
+      ).toThrow(/RNF07/);
     });
   });
 });

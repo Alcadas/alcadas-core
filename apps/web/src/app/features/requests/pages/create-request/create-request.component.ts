@@ -139,6 +139,11 @@ export class CreateRequestComponent {
     return this.requestsService.calculateSuggestedWorkflow(val, ccId, cat);
   });
 
+  /** Categoria escolhida, com cor e ícone para destacar a relação categoria → fluxo (#119). */
+  readonly selectedCategory = computed(() =>
+    this.requestsService.categories.find((c) => c.id === this.formCategoria()),
+  );
+
   goBack(): void {
     this.router.navigate(['/solicitacoes']);
   }

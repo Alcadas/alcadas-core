@@ -12,6 +12,7 @@ import { AuthSession, AuthUser, LoginCredentials } from './auth.models';
 import { lerClaimsDoJwt } from './jwt';
 
 const CHAVE_SESSAO = 'alcadas.sessao';
+const ID_USUARIO_DESENVOLVEDOR = 'dev-master';
 /** Renova o ID token quando faltar menos que isso para expirar. */
 const MARGEM_DE_RENOVACAO_MS = 60_000;
 
@@ -45,6 +46,8 @@ export class AuthService {
     const sessao = this.sessao();
     return sessao ? usuarioDoToken(sessao.idToken) : null;
   });
+  /** Sessão aberta pelo acesso de desenvolvedor (`loginAsDeveloper`). */
+  readonly isDeveloper = computed(() => this.currentUser()?.id === ID_USUARIO_DESENVOLVEDOR);
 
   login(credenciais: LoginCredentials): Observable<AuthUser> {
     const emailLimpo = credenciais.email.trim().toLowerCase();
@@ -59,29 +62,31 @@ export class AuthService {
       return of(this.loginAsDeveloper());
     }
 
-    // 1. Verifica se é uma conta de Cliente / Funcionário gerenciada no SaaS Multi-Tenant
-    const contaTenant = this.settingsService.findAccountByEmail(emailLimpo);
-    if (contaTenant) {
-      if (contaTenant.tenant.status === 'SUSPENSO') {
-        return throwError(
-          () => new Error('O acesso desta empresa encontra-se temporariamente suspenso.'),
-        );
-      }
-      if (contaTenant.employee.status === 'INATIVO') {
-        return throwError(
-          () =>
-            new Error(
-              'Esta conta de colaborador está inativa. Contate o gestor da sua empresa.',
-            ),
-        );
-      }
-      const senhaEsperada = contaTenant.employee.password || '123456';
-      if (credenciais.password !== senhaEsperada) {
-        return throwError(() => new Error('E-mail ou senha incorretos.'));
-      }
-      const usuario = this.loginWithTenantAccount(emailLimpo);
-      if (usuario) {
-        return of(usuario);
+    // 1. Em desenvolvimento/testes locais, permite autenticar contas mock do SaaS Multi-Tenant
+    if (!this.config.production) {
+      const contaTenant = this.settingsService.findAccountByEmail(emailLimpo);
+      if (contaTenant) {
+        if (contaTenant.tenant.status === 'SUSPENSO') {
+          return throwError(
+            () => new Error('O acesso desta empresa encontra-se temporariamente suspenso.'),
+          );
+        }
+        if (contaTenant.employee.status === 'INATIVO') {
+          return throwError(
+            () =>
+              new Error(
+                'Esta conta de colaborador está inativa. Contate o gestor da sua empresa.',
+              ),
+          );
+        }
+        const senhaEsperada = contaTenant.employee.password || '123456';
+        if (credenciais.password !== senhaEsperada) {
+          return throwError(() => new Error('E-mail ou senha incorretos.'));
+        }
+        const usuario = this.loginWithTenantAccount(emailLimpo);
+        if (usuario) {
+          return of(usuario);
+        }
       }
     }
 
@@ -368,8 +373,8 @@ function criarTokenDesenvolvedor(): string {
   const agora = Math.floor(Date.now() / 1000);
   const cabecalho = codificarBase64Url({ alg: 'none', typ: 'JWT' });
   const corpo = codificarBase64Url({
-    user_id: 'dev-master',
-    sub: 'dev-master',
+    user_id: ID_USUARIO_DESENVOLVEDOR,
+    sub: ID_USUARIO_DESENVOLVEDOR,
     email: 'dev@alcadas.com',
     name: 'Desenvolvedor',
     role: 'SUPER_USER',

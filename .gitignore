@@ -60,6 +60,7 @@ firestore-debug.log
 *service-account*.json
 firebase-adminsdk*.json
 alcadas-api-key*.json
+backups/
 
 .agents/
 SKILLS.md

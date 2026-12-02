@@ -33,14 +33,6 @@ export interface MenuItem {
   subItems?: SubMenuItem[];
 }
 
-export interface DepartmentItem {
-  id: string;
-  code: string;
-  name: string;
-  color: string;
-  isPinned: boolean;
-}
-
 @Component({
   selector: 'app-sidebar',
   standalone: true,
@@ -57,9 +49,7 @@ export class SidebarComponent {
   protected readonly sidebarService = inject(SidebarService);
 
   readonly isCollapsed = this.sidebarService.isCollapsed;
-  readonly searchQuery = signal('');
   readonly isTenantDropdownOpen = signal(false);
-  private readonly pinnedIds = signal<Record<string, boolean>>({});
 
   // Sincroniza a aba ativa diretamente com a URL da rota
   private readonly currentUrl = toSignal(
@@ -150,17 +140,6 @@ export class SidebarComponent {
       );
   });
 
-  readonly departments = computed<DepartmentItem[]>(() => {
-    const pinned = this.pinnedIds();
-    return this.settingsService.organization().departments.map((d, idx) => ({
-      id: d.id,
-      code: d.code.slice(0, 2).toUpperCase(),
-      name: d.name,
-      color: d.color || '#644EF3',
-      isPinned: pinned[d.id] ?? idx < 3,
-    }));
-  });
-
   readonly isDev = computed(() => {
     const email = (
       this.authService.currentUser()?.email || this.settingsService.activeUserEmail()
@@ -169,9 +148,6 @@ export class SidebarComponent {
     return email === 'dev@alcadas.com' || id === 'dev-master';
   });
 
-  readonly canManageDepartments = computed(() => {
-    return this.settingsService.currentUserAllowedFeatures().includes('organizacao');
-  });
 
   readonly userRoleDisplay = computed(() => {
     if (this.isDev()) {
@@ -260,15 +236,6 @@ export class SidebarComponent {
   selectSubItem(subItem: SubMenuItem, event: Event): void {
     event.stopPropagation();
     void this.router.navigate([subItem.route]);
-  }
-
-  togglePin(id: string, event: Event): void {
-    event.stopPropagation();
-    const current = this.departments().find((d) => d.id === id)?.isPinned ?? false;
-    this.pinnedIds.update((prev) => ({
-      ...prev,
-      [id]: !current,
-    }));
   }
 
   logout(): void {

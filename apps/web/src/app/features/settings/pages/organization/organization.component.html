@@ -7,13 +7,11 @@
         style="background: linear-gradient(135deg, #644ef3 0%, #4338ca 100%)"
         aria-hidden="true"
       >
-        <span class="material-symbols-rounded">domain</span>
+        <span class="material-symbols-rounded">{{ header().icon }}</span>
       </div>
       <div class="identity-titles">
-        <h1>Organização & Empresa · {{ org().tradeName }}</h1>
-        <p>
-          Ambiente isolado da empresa (<code>tenant: {{ settingsService.activeTenantId() }}</code>) — gerencie dados fiscais, departamentos, funcionários e políticas.
-        </p>
+        <h1>{{ header().title }} · {{ org().tradeName }}</h1>
+        <p>{{ header().description }}</p>
       </div>
     </div>
 
@@ -27,46 +25,6 @@
     </div>
   </header>
 
-  <!-- 2. Barra de Abas Horizontais com Underline -->
-  <nav class="settings-tabs-nav" aria-label="Abas da organização">
-    <button
-      type="button"
-      class="settings-tab-btn"
-      [class.active]="activeTab() === 'company'"
-      (click)="selectTab('company')"
-    >
-      <span>Empresa & Fiscal</span>
-    </button>
-
-    <button
-      type="button"
-      class="settings-tab-btn"
-      [class.active]="activeTab() === 'departments'"
-      (click)="selectTab('departments')"
-    >
-      <span>Departamentos & Centros de Custo</span>
-      <span class="tab-badge">{{ org().departments.length }}</span>
-    </button>
-
-    <button
-      type="button"
-      class="settings-tab-btn"
-      [class.active]="activeTab() === 'employees'"
-      (click)="selectTab('employees')"
-    >
-      <span>Funcionários & Colaboradores</span>
-      <span class="tab-badge">{{ org().employees.length }}</span>
-    </button>
-
-    <button
-      type="button"
-      class="settings-tab-btn"
-      [class.active]="activeTab() === 'policies'"
-      (click)="selectTab('policies')"
-    >
-      <span>Políticas do Projeto</span>
-    </button>
-  </nav>
 
   <!-- ===================================================================== -->
   <!-- ABA 1: DADOS DA EMPRESA & ENDEREÇO FISCAL                             -->
@@ -202,8 +160,16 @@
                 <input
                   id="corporatePhone"
                   class="settings-input"
+                  type="tel"
+                  inputmode="tel"
                   formControlName="corporatePhone"
+                  placeholder="+55 (11) 4002-8922"
+                  (input)="maskCorporatePhone()"
+                  [class.invalid]="companyForm.controls.corporatePhone.touched && companyForm.controls.corporatePhone.invalid"
                 />
+                @if (companyForm.controls.corporatePhone.touched && companyForm.controls.corporatePhone.invalid) {
+                  <span class="field-error">Telefone com DDD, só números.</span>
+                }
               </div>
             </div>
           </div>
@@ -292,7 +258,7 @@
       </section>
 
       <div class="settings-actions-bar">
-        <div class="actions-left">
+        <div class="actions-group">
           <button type="submit" class="btn-settings primary">
             <span class="material-symbols-rounded">check</span>
             <span>Salvar dados da empresa</span>
@@ -317,113 +283,126 @@
             Estruture as áreas da empresa que originam solicitações e possuem tetos orçamentários próprios.
           </p>
         </div>
-        @if (!isAddingDepartment()) {
-          <button
-            type="button"
-            class="btn-settings primary"
-            (click)="openNewDepartmentForm()"
-          >
-            <span class="material-symbols-rounded">add</span>
-            <span>Registrar Departamento</span>
-          </button>
-        }
+        <button
+          type="button"
+          class="btn-settings primary"
+          (click)="openNewDepartmentForm()"
+        >
+          <span class="material-symbols-rounded">add</span>
+          <span>Registrar Departamento</span>
+        </button>
       </div>
 
-      <!-- Painel de Criação / Edição de Departamento -->
+      <!-- Pop-up de Criação / Edição de Departamento -->
       @if (isAddingDepartment()) {
-        <form
-          class="inline-editor-card"
-          [formGroup]="deptForm"
-          (ngSubmit)="saveDepartment()"
-          novalidate
-        >
-          <div class="editor-card-head">
-            <h3>
-              {{ editingDepartmentId() ? 'Editar Departamento' : 'Novo Departamento & Centro de Custo' }}
-            </h3>
-            <button type="button" class="btn-settings ghost" (click)="cancelDepartmentForm()">
-              Cancelar
-            </button>
-          </div>
+        <div class="confirm-backdrop" role="presentation" (click)="cancelDepartmentForm()">
+          <form
+            #departmentDialog
+            class="inline-editor-card form-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="department-dialog-title"
+            tabindex="-1"
+            [formGroup]="deptForm"
+            (ngSubmit)="saveDepartment()"
+            (click)="$event.stopPropagation()"
+            (keydown.escape)="cancelDepartmentForm()"
+            novalidate
+          >
+            <div class="editor-card-head">
+              <h3 id="department-dialog-title">
+                {{ editingDepartmentId() ? 'Editar Departamento' : 'Novo Departamento & Centro de Custo' }}
+              </h3>
+              <button
+                type="button"
+                class="btn-settings ghost"
+                aria-label="Fechar"
+                title="Fechar"
+                (click)="cancelDepartmentForm()"
+              >
+                <span class="material-symbols-rounded">close</span>
+              </button>
+            </div>
 
-          <div class="settings-subgrid">
-            <div class="col-1 sub-field">
-              <label for="deptCode">Sigla *</label>
-              <input
-                id="deptCode"
-                class="settings-input"
-                formControlName="code"
-                placeholder="Ex: FIN"
-                maxlength="5"
-              />
-            </div>
-            <div class="col-3 sub-field">
-              <label for="deptName">Nome do Departamento *</label>
-              <input
-                id="deptName"
-                class="settings-input"
-                formControlName="name"
-                placeholder="Ex: Recursos Humanos & Gente"
-              />
-            </div>
-            <div class="col-2 sub-field">
-              <label for="deptCc">Centro de Custo *</label>
-              <input
-                id="deptCc"
-                class="settings-input"
-                formControlName="costCenter"
-                placeholder="Ex: CC-601"
-              />
-            </div>
-            <div class="col-2 sub-field">
-              <label for="deptBudget">Orçamento Mensal (R$) *</label>
-              <input
-                id="deptBudget"
-                type="number"
-                class="settings-input"
-                formControlName="monthlyBudget"
-              />
-            </div>
-            <div class="col-3 sub-field">
-              <label for="deptManager">Gestor Responsável *</label>
-              <input
-                id="deptManager"
-                class="settings-input"
-                formControlName="managerName"
-                placeholder="Ex: Fernanda Oliveira"
-              />
-            </div>
-            <div class="col-1 sub-field">
-              <span class="sub-field-caption">Cor</span>
-              <div class="mini-color-row">
-                @for (c of deptColors; track c) {
-                  <button
-                    type="button"
-                    class="mini-color-dot"
-                    [style.background-color]="c"
-                    [class.active]="deptForm.controls.color.value === c"
-                    [attr.aria-label]="'Selecionar cor ' + c"
-                    (click)="deptForm.controls.color.setValue(c)"
-                  ></button>
-                }
+            <div class="settings-subgrid">
+              <div class="col-1 sub-field">
+                <label for="deptCode">Sigla *</label>
+                <input
+                  id="deptCode"
+                  class="settings-input"
+                  formControlName="code"
+                  placeholder="Ex: FIN"
+                  maxlength="5"
+                />
+              </div>
+              <div class="col-3 sub-field">
+                <label for="deptName">Nome do Departamento *</label>
+                <input
+                  id="deptName"
+                  class="settings-input"
+                  formControlName="name"
+                  placeholder="Ex: Recursos Humanos & Gente"
+                />
+              </div>
+              <div class="col-2 sub-field">
+                <label for="deptCc">Centro de Custo *</label>
+                <input
+                  id="deptCc"
+                  class="settings-input"
+                  formControlName="costCenter"
+                  placeholder="Ex: CC-601"
+                />
+              </div>
+              <div class="col-2 sub-field">
+                <label for="deptBudget">Orçamento Mensal (R$) *</label>
+                <input
+                  id="deptBudget"
+                  type="number"
+                  class="settings-input"
+                  formControlName="monthlyBudget"
+                />
+              </div>
+              <div class="col-3 sub-field">
+                <label for="deptManager">Gestor Responsável *</label>
+                <input
+                  id="deptManager"
+                  class="settings-input"
+                  formControlName="managerName"
+                  placeholder="Ex: Fernanda Oliveira"
+                />
+              </div>
+              <div class="col-1 sub-field">
+                <span class="sub-field-caption">Cor</span>
+                <div class="mini-color-row">
+                  @for (c of deptColors; track c) {
+                    <button
+                      type="button"
+                      class="mini-color-dot"
+                      [style.background-color]="c"
+                      [class.active]="deptForm.controls.color.value === c"
+                      [attr.aria-label]="'Selecionar cor ' + c"
+                      (click)="deptForm.controls.color.setValue(c)"
+                    ></button>
+                  }
+                </div>
               </div>
             </div>
-          </div>
 
-          @if (deptError()) {
-            <span class="field-error">{{ deptError() }}</span>
-          }
+            @if (deptError()) {
+              <span class="field-error">{{ deptError() }}</span>
+            }
 
-          <div class="editor-card-foot">
-            <button type="button" class="btn-settings" (click)="cancelDepartmentForm()">
-              Cancelar
-            </button>
-            <button type="submit" class="btn-settings primary">
-              <span class="material-symbols-rounded">check</span>
-              <span>{{ editingDepartmentId() ? 'Salvar Alterações' : 'Confirmar Registro' }}</span>
-            </button>
-          </div>
-        </form>
+            <div class="editor-card-foot">
+              <button type="submit" class="btn-settings primary">
+                <span class="material-symbols-rounded">check</span>
+                <span>{{ editingDepartmentId() ? 'Salvar Alterações' : 'Confirmar Registro' }}</span>
+              </button>
+              <button type="button" class="btn-settings" (click)="cancelDepartmentForm()">
+                Cancelar
+              </button>
+            </div>
+          </form>
+        </div>
       }
 
       <!-- Lista de Departamentos -->
@@ -479,7 +458,7 @@
                   <button
                     type="button"
                     class="btn-settings danger"
-                    (click)="deleteDepartment(dept.id); $event.stopPropagation()"
+                    (click)="askDeleteDepartment(dept); $event.stopPropagation()"
                   >
                     Remover
                   </button>
@@ -489,51 +468,112 @@
 
             <!-- Colaboradores que fazem parte deste departamento -->
             @if (expandedDepartmentId() === dept.id) {
-              <div class="dept-expanded-panel">
+              @let membersPage = getDepartmentMembersPaginated(dept.id);
+              @let totalAllMembers = getDepartmentEmployees(dept.id).length;
+              <div class="dept-expanded-panel" data-testid="dept-expanded-panel">
                 <div class="panel-header">
                   <div class="panel-header-title">
                     <span class="material-symbols-rounded">group</span>
-                    <span>Colaboradores em {{ dept.name }} ({{ getDepartmentEmployees(dept.id).length }})</span>
+                    <span>Colaboradores em {{ dept.name }} ({{ totalAllMembers }})</span>
                   </div>
                   <button
                     type="button"
                     class="btn-settings-link"
-                    (click)="openNewEmployeeForm(); employeeForm.controls.departmentId.setValue(dept.id); selectTab('employees')"
+                    (click)="addEmployeeToDepartment(dept.id)"
                   >
                     <span class="material-symbols-rounded">person_add</span>
                     <span>Adicionar colaborador neste departamento</span>
                   </button>
                 </div>
 
-                @if (getDepartmentEmployees(dept.id).length > 0) {
-                  <div class="dept-members-grid">
-                    @for (emp of getDepartmentEmployees(dept.id); track emp.id) {
-                      <div class="dept-member-card">
-                        <span class="member-avatar">{{ employeeInitials(emp.fullName) }}</span>
-                        <div class="member-info">
-                          <strong class="member-name">{{ emp.fullName }}</strong>
-                          <span class="member-job">{{ emp.jobTitle }}</span>
-                          <span class="member-email">{{ emp.email }}</span>
+                @if (totalAllMembers > 0) {
+                  <div class="dept-members-filters">
+                    <input
+                      type="text"
+                      class="settings-input dept-member-search"
+                      placeholder="Filtrar membro por nome, cargo, papel ou unidade..."
+                      [ngModel]="deptMemberSearch()"
+                      (ngModelChange)="setDeptMemberSearch($event)"
+                      aria-label="Filtrar membros do departamento"
+                    />
+                    <select
+                      class="settings-select dept-member-filter-select"
+                      [ngModel]="deptMemberUnitFilter()"
+                      (ngModelChange)="setDeptMemberUnitFilter($event)"
+                      aria-label="Filtrar membros por unidade"
+                    >
+                      <option value="TODAS">Todas as unidades</option>
+                      @for (u of getDepartmentAvailableUnits(dept); track u) {
+                        <option [value]="u">{{ u }}</option>
+                      }
+                    </select>
+                  </div>
+
+                  @if (membersPage.items.length > 0) {
+                    <div class="dept-members-grid" data-testid="dept-members-grid">
+                      @for (emp of membersPage.items; track emp.id) {
+                        <div class="dept-member-card" data-testid="dept-member-card">
+                          <span class="member-avatar">{{ employeeInitials(emp.fullName) }}</span>
+                          <div class="member-info">
+                            <strong class="member-name" data-testid="member-name">{{ emp.fullName }}</strong>
+                            <span class="member-job" data-testid="member-job">{{ emp.jobTitle }}</span>
+                            <span class="member-unit" data-testid="member-unit">
+                              <span class="material-symbols-rounded" style="font-size: 13px; vertical-align: middle">location_on</span>
+                              {{ emp.unit }}
+                            </span>
+                            <span class="member-email">{{ emp.email }}</span>
+                          </div>
+                          <div class="member-badge-col">
+                            <span class="role-pill" data-testid="member-role">{{ emp.role }}</span>
+                            <span class="limit-info">
+                              {{ emp.approvalLimit > 0 ? formatCurrency(emp.approvalLimit) : 'Sem alçada' }}
+                            </span>
+                          </div>
+                          <button
+                            type="button"
+                            class="btn-settings ghost"
+                            title="Editar este colaborador"
+                            (click)="editMemberById(emp.id)"
+                          >
+                            <span class="material-symbols-rounded" style="font-size: 18px">edit</span>
+                          </button>
                         </div>
-                        <div class="member-badge-col">
-                          <span class="role-pill">{{ emp.role }}</span>
-                          <span class="limit-info">
-                            {{ emp.approvalLimit > 0 ? formatCurrency(emp.approvalLimit) : 'Sem alçada' }}
-                          </span>
+                      }
+                    </div>
+
+                    @if (membersPage.totalPages > 1) {
+                      <div class="dept-members-pagination" data-testid="dept-members-pagination">
+                        <span class="pagination-summary">
+                          Página {{ membersPage.page }} de {{ membersPage.totalPages }} ({{ membersPage.total }} membro(s))
+                        </span>
+                        <div class="pagination-buttons">
+                          <button
+                            type="button"
+                            class="btn-settings ghost"
+                            [disabled]="membersPage.page <= 1"
+                            (click)="changeDeptMemberPage(membersPage.page - 1, membersPage.totalPages)"
+                          >
+                            Anterior
+                          </button>
+                          <button
+                            type="button"
+                            class="btn-settings ghost"
+                            [disabled]="membersPage.page >= membersPage.totalPages"
+                            (click)="changeDeptMemberPage(membersPage.page + 1, membersPage.totalPages)"
+                          >
+                            Próxima
+                          </button>
                         </div>
-                        <button
-                          type="button"
-                          class="btn-settings ghost"
-                          title="Editar este colaborador"
-                          (click)="editEmployee(emp); selectTab('employees')"
-                        >
-                          <span class="material-symbols-rounded" style="font-size: 18px">edit</span>
-                        </button>
                       </div>
                     }
-                  </div>
+                  } @else {
+                    <div class="dept-empty-members" data-testid="dept-empty-members">
+                      <span class="material-symbols-rounded">search_off</span>
+                      <span>Nenhum membro encontrado para o filtro selecionado neste departamento.</span>
+                    </div>
+                  }
                 } @else {
-                  <div class="dept-empty-members">
+                  <div class="dept-empty-members" data-testid="dept-empty-members">
                     <span class="material-symbols-rounded">group_off</span>
                     <span>Nenhum colaborador alocado neste departamento ainda.</span>
                   </div>
@@ -562,155 +602,169 @@
             Registre colaboradores, atribua seus departamentos, cargos e limites individuais de alçada.
           </p>
         </div>
-        @if (!isEmployeeFormOpen()) {
-          <div style="display: flex; gap: 0.5rem; flex-wrap: wrap">
-            <a
-              routerLink="/configuracoes/delegacoes"
-              class="btn-settings"
-              style="text-decoration: none"
-              title="Controlar quais telas e ferramentas cada profissão e funcionário pode acessar"
-            >
-              <span class="material-symbols-rounded">admin_panel_settings</span>
-              <span>Controlar Acessos em Delegações</span>
-            </a>
-            <button
-              type="button"
-              class="btn-settings primary"
-              (click)="openNewEmployeeForm()"
-            >
-              <span class="material-symbols-rounded">person_add</span>
-              <span>Registrar Funcionário</span>
-            </button>
-          </div>
-        }
+        <div style="display: flex; gap: 0.5rem; flex-wrap: wrap">
+          <button
+            type="button"
+            class="btn-settings primary"
+            (click)="openNewEmployeeForm()"
+          >
+            <span class="material-symbols-rounded">person_add</span>
+            <span>Registrar Funcionário</span>
+          </button>
+        </div>
       </div>
 
-      <!-- Painel de Registro / Edição de Funcionário -->
+      <!-- Pop-up de Registro / Edição de Funcionário -->
       @if (isEmployeeFormOpen()) {
-        <form
-          class="inline-editor-card"
-          [formGroup]="employeeForm"
-          (ngSubmit)="saveEmployee()"
-          novalidate
-        >
-          <div class="editor-card-head">
-            <h3>
-              {{ editingEmployeeId() ? 'Editar Cadastro do Funcionário' : 'Registrar Novo Funcionário na Empresa' }}
-            </h3>
-            <button type="button" class="btn-settings ghost" (click)="cancelEmployeeForm()">
-              Cancelar
-            </button>
-          </div>
-
-          <div class="settings-subgrid">
-            <div class="col-1 sub-field">
-              <label for="empCode">Matrícula *</label>
-              <input
-                id="empCode"
-                class="settings-input"
-                formControlName="employeeCode"
-              />
-            </div>
-            <div class="col-3 sub-field">
-              <label for="empName">Nome Completo *</label>
-              <input
-                id="empName"
-                class="settings-input"
-                formControlName="fullName"
-                placeholder="Ex: Lucas Gabriel Ferreira"
-              />
-            </div>
-            <div class="col-2 sub-field">
-              <label for="empEmail">E-mail Corporativo *</label>
-              <input
-                id="empEmail"
-                type="email"
-                class="settings-input"
-                formControlName="email"
-                placeholder="nome@empresa.com.br"
-              />
+        <div class="confirm-backdrop" role="presentation" (click)="cancelEmployeeForm()">
+          <form
+            #employeeDialog
+            class="inline-editor-card form-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="employee-dialog-title"
+            tabindex="-1"
+            [formGroup]="employeeForm"
+            (ngSubmit)="saveEmployee()"
+            (click)="$event.stopPropagation()"
+            (keydown.escape)="cancelEmployeeForm()"
+            novalidate
+          >
+            <div class="editor-card-head">
+              <h3 id="employee-dialog-title">
+                {{ editingEmployeeId() ? 'Editar Cadastro do Funcionário' : 'Registrar Novo Funcionário na Empresa' }}
+              </h3>
+              <button
+                type="button"
+                class="btn-settings ghost"
+                aria-label="Fechar"
+                title="Fechar"
+                (click)="cancelEmployeeForm()"
+              >
+                <span class="material-symbols-rounded">close</span>
+              </button>
             </div>
 
-            <div class="col-2 sub-field">
-              <label for="empPhone">Telefone / WhatsApp</label>
-              <input
-                id="empPhone"
-                class="settings-input"
-                formControlName="phone"
-                placeholder="+55 (11) 99999-0000"
-              />
-            </div>
-            <div class="col-2 sub-field">
-              <label for="empJob">Cargo / Função *</label>
-              <input
-                id="empJob"
-                class="settings-input"
-                formControlName="jobTitle"
-                placeholder="Ex: Coordenador de Compras"
-              />
-            </div>
-            <div class="col-2 sub-field">
-              <label for="empDept">Departamento *</label>
-              <select id="empDept" class="settings-select" formControlName="departmentId">
-                @for (d of org().departments; track d.id) {
-                  <option [value]="d.id">{{ d.name }} ({{ d.costCenter }})</option>
+            <div class="settings-subgrid">
+              <div class="col-1 sub-field">
+                <label for="empCode">Matrícula *</label>
+                <input
+                  id="empCode"
+                  class="settings-input"
+                  formControlName="employeeCode"
+                />
+              </div>
+              <div class="col-3 sub-field">
+                <label for="empName">Nome Completo *</label>
+                <input
+                  id="empName"
+                  class="settings-input"
+                  formControlName="fullName"
+                  placeholder="Ex: Lucas Gabriel Ferreira"
+                />
+              </div>
+              <div class="col-2 sub-field">
+                <label for="empEmail">E-mail Corporativo *</label>
+                <input
+                  id="empEmail"
+                  type="email"
+                  class="settings-input"
+                  formControlName="email"
+                  placeholder="nome@empresa.com.br"
+                />
+              </div>
+
+              <div class="col-2 sub-field">
+                <label for="empPhone">Telefone / WhatsApp</label>
+                <input
+                  id="empPhone"
+                  class="settings-input"
+                  type="tel"
+                  inputmode="tel"
+                  formControlName="phone"
+                  placeholder="+55 (11) 99999-0000"
+                  (input)="maskEmployeePhone()"
+                  [class.invalid]="employeeForm.controls.phone.touched && employeeForm.controls.phone.invalid"
+                />
+                @if (employeeForm.controls.phone.touched && employeeForm.controls.phone.invalid) {
+                  <span class="field-error">Telefone com DDD, só números.</span>
                 }
-              </select>
+              </div>
+              <div class="col-2 sub-field">
+                <label for="empJob">Cargo / Função *</label>
+                <input
+                  id="empJob"
+                  class="settings-input"
+                  formControlName="jobTitle"
+                  placeholder="Ex: Coordenador de Compras"
+                />
+              </div>
+              <div class="col-2 sub-field">
+                <label for="empDept">Departamento *</label>
+                <select id="empDept" class="settings-select" formControlName="departmentId">
+                  @for (d of org().departments; track d.id) {
+                    <option [value]="d.id">{{ d.name }} ({{ d.costCenter }})</option>
+                  }
+                </select>
+              </div>
+
+              <div class="col-2 sub-field">
+                <label for="empRole">Papel de Governança (RBAC) *</label>
+                <select id="empRole" class="settings-select" formControlName="role">
+                  @for (r of employeeRoles; track r.value) {
+                    <option [value]="r.value">{{ r.label }}</option>
+                  }
+                </select>
+              </div>
+              <div class="col-2 sub-field">
+                <label for="empLimit">Teto de Alçada Individual (R$) *</label>
+                <input
+                  id="empLimit"
+                  type="number"
+                  class="settings-input"
+                  formControlName="approvalLimit"
+                />
+              </div>
+              <div class="col-2 sub-field">
+                <label for="empStatus">Status do Vínculo *</label>
+                <select id="empStatus" class="settings-select" formControlName="status">
+                  <option value="ATIVO">Ativo</option>
+                  <option value="FERIAS">Em Férias / Ausente</option>
+                  <option value="INATIVO">Inativo / Bloqueado</option>
+                </select>
+              </div>
+              <div class="col-2 sub-field">
+                <label for="empPass">
+                  {{ editingEmployeeId() ? 'Nova senha (opcional)' : 'Senha de Acesso ao Sistema *' }}
+                </label>
+                <input
+                  id="empPass"
+                  type="password"
+                  class="settings-input"
+                  autocomplete="new-password"
+                  [ngModel]="employeePassword()"
+                  [ngModelOptions]="{ standalone: true }"
+                  (ngModelChange)="employeePassword.set($event)"
+                  [placeholder]="editingEmployeeId() ? 'Deixe em branco para manter a senha atual' : 'Senha inicial'"
+                />
+              </div>
             </div>
 
-            <div class="col-2 sub-field">
-              <label for="empRole">Papel de Governança (RBAC) *</label>
-              <select id="empRole" class="settings-select" formControlName="role">
-                @for (r of employeeRoles; track r.value) {
-                  <option [value]="r.value">{{ r.label }}</option>
-                }
-              </select>
-            </div>
-            <div class="col-2 sub-field">
-              <label for="empLimit">Teto de Alçada Individual (R$) *</label>
-              <input
-                id="empLimit"
-                type="number"
-                class="settings-input"
-                formControlName="approvalLimit"
-              />
-            </div>
-            <div class="col-2 sub-field">
-              <label for="empStatus">Status do Vínculo *</label>
-              <select id="empStatus" class="settings-select" formControlName="status">
-                <option value="ATIVO">Ativo</option>
-                <option value="FERIAS">Em Férias / Ausente</option>
-                <option value="INATIVO">Inativo / Bloqueado</option>
-              </select>
-            </div>
-            <div class="col-2 sub-field">
-              <label for="empPass">Senha de Acesso ao Sistema *</label>
-              <input
-                id="empPass"
-                type="text"
-                class="settings-input"
-                [ngModel]="employeePassword()"
-                [ngModelOptions]="{ standalone: true }"
-                (ngModelChange)="employeePassword.set($event)"
-                placeholder="Ex: 123456"
-              />
-            </div>
-          </div>
+            @if (employeeError()) {
+              <span class="field-error">{{ employeeError() }}</span>
+            }
 
-          @if (employeeError()) {
-            <span class="field-error">{{ employeeError() }}</span>
-          }
-
-          <div class="editor-card-foot">
-            <button type="button" class="btn-settings" (click)="cancelEmployeeForm()">
-              Cancelar
-            </button>
-            <button type="submit" class="btn-settings primary">
-              <span class="material-symbols-rounded">check</span>
-              <span>{{ editingEmployeeId() ? 'Salvar Alterações' : 'Registrar Funcionário' }}</span>
-            </button>
-          </div>
-        </form>
+            <div class="editor-card-foot">
+              <button type="submit" class="btn-settings primary">
+                <span class="material-symbols-rounded">check</span>
+                <span>{{ editingEmployeeId() ? 'Salvar Alterações' : 'Registrar Funcionário' }}</span>
+              </button>
+              <button type="button" class="btn-settings" (click)="cancelEmployeeForm()">
+                Cancelar
+              </button>
+            </div>
+          </form>
+        </div>
       }
 
       <!-- Barra de Busca e Filtro por Departamento -->
@@ -783,7 +837,7 @@
                 <button
                   type="button"
                   class="btn-settings danger"
-                  (click)="deleteEmployee(emp.id)"
+                  (click)="askDeleteEmployee(emp)"
                 >
                   Remover
                 </button>
@@ -983,7 +1037,7 @@
       </section>
 
       <div class="settings-actions-bar">
-        <div class="actions-left">
+        <div class="actions-group">
           <button type="submit" class="btn-settings primary">
             <span class="material-symbols-rounded">verified_user</span>
             <span>Salvar políticas do projeto</span>
@@ -991,5 +1045,42 @@
         </div>
       </div>
     </form>
+  }
+
+  <!-- Confirmação antes de remover departamento ou funcionário -->
+  @if (pendingRemoval(); as pending) {
+    <div class="confirm-backdrop" role="presentation" (click)="cancelRemoval()">
+      <div
+        #confirmDialog
+        class="confirm-dialog"
+        role="alertdialog"
+        aria-modal="true"
+        aria-labelledby="confirm-removal-title"
+        aria-describedby="confirm-removal-desc"
+        tabindex="-1"
+        (click)="$event.stopPropagation()"
+        (keydown.escape)="cancelRemoval()"
+      >
+        <span class="material-symbols-rounded confirm-icon" aria-hidden="true">delete</span>
+        <h2 id="confirm-removal-title">
+          {{ pending.kind === 'department' ? 'Remover este departamento?' : 'Remover este funcionário?' }}
+        </h2>
+        <p id="confirm-removal-desc">
+          <strong>{{ pending.name }}</strong> será removido{{ pending.kind === 'department' ? '' : ' do quadro' }}.
+          Essa ação não pode ser desfeita.
+        </p>
+        @if (pending.kind === 'department' && pending.linkedEmployees > 0) {
+          <p class="confirm-warning" data-testid="confirm-linked-warning">
+            {{ pending.linkedEmployees }} colaborador(es) deste departamento ficarão sem departamento.
+          </p>
+        }
+        <div class="confirm-actions">
+          <button type="button" class="btn-settings" (click)="cancelRemoval()">Cancelar</button>
+          <button type="button" class="btn-settings danger" data-testid="confirm-removal" (click)="confirmRemoval()">
+            Remover
+          </button>
+        </div>
+      </div>
+    </div>
   }
 </div>

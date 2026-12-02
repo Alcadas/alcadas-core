@@ -28,7 +28,8 @@ export interface TabTutorialGuide {
   }[];
 }
 
-const STORAGE_KEY_WELCOME_SEEN = 'alcadas_has_seen_welcome_v1';
+/** Lista das pessoas (empresa:id) que já viram o boas-vindas neste navegador. */
+const STORAGE_KEY_WELCOME_SEEN = 'alcadas_welcome_seen_users_v2';
 const STORAGE_KEY_COMPLETED_TOURS = 'alcadas_completed_tours_v1';
 
 @Injectable({
@@ -186,16 +187,6 @@ export class TourService {
         icon: 'rule',
         position: 'bottom',
         actionHint: 'Ative ou desative regras corporativas a qualquer momento.',
-      },
-      {
-        targetSelector: '[data-tour="sidebar-departments"]',
-        route: '/dashboard',
-        title: 'Departamentos & Centros de Custo',
-        description: 'Visualize os departamentos ativos (TI, Marketing, RH, Financeiro) e fixe seus centros de custo preferidos para acompanhar o consumo com facilidade.',
-        badge: 'Organização',
-        icon: 'group',
-        position: 'right',
-        actionHint: 'Clique no ícone de alfinete para fixar ou desafixar.',
       },
       {
         targetSelector: '.btn-tutorials-help',
@@ -563,25 +554,25 @@ export class TourService {
     organizacao: [
       {
         targetSelector: '.page-header-tier1, .settings-identity-header',
-        route: '/configuracoes/organizacao',
-        title: 'Quadro da Organização & Empresa',
-        description: 'Gerencie os pilares cadastrais da sua empresa: dados corporativos, departamentos com centros de custo e colaboradores.',
+        route: '/configuracoes/empresa',
+        title: 'Gestão corporativa',
+        description: 'Cadastre os dados da empresa, os departamentos com seus centros de custo e os funcionários.',
         badge: 'Governança Corporativa',
         icon: 'domain',
         position: 'bottom',
       },
       {
-        targetSelector: '.settings-tabs-nav',
-        route: '/configuracoes/organizacao',
-        title: 'Abas Organizacionais',
-        description: 'Navegue entre "Dados da Empresa", "Departamentos & Centros de Custo", "Funcionários & Alçadas" e "Políticas de Projeto".',
-        badge: 'Navegação em Abas',
-        icon: 'tab',
-        position: 'bottom',
+        targetSelector: '.settings-subnav',
+        route: '/configuracoes/empresa',
+        title: 'Uma tela para cada assunto',
+        description: 'Use o menu de Configurações para ir direto a Empresa, Departamentos, Funcionários, Acessos e delegações ou Políticas de alçada.',
+        badge: 'Navegação',
+        icon: 'menu',
+        position: 'right',
       },
       {
         targetSelector: '.org-items-list',
-        route: '/configuracoes/organizacao',
+        route: '/configuracoes/departamentos',
         title: 'Departamentos e Equipe Vinculada',
         description: 'Clique em qualquer departamento para expandir e ver quais colaboradores fazem parte dele, seus cargos e limites de aprovação.',
         badge: 'Visualização Expansível',
@@ -591,23 +582,31 @@ export class TourService {
     ],
   };
 
-  constructor() {
-    this.checkInitialWelcomeState();
+  /** Pessoa a quem o boas-vindas está sendo oferecido; é ela que fica marcada como "já viu". */
+  private welcomeUserKey: string | null = null;
+  private welcomeTimer: ReturnType<typeof setTimeout> | undefined;
+
+  /**
+   * Oferece o boas-vindas uma única vez para cada pessoa (#109). `userKey` identifica a pessoa
+   * (empresa + id), então outra conta no mesmo navegador também recebe o seu.
+   */
+  offerWelcomeTo(userKey: string): void {
+    this.cancelWelcomeOffer();
+    if (!userKey || this.hasSeenWelcome(userKey)) return;
+    this.welcomeUserKey = userKey;
+    // Aguarda breve inicialização da UI antes de exibir o welcome modal
+    this.welcomeTimer = setTimeout(() => this.showWelcomeModal.set(true), 600);
   }
 
-  private checkInitialWelcomeState(): void {
-    if (typeof window === 'undefined') return;
-    try {
-      const hasSeen = localStorage.getItem(STORAGE_KEY_WELCOME_SEEN);
-      if (!hasSeen) {
-        // Aguarda breve inicialização da UI antes de exibir o welcome modal
-        setTimeout(() => {
-          this.showWelcomeModal.set(true);
-        }, 600);
-      }
-    } catch {
-      // Ignora erro de acesso ao localStorage
-    }
+  /** Cancela um boas-vindas ainda não exibido (ex.: logout antes dos 600 ms). */
+  cancelWelcomeOffer(): void {
+    clearTimeout(this.welcomeTimer);
+    this.welcomeTimer = undefined;
+    this.welcomeUserKey = null;
+  }
+
+  hasSeenWelcome(userKey: string): boolean {
+    return this.readWelcomeSeenUsers().includes(userKey);
   }
 
   openWelcomeModal(): void {
@@ -616,12 +615,25 @@ export class TourService {
 
   dismissWelcomeModal(neverShowAgain = true): void {
     this.showWelcomeModal.set(false);
-    if (neverShowAgain && typeof window !== 'undefined') {
-      try {
-        localStorage.setItem(STORAGE_KEY_WELCOME_SEEN, 'true');
-      } catch {
-        // Ignora
+    const userKey = this.welcomeUserKey;
+    if (!neverShowAgain || !userKey || typeof window === 'undefined') return;
+    try {
+      const vistos = this.readWelcomeSeenUsers();
+      if (!vistos.includes(userKey)) {
+        localStorage.setItem(STORAGE_KEY_WELCOME_SEEN, JSON.stringify([...vistos, userKey]));
       }
+    } catch {
+      // Ignora
+    }
+  }
+
+  private readWelcomeSeenUsers(): string[] {
+    if (typeof window === 'undefined') return [];
+    try {
+      const lista: unknown = JSON.parse(localStorage.getItem(STORAGE_KEY_WELCOME_SEEN) ?? '[]');
+      return Array.isArray(lista) ? lista.filter((v): v is string => typeof v === 'string') : [];
+    } catch {
+      return [];
     }
   }
 
@@ -637,7 +649,7 @@ export class TourService {
     else if (url.includes('/solicitacoes')) this.startTour('solicitacoes');
     else if (url.includes('/alcadas/regras')) this.startTour('minhas-regras');
     else if (url.includes('/alcadas')) this.startTour('meus-fluxos');
-    else if (url.includes('/configuracoes/organizacao') || url.includes('/organizacao')) this.startTour('organizacao');
+    else if (['/organizacao', '/empresa', '/departamentos', '/funcionarios', '/politicas'].some((p) => url.includes(`/configuracoes${p}`))) this.startTour('organizacao');
     else if (url.includes('/dashboard')) this.startTour('dashboard');
     else this.startTour('onboarding');
   }
@@ -748,7 +760,7 @@ export class TourService {
   }
 
   navigateToTutorials(): void {
-    this.dismissWelcomeModal(false);
+    this.dismissWelcomeModal(true);
     void this.router.navigate(['/tutoriais']);
   }
 }

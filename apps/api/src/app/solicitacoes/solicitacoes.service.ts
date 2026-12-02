@@ -1,11 +1,14 @@
 import { Injectable, Inject, Optional, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { v4 as uuidv4 } from 'uuid';
+import { AuditoriaService } from '../auditoria/auditoria.service';
 import { CriarSolicitacaoDto } from './dto/criar-solicitacao.dto';
 import { SolicitacaoValidator } from './solicitacao.validator';
+import { RiscosService } from './riscos.service';
 import { TrilhaAuditoria } from './trilha';
 import { FiltroListagem, ISolicitacoesRepository, SOLICITACOES_REPOSITORY } from './solicitacoes.repository';
 import { FirestoreService } from '../database/firestore.service';
 import { UsuarioAutenticado } from '../auth/usuario-autenticado';
+import { OrigemFluxo, resolverFluxoPorCategoria } from '@alcadas-core/models';
 
 @Injectable()
 export class SolicitacoesService {
@@ -13,6 +16,8 @@ export class SolicitacoesService {
     private readonly validador: SolicitacaoValidator,
     @Inject(SOLICITACOES_REPOSITORY) private readonly repository: ISolicitacoesRepository,
     @Optional() private readonly firestore?: FirestoreService,
+    @Optional() private readonly riscos?: RiscosService,
+    @Optional() private readonly auditoria?: AuditoriaService,
   ) {}
 
   async avaliarFluxoCompativel(tenantId: string, dto: CriarSolicitacaoDto): Promise<{
@@ -22,39 +27,30 @@ export class SolicitacoesService {
     etapaAtual: number;
     aprovadorEsperadoPapel: string;
     aprovadorEsperadoNivel: 'N1' | 'N2' | 'N3';
+    origemFluxo: OrigemFluxo;
     violouTeto?: boolean;
     tetoMaximo?: number;
   }> {
-    // 1. Se o dto já trouxe fluxoId explícito do catálogo do frontend
-    if (dto.fluxoId && dto.fluxoNome) {
-      const totalEtapas = dto.valor > 5000 ? 3 : dto.valor > 1000 ? 2 : 1;
-      return {
-        fluxoId: dto.fluxoId,
-        fluxoNome: dto.fluxoNome,
-        totalEtapas,
-        etapaAtual: 1,
-        aprovadorEsperadoPapel: 'APROVADOR_N1',
-        aprovadorEsperadoNivel: 'N1',
-      };
-    }
-
-    // 2. Busca fluxos ativos customizados salvos no Firestore do tenant
+    // 1. A categoria escolhida decide o fluxo (#119). O fluxoId/fluxoNome enviados pelo
+    //    cliente são ignorados: quem escolhe o fluxo (e o teto) é a regra do tenant.
     if (this.firestore) {
       try {
         const workflows = await this.firestore.listTenantCollection<Record<string, unknown>>(
           tenantId,
           'workflows',
         );
-        const ativo = workflows.find((w) => {
-          if (w['status'] !== 'ACTIVE') return false;
-          const config = (w['config'] as Record<string, unknown>) ?? {};
-          if (config['costCenter'] && config['costCenter'] === dto.centroCustoId) return true;
-          if (config['category'] && config['category'] === dto.categoria) return true;
-          return true;
+        const centro = (dto.centroCustoId || '').toLowerCase().trim();
+        const { fluxo: ativo } = resolverFluxoPorCategoria(workflows, dto.categoria, (w) => {
+          if (!centro) return false;
+          return ['locationOrCenter', 'department', 'costCenter']
+            .map((campo) => String(w[campo] ?? '').toLowerCase())
+            .some((valor) => valor.includes(centro));
         });
 
         if (ativo) {
-          const ceiling = typeof ativo['ceilingAmount'] === 'number' ? ativo['ceilingAmount'] : Infinity;
+          const ceiling = typeof ativo['ceilingAmount'] === 'number' && ativo['ceilingAmount'] > 0
+            ? ativo['ceilingAmount']
+            : Infinity;
           const violouTeto = dto.valor > ceiling;
           const totalEtapas = Array.isArray(ativo['steps']) && ativo['steps'].length > 1
             ? ativo['steps'].length
@@ -62,6 +58,7 @@ export class SolicitacoesService {
           return {
             fluxoId: String(ativo['id'] ?? 'wf-custom'),
             fluxoNome: String(ativo['title'] ?? 'Fluxo Customizado de Alçada'),
+            origemFluxo: 'CATEGORIA',
             totalEtapas,
             etapaAtual: 1,
             aprovadorEsperadoPapel: 'APROVADOR_N1',
@@ -75,7 +72,8 @@ export class SolicitacoesService {
       }
     }
 
-    // 3. Esteira padrão do sistema por faixas de alçada (N1: <= 1.000, N2: <= 5.000, N3: > 5.000)
+    // 2. Categoria sem fluxo ativo: a solicitação segue a esteira padrão (não é bloqueada).
+    //    Faixas de alçada: N1 <= 1.000, N2 <= 5.000, N3 > 5.000.
     if (dto.valor <= 1000) {
       return {
         fluxoId: 'tier-n1',
@@ -84,6 +82,7 @@ export class SolicitacoesService {
         etapaAtual: 1,
         aprovadorEsperadoPapel: 'APROVADOR_N1',
         aprovadorEsperadoNivel: 'N1',
+        origemFluxo: 'PADRAO',
       };
     }
 
@@ -95,6 +94,7 @@ export class SolicitacoesService {
         etapaAtual: 1,
         aprovadorEsperadoPapel: 'APROVADOR_N1',
         aprovadorEsperadoNivel: 'N1',
+        origemFluxo: 'PADRAO',
       };
     }
 
@@ -105,6 +105,7 @@ export class SolicitacoesService {
       etapaAtual: 1,
       aprovadorEsperadoPapel: 'APROVADOR_N1',
       aprovadorEsperadoNivel: 'N1',
+      origemFluxo: 'PADRAO',
     };
   }
 
@@ -139,10 +140,27 @@ export class SolicitacoesService {
     const fluxo = await this.avaliarFluxoCompativel(tenantId, dto);
     const solicitacaoId = `sol-${uuidv4().substring(0, 8)}`;
     const agora = new Date().toISOString();
-    const status = fluxo.violouTeto ? 'EM_AJUSTE' : 'PENDENTE';
-    const alertaRisco = fluxo.violouTeto
-      ? `Teto de alçada excedido para o fluxo ${fluxo.fluxoNome}. Valor solicitado: ${dto.valor}, limite máximo: ${fluxo.tetoMaximo}.`
+    const avaliacaoRisco = this.riscos
+      ? await this.riscos.avaliar({
+          tenantId,
+          centroCustoId: dto.centroCustoId,
+          categoria: dto.categoria,
+          valor: dto.valor,
+          fornecedor: dto.fornecedor ?? null,
+        })
       : null;
+
+    const status = fluxo.violouTeto ? 'EM_AJUSTE' : 'PENDENTE';
+    const alertasCombinados: string[] = [];
+    if (fluxo.violouTeto) {
+      alertasCombinados.push(
+        `Teto de alçada excedido para o fluxo ${fluxo.fluxoNome}. Valor solicitado: ${dto.valor}, limite máximo: ${fluxo.tetoMaximo}.`,
+      );
+    }
+    if (avaliacaoRisco?.alertaRisco) {
+      alertasCombinados.push(avaliacaoRisco.alertaRisco);
+    }
+    const alertaRisco = alertasCombinados.length > 0 ? alertasCombinados.join(' | ') : null;
 
     const solicitacao = {
       id: solicitacaoId,
@@ -157,9 +175,13 @@ export class SolicitacoesService {
       fornecedor: dto.fornecedor || null,
       status,
       alertaRisco,
+      splitSuspected: avaliacaoRisco?.splitSuspected ?? false,
+      suspiciousDuplicate: avaliacaoRisco?.suspiciousDuplicate ?? false,
+      somaJanela30Dias: avaliacaoRisco?.somaJanela30Dias ?? dto.valor,
       versao: 1,
       fluxoId: fluxo.fluxoId,
       fluxoNome: fluxo.fluxoNome,
+      origemFluxo: fluxo.origemFluxo,
       totalEtapas: fluxo.totalEtapas,
       etapaAtual: fluxo.etapaAtual,
       aprovadorEsperadoPapel: fluxo.aprovadorEsperadoPapel,
@@ -177,6 +199,43 @@ export class SolicitacoesService {
     }, solicitanteId, agora);
 
     await this.repository.salvarComTrilha(solicitacao, eloTrilha);
+
+    // Registra elos preventivos na trilha criptográfica SHA-256 (RF05 / RF06)
+    if (this.auditoria && avaliacaoRisco?.splitSuspected) {
+      await this.auditoria.recordEvent({
+        tenantId,
+        requestId: solicitacaoId,
+        tipoEvento: 'BLOQUEIO_FRACIONAMENTO',
+        authorId: solicitanteId,
+        authorRole: 'SOLICITANTE',
+        payload: {
+          solicitacaoId,
+          centroCustoId: dto.centroCustoId,
+          categoria: dto.categoria,
+          valorSolicitacao: dto.valor,
+          somaJanela30Dias: avaliacaoRisco.somaJanela30Dias,
+          tetoReferencia: avaliacaoRisco.tetoReferencia,
+          solicitacoesNaJanela30d: avaliacaoRisco.solicitacoesNaJanela30d,
+        },
+      });
+    }
+
+    if (this.auditoria && avaliacaoRisco?.suspiciousDuplicate) {
+      await this.auditoria.recordEvent({
+        tenantId,
+        requestId: solicitacaoId,
+        tipoEvento: 'ALERTA_DUPLICIDADE',
+        authorId: solicitanteId,
+        authorRole: 'SOLICITANTE',
+        payload: {
+          solicitacaoId,
+          centroCustoId: dto.centroCustoId,
+          valor: dto.valor,
+          fornecedor: dto.fornecedor ?? null,
+          duplicataDeId: avaliacaoRisco.duplicataDeId,
+        },
+      });
+    }
 
     return solicitacao;
   }

@@ -7,6 +7,7 @@ import { eloDaApi, solicitacaoDaApi, tetoDaApi } from '../../../core/testing/api
 import { CONFIG_DE_TESTE } from '../../../core/testing/test-config';
 import { RequestItem, RequestStatusChangeEvent } from '../requests.models';
 import { RequestsService } from './requests.service';
+import { SettingsService } from '../../settings/services/settings.service';
 
 describe('RequestsService', () => {
   let service: RequestsService;
@@ -69,6 +70,87 @@ describe('RequestsService', () => {
 
     expect(service.loadState()).toBe('erro');
     expect(service.loadError()).toBe('Firestore indisponível.');
+  });
+
+  describe('API acordando (cold start do Render)', () => {
+    const URL = '/api/solicitacoes?page=1&limit=50';
+    const responderComplementares = () => {
+      http.expectOne('/api/centros-custo').flush([]);
+      http.expectOne('/api/alcadas/tetos').flush([]);
+    };
+
+    beforeEach(() => jest.useFakeTimers());
+    afterEach(() => jest.useRealTimers());
+
+    it('avisa da demora depois de 3s e limpa o aviso quando a lista chega', () => {
+      service.load();
+      expect(service.demorando()).toBe(false);
+
+      jest.advanceTimersByTime(3_000);
+      expect(service.demorando()).toBe(true);
+      expect(service.loadState()).toBe('carregando');
+
+      responderCarga();
+      expect(service.demorando()).toBe(false);
+      expect(service.loadState()).toBe('pronto');
+    });
+
+    it('repete a busca quando a API ainda não responde e carrega sem virar erro', () => {
+      service.load();
+      responderComplementares();
+      http.expectOne(URL).error(new ProgressEvent('error')); // status 0: API dormindo
+      expect(service.loadState()).toBe('carregando');
+
+      jest.advanceTimersByTime(5_000);
+      http.expectOne(URL).flush({}, { status: 503, statusText: 'Service Unavailable' });
+      expect(service.loadState()).toBe('carregando');
+
+      jest.advanceTimersByTime(5_000);
+      http.expectOne(URL).flush([solicitacaoDaApi()]);
+      expect(service.loadState()).toBe('pronto');
+      expect(service.requests()).toHaveLength(1);
+    });
+
+    it('cancela a tentativa que passa de 90s e tenta de novo', () => {
+      service.load();
+      responderComplementares();
+      const primeira = http.expectOne(URL);
+
+      jest.advanceTimersByTime(90_000);
+      expect(primeira.cancelled).toBe(true);
+      expect(service.loadState()).toBe('carregando');
+
+      jest.advanceTimersByTime(5_000);
+      http.expectOne(URL).flush([solicitacaoDaApi()]);
+      expect(service.loadState()).toBe('pronto');
+    });
+
+    it('mostra o erro só depois de esgotar as 3 tentativas', () => {
+      service.load();
+      responderComplementares();
+      http.expectOne(URL).error(new ProgressEvent('error'));
+      jest.advanceTimersByTime(5_000);
+      http.expectOne(URL).error(new ProgressEvent('error'));
+      jest.advanceTimersByTime(5_000);
+      http.expectOne(URL).error(new ProgressEvent('error'));
+
+      expect(service.loadState()).toBe('erro');
+      expect(service.loadError()).toContain('conectar à API');
+      expect(service.demorando()).toBe(false);
+      jest.advanceTimersByTime(60_000);
+      http.expectNone(URL);
+    });
+
+    it('"Tentar novamente" cancela a carga anterior em vez de duplicar', () => {
+      service.load();
+      const anterior = http.expectOne(URL);
+      responderComplementares();
+
+      service.load();
+      expect(anterior.cancelled).toBe(true);
+      responderCarga();
+      expect(service.loadState()).toBe('pronto');
+    });
   });
 
   it('T01: cria a solicitação e coloca no topo da lista', () => {
@@ -306,6 +388,41 @@ describe('RequestsService', () => {
       expect(atualizada?.fluxoDestinado.etapaAtualNumero).toBe(3);
       expect(atualizada?.fluxoDestinado.etapas[1].status).toBe('CONCLUIDA');
       expect(atualizada?.fluxoDestinado.etapas[2].status).toBe('EM_ANALISE');
+    });
+  });
+
+  describe('#116: aprovação alimenta "Últimas Deliberações Assinadas"', () => {
+    beforeEach(() => localStorage.clear());
+    afterEach(() => localStorage.clear());
+
+    it('assina com o nome e cargo de quem está logado e registra no histórico do perfil', () => {
+      const settings = TestBed.inject(SettingsService);
+      settings.updateUserProfile({ fullName: 'Ana Clara Guimarães', jobTitle: 'Diretora Financeira' });
+
+      service.load();
+      responderCarga([solicitacaoDaApi({ id: 'sol-001', codigo: '#SOL-001', status: 'PENDENTE' })]);
+      const solicitacao = service.requests()[0];
+
+      expect(service.approveRequest('sol-001', 'data:image/png;base64,rubrica')).toBe(true);
+
+      const etapaAssinada = service.requests()[0].fluxoDestinado.etapas.find((e) => e.assinatura);
+      expect(etapaAssinada?.assinatura?.signatario).toBe('Ana Clara Guimarães');
+      expect(etapaAssinada?.assinatura?.cargo).toBe('Diretora Financeira');
+
+      const [registro] = settings.userProfile().recentApprovals;
+      expect(registro).toMatchObject({
+        code: '#SOL-001',
+        title: solicitacao.titulo,
+        amount: solicitacao.valor,
+        action: 'APROVADA',
+        hash: etapaAssinada?.assinatura?.hashSha256,
+      });
+    });
+
+    it('não registra nada quando a solicitação não existe', () => {
+      const settings = TestBed.inject(SettingsService);
+      expect(service.approveRequest('nao-existe')).toBe(false);
+      expect(settings.userProfile().recentApprovals).toEqual([]);
     });
   });
 });

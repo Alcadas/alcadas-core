@@ -6,9 +6,10 @@ import {
   ReactiveFormsModule,
   Validators,
 } from '@angular/forms';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { SettingsService } from '../../services/settings.service';
 import { formatCpf } from '../../validators/cnpj.validator';
+import { formatPhone, phoneValidator } from '../../validators/phone.validator';
 
 export type ProfileTabType = 'details' | 'contacts' | 'authority' | 'history';
 
@@ -23,7 +24,12 @@ export class ProfileComponent {
   private readonly fb = inject(FormBuilder);
   readonly settingsService = inject(SettingsService);
 
-  readonly activeTab = signal<ProfileTabType>('details');
+  private readonly route = inject(ActivatedRoute);
+
+  /** Seções exibidas: "Meus dados" (detalhes + contatos) ou "Minha alçada" (alçada + histórico). */
+  readonly sections: ProfileTabType[] =
+    (this.route.snapshot.data['sections'] as ProfileTabType[] | undefined) ?? ['details', 'contacts'];
+  readonly isAuthorityPage = this.sections.includes('authority');
   readonly savedFeedback = signal(false);
   readonly newContactEmail = signal('');
   readonly emailError = signal('');
@@ -70,20 +76,24 @@ export class ProfileComponent {
     cpf: [this.user().cpf, Validators.required],
     bio: [this.user().bio],
     email: [this.user().email, [Validators.required, Validators.email]],
-    phone: [this.user().phone, Validators.required],
+    phone: [this.user().phone, [Validators.required, phoneValidator]],
     location: [this.user().location],
     timezone: [this.user().timezone],
     signatureStyle: [this.user().signatureStyle],
   });
 
-  selectTab(tab: ProfileTabType): void {
-    this.activeTab.set(tab);
-    this.savedFeedback.set(false);
+  showSection(section: ProfileTabType): boolean {
+    return this.sections.includes(section);
   }
 
   selectAvatarColor(color: string): void {
     this.settingsService.updateUserProfile({ avatarColor: color });
     this.savedFeedback.set(true);
+  }
+
+  maskPhone(): void {
+    const ctrl = this.form.controls.phone;
+    ctrl.setValue(formatPhone(ctrl.value), { emitEvent: false });
   }
 
   maskUserCpf(): void {

@@ -1,11 +1,12 @@
 import { Component, effect, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { Router, RouterLink } from '@angular/router';
+import { RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth/auth.service';
 import {
   SettingsService,
   mapearProfissaoParaRole,
   mapearRoleParaProfissaoId,
+  validarConflitoSodProfissao,
 } from '../settings/services/settings.service';
 import { OrganizationDepartment } from '../settings/models/organization.model';
 
@@ -45,7 +46,7 @@ const FUNCIONALIDADES: Funcionalidade[] = [
   { chave: 'trilha', label: 'Trilha Criptográfica' },
   { chave: 'motor_riscos', label: 'Motor de Riscos' },
   { chave: 'delegacoes', label: 'Delegações & SoD' },
-  { chave: 'organizacao', label: 'Organização & Empresa' },
+  { chave: 'organizacao', label: 'Gestão corporativa' },
 ];
 
 const CLASSES_BADGE = ['cor-1', 'cor-2', 'cor-3', 'cor-4', 'cor-5'];
@@ -64,19 +65,13 @@ const ITENS_POR_PAGINA = 6;
             <span class="material-symbols-rounded">admin_panel_settings</span>
           </div>
           <div class="header-titles">
-            <h1>Delegações & Controle de Acesso · {{ nomeEmpresaAtiva }}</h1>
+            <h1>Acessos e delegações · {{ nomeEmpresaAtiva }}</h1>
             <p>
               Controle quais telas e ferramentas cada profissão e funcionário da empresa (<code>tenant: {{ tenantAtivoId }}</code>) pode acessar.
             </p>
           </div>
         </div>
 
-        <div class="header-actions-group">
-          <a routerLink="/configuracoes/organizacao" class="btn-primario" style="text-decoration: none">
-            <span class="material-symbols-rounded" style="font-size: 18px">domain</span>
-            <span>Gerenciar Funcionários no Quadro</span>
-          </a>
-        </div>
       </header>
 
       <div class="page-content">
@@ -153,7 +148,7 @@ const ITENS_POR_PAGINA = 6;
           <div>
             <h3>Funcionários da Empresa e Controle de Acesso</h3>
             <p>
-              Vincule cada funcionário de <strong>{{ nomeEmpresaAtiva }}</strong> a uma função/profissão para definir as ferramentas liberadas e credenciais de login.
+              Consulte o papel de cada funcionário definido na área de Funcionários de <strong>{{ nomeEmpresaAtiva }}</strong> e as ferramentas liberadas.
             </p>
           </div>
           <span class="contador">{{ perfis.length }} funcionários</span>
@@ -169,7 +164,6 @@ const ITENS_POR_PAGINA = 6;
                   <th>Funcionário</th>
                   <th>E-mail de Login</th>
                   <th>Departamento</th>
-                  <th>Senha</th>
                   <th>Profissão / Nível de Acesso</th>
                   <th class="col-acoes">Ações</th>
                 </tr>
@@ -190,37 +184,24 @@ const ITENS_POR_PAGINA = 6;
                     </td>
                     <td><code>{{ perfil.email }}</code></td>
                     <td>{{ perfil.departamento || 'Geral' }}</td>
-                    <td><code>{{ perfil.senha || '123456' }}</code></td>
                     <td>
-                      <select
-                        class="select-profissao-inline"
-                        [ngModel]="perfil.profissaoId"
-                        (ngModelChange)="trocarProfissaoDireto(perfil, $event)"
-                        aria-label="Alterar profissão do funcionário"
+                      <span
+                        [class]="'badge ' + classeDaProfissao(perfil.profissaoId)"
+                        data-testid="badge-papel-funcionario"
+                        title="Cargo/papel definido na tela de Funcionários"
                       >
-                        @for (prof of profissoes; track prof.id) {
-                          <option [ngValue]="prof.id">{{ prof.nome }}</option>
-                        }
-                      </select>
+                        {{ nomeDaProfissao(perfil.profissaoId) }}
+                      </span>
                     </td>
                     <td class="col-acoes">
-                      @if (authService) {
-                        <button
-                          type="button"
-                          class="btn-icone"
-                          title="Testar acesso / Entrar como este funcionário"
-                          (click)="simularAcessoPerfil(perfil)"
-                        >
-                          <span class="material-symbols-rounded">login</span>
-                        </button>
-                      }
                       <button type="button" class="btn-icone" title="Ver permissões" (click)="abrirVisualizacao(perfil)">
                         <span class="material-symbols-rounded">visibility</span>
                       </button>
                       <a
-                        routerLink="/configuracoes/organizacao"
+                        routerLink="/configuracoes/funcionarios"
+                        [queryParams]="{ editar: perfil.employeeId }"
                         class="btn-icone"
-                        title="Gerenciar funcionário na Organização"
+                        title="Editar funcionário"
                         style="text-decoration: none; display: inline-flex; align-items: center; justify-content: center;"
                       >
                         <span class="material-symbols-rounded">edit</span>
@@ -463,6 +444,9 @@ const ITENS_POR_PAGINA = 6;
       gap: 1rem;
       flex-wrap: wrap;
     }
+    /* Texto encolhe para o botão de ação ficar sempre à direita, mesmo quando quebra linha. */
+    .card-titulo > div { flex: 1 1 320px; min-width: 0; }
+    .card-titulo > button { flex-shrink: 0; margin-left: auto; }
     h3 { margin: 0 0 0.25rem; color: #0f172a; font-size: 1.05rem; font-weight: 700; }
     p { margin: 0; color: #64748b; font-size: 0.85rem; }
     .contador {
@@ -616,8 +600,7 @@ const ITENS_POR_PAGINA = 6;
 })
 export class DelegationsComponent {
   private readonly settingsService = inject(SettingsService);
-  private readonly router = inject(Router);
-  protected readonly authService = inject(AuthService, { optional: true });
+  private readonly authService = inject(AuthService, { optional: true });
 
   funcionalidades = FUNCIONALIDADES;
   profissoes: Profissao[] = [];
@@ -686,7 +669,7 @@ export class DelegationsComponent {
       employeeId: emp.id,
       nome: emp.fullName,
       email: emp.email,
-      profissaoId: emp.profissaoId ?? mapearRoleParaProfissaoId(emp.role, profs),
+      profissaoId: mapearRoleParaProfissaoId(emp.role, profs),
       departamento: emp.departmentName,
       departamentoId: emp.departmentId,
       cargo: emp.jobTitle,
@@ -742,15 +725,25 @@ export class DelegationsComponent {
   }
 
   alternarFuncionalidade(prof: Profissao, chave: string): void {
-    this.profissoes = this.profissoes.map((p) => {
-      if (p.id !== prof.id) {
-        return p;
-      }
-      if (p.funcionalidades.includes(chave)) {
-        return { ...p, funcionalidades: p.funcionalidades.filter((c) => c !== chave) };
-      }
-      return { ...p, funcionalidades: [...p.funcionalidades, chave] };
-    });
+    const alvo = this.profissoes.find((p) => p.id === prof.id);
+    if (!alvo) return;
+    const novasFuncionalidades = alvo.funcionalidades.includes(chave)
+      ? alvo.funcionalidades.filter((c) => c !== chave)
+      : [...alvo.funcionalidades, chave];
+
+    const conflitoSod = validarConflitoSodProfissao(
+      novasFuncionalidades,
+      mapearProfissaoParaRole(alvo.nome),
+    );
+    if (conflitoSod) {
+      this.erro = conflitoSod;
+      return;
+    }
+
+    this.erro = '';
+    this.profissoes = this.profissoes.map((p) =>
+      p.id === prof.id ? { ...p, funcionalidades: novasFuncionalidades } : p,
+    );
     this.settingsService.updateActiveProfissoes(this.profissoes);
     this.exibirFeedback(`Permissões da profissão "${prof.nome}" atualizadas para a empresa.`);
   }
@@ -795,6 +788,15 @@ export class DelegationsComponent {
     );
     if (repetida) {
       this.erro = 'Já existe uma profissão com esse nome.';
+      return;
+    }
+
+    const conflitoSod = validarConflitoSodProfissao(
+      this.checksDoForm,
+      mapearProfissaoParaRole(nomeLimpo),
+    );
+    if (conflitoSod) {
+      this.erro = conflitoSod;
       return;
     }
 
@@ -859,30 +861,23 @@ export class DelegationsComponent {
 
   // ---------- Tabela de pessoas: ações ----------
 
-  trocarProfissaoDireto(perfil: Perfil, novaProfissaoId: number): void {
-    const idNum = Number(novaProfissaoId);
-    perfil.profissaoId = idNum;
-    const nomeProf = this.nomeDaProfissao(idNum);
-    const novoRole = mapearProfissaoParaRole(nomeProf);
-
-    if (perfil.employeeId) {
-      this.settingsService.updateEmployee(perfil.employeeId, {
-        profissaoId: idNum,
-        role: novoRole,
-      });
-      this.exibirFeedback(
-        `Acesso de ${perfil.nome} alterado para "${nomeProf}" na empresa ${this.nomeEmpresaAtiva}.`,
-      );
-    }
+  trocarProfissaoDireto(perfil?: Perfil, novaProfissaoId?: number): void {
+    void perfil;
+    void novaProfissaoId;
+    this.erro =
+      'O cargo/papel do funcionário é editável apenas na área de Funcionários (Organização).';
   }
 
-  simularAcessoPerfil(perfil: Perfil): void {
-    if (!this.authService) return;
-    const usuario = this.authService.loginWithTenantAccount(perfil.email);
-    if (usuario) {
-      const rota = this.settingsService.getFirstAllowedRouteForCurrentUser();
-      void this.router.navigate([rota]);
-    }
+  validarDelegacaoEntreFuncionarios(
+    deleganteIdOuEmail: string,
+    delegadoIdOuEmail: string,
+  ): { valido: boolean; motivo?: string } {
+    const resultado = this.settingsService.validarDelegacaoEntreFuncionarios(
+      deleganteIdOuEmail,
+      delegadoIdOuEmail,
+    );
+    this.erro = resultado.valido ? '' : (resultado.motivo ?? '');
+    return resultado;
   }
 
   abrirNovoPerfil(): void {
@@ -973,12 +968,10 @@ export class DelegationsComponent {
     } else {
       const alvo = this.perfis.find((p) => p.id === this.editandoPerfilId);
       if (alvo?.employeeId) {
+        // O cargo/papel é gerenciado exclusivamente na área de Funcionários (#114)
         this.settingsService.updateEmployee(alvo.employeeId, {
           fullName: nomeLimpo,
           email: emailLimpo,
-          jobTitle: this.cargoPerfil.trim() || alvo.cargo || nomeProf,
-          role: roleMapeado,
-          profissaoId: idDaProfissao,
           password: this.senhaPerfil.trim() || '123456',
           departmentId: deptEscolhido?.id ?? alvo.departamentoId ?? 'dep-geral',
           departmentName: deptEscolhido?.name ?? alvo.departamento ?? 'Geral',

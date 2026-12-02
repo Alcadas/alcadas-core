@@ -6,9 +6,10 @@ import {
   EloAuditoriaDto,
   SolicitacaoResponseDto,
 } from '@alcadas-core/models';
-import { Observable, Subject, Subscription, catchError, forkJoin, map, of, tap, timer } from 'rxjs';
+import { Observable, Subject, Subscription, catchError, finalize, forkJoin, map, of, tap, throwError, timer } from 'rxjs';
 import { AuthService } from '../../../core/auth/auth.service';
 import { APP_CONFIG } from '../../../core/config/app-config';
+import { LIMIAR_DE_DEMORA_MS, aguardarApiAcordar } from '../../../core/http/api-acordando';
 import { mensagemDeErroDaApi } from '../../../core/http/api-error';
 import { SettingsService } from '../../settings/services/settings.service';
 import { avaliarSolicitacaoNoFluxo } from '../../limits/services/limits-workflow.utils';
@@ -269,6 +270,9 @@ export class RequestsService {
   private readonly _tiers = signal<ApprovalTier[]>([]);
   private readonly _loadState = signal<LoadState>('carregando');
   private readonly _loadError = signal<string | null>(null);
+  /** Verdadeiro quando a carga passa de {@link LIMIAR_DE_DEMORA_MS} — em geral, a API acordando. */
+  private readonly _demorando = signal(false);
+  private cargaSubscription: Subscription | null = null;
 
   private readonly _statusEvents = new Subject<RequestStatusChangeEvent>();
   readonly statusEvents$ = this._statusEvents.asObservable();
@@ -334,6 +338,7 @@ export class RequestsService {
   readonly tiers = this._tiers.asReadonly();
   readonly loadState = this._loadState.asReadonly();
   readonly loadError = this._loadError.asReadonly();
+  readonly demorando = this._demorando.asReadonly();
 
   readonly stats = computed<RequestStats>(() => calcularIndicadores(this._requests()));
 
@@ -381,32 +386,51 @@ export class RequestsService {
       return;
     }
 
+    // "Tentar novamente" ou um novo acesso à tela cancelam a carga anterior em vez de somá-la.
+    this.cargaSubscription?.unsubscribe();
     this._loadState.set('carregando');
     this._loadError.set(null);
+    this._demorando.set(false);
+    const avisoDeDemora = timer(LIMIAR_DE_DEMORA_MS).subscribe(() => this._demorando.set(true));
 
-    forkJoin({
-      solicitacoes: this.http.get<SolicitacaoResponseDto[]>(`${this.apiBaseUrl}/solicitacoes`, {
-        params: { page: 1, limit: TAMANHO_DA_PAGINA_DA_API },
-      }),
-      centros: this.http.get<CostCenter[]>(`${this.apiBaseUrl}/centros-custo`).pipe(catchError(() => of([]))),
-      tetos: this.http.get<ApprovalTier[]>(`${this.apiBaseUrl}/alcadas/tetos`).pipe(catchError(() => of([]))),
-    }).subscribe({
-      next: ({ solicitacoes, centros, tetos }) => {
-        if (centros.length > 0) {
-          this._costCenters.set(centros.map((c) => ({ id: c.id, code: c.code, nome: c.name })));
-        } else if (this._costCenters().length === 0) {
-          this.syncCostCentersFromOrganization();
-        }
-        this._tiers.set(tetos);
-        this._requests.set(solicitacoes.map((dto) => paraRequestItem(dto, this.contexto())));
-        salvarRequestsNoStorage(this._requests());
-        this._loadState.set('pronto');
-      },
-      error: (erro: unknown) => {
-        this._loadError.set(mensagemDeErroDaApi(erro));
-        this._loadState.set('erro');
-      },
-    });
+    this.cargaSubscription = forkJoin({
+      solicitacoes: this.http
+        .get<SolicitacaoResponseDto[]>(`${this.apiBaseUrl}/solicitacoes`, {
+          params: { page: 1, limit: TAMANHO_DA_PAGINA_DA_API },
+        })
+        .pipe(aguardarApiAcordar()),
+      centros: this.http
+        .get<CostCenter[]>(`${this.apiBaseUrl}/centros-custo`)
+        .pipe(aguardarApiAcordar(), catchError(() => of([]))),
+      tetos: this.http
+        .get<ApprovalTier[]>(`${this.apiBaseUrl}/alcadas/tetos`)
+        .pipe(aguardarApiAcordar(), catchError(() => of([]))),
+    })
+      .pipe(
+        finalize(() => {
+          avisoDeDemora.unsubscribe();
+          this._demorando.set(false);
+        }),
+      )
+      .subscribe({
+        next: ({ solicitacoes, centros, tetos }) => {
+          if (centros.length > 0) {
+            this._costCenters.set(centros.map((c) => ({ id: c.id, code: c.code, nome: c.name })));
+          } else if (this._costCenters().length === 0) {
+            this.syncCostCentersFromOrganization();
+          }
+          this._tiers.set(tetos);
+          this._requests.set(solicitacoes.map((dto) => paraRequestItem(dto, this.contexto())));
+          salvarRequestsNoStorage(this._requests());
+          this._loadState.set('pronto');
+        },
+        error: (erro: unknown) => {
+          // Se o polling já trouxe a lista enquanto esta carga esperava, não troca dados por erro.
+          if (this._loadState() === 'pronto') return;
+          this._loadError.set(mensagemDeErroDaApi(erro));
+          this._loadState.set('erro');
+        },
+      });
   }
 
   /**
@@ -625,9 +649,35 @@ export class RequestsService {
     centroCustoId?: string,
     categoria?: string,
   ): WorkflowDestination {
-    void centroCustoId;
-    void categoria;
-    return fluxoDaAlcada(valor, 'PENDENTE', this._tiers());
+    // Mesma escolha que a API fará: a categoria decide o fluxo (#119).
+    const centroInfo = this._costCenters().find((c) => c.id === centroCustoId);
+    const avaliacao = avaliarSolicitacaoNoFluxo(
+      {
+        valor,
+        categoria,
+        centroCustoId,
+        departamento: centroInfo?.departamento,
+      },
+      this.limitsService?.allRules?.() ?? [],
+    );
+
+    if (avaliacao.origemFluxo === 'PADRAO') {
+      return {
+        ...fluxoDaAlcada(valor, 'PENDENTE', this._tiers()),
+        origem: 'PADRAO',
+        origemLabel: avaliacao.origemLabel,
+      };
+    }
+
+    return {
+      nome: avaliacao.fluxoNome,
+      origem: 'CATEGORIA',
+      origemLabel: avaliacao.origemLabel,
+      totalEtapas: avaliacao.etapas.length,
+      etapaAtualNumero: avaliacao.etapaAtualNumero,
+      etapaAtualNome: avaliacao.etapaAtualNome,
+      etapas: avaliacao.etapas,
+    };
   }
 
   createRequest(payload: CreateRequestFormPayload): RequestItem {
@@ -690,6 +740,8 @@ export class RequestsService {
       fluxoNome: avaliacao.fluxoNome,
       fluxoDestinado: {
         nome: avaliacao.fluxoNome,
+        origem: avaliacao.origemFluxo,
+        origemLabel: avaliacao.origemLabel,
         totalEtapas: avaliacao.etapas.length,
         etapaAtualNumero: avaliacao.etapaAtualNumero,
         etapaAtualNome: avaliacao.etapaAtualNome,
@@ -817,6 +869,8 @@ export class RequestsService {
           fluxoNome: avaliacao.fluxoNome,
           fluxoDestinado: {
             nome: avaliacao.fluxoNome,
+            origem: avaliacao.origemFluxo,
+            origemLabel: avaliacao.origemLabel,
             totalEtapas: avaliacao.etapas.length,
             etapaAtualNumero: avaliacao.etapaAtualNumero,
             etapaAtualNome: avaliacao.etapaAtualNome,
@@ -829,7 +883,12 @@ export class RequestsService {
     );
     salvarRequestsNoStorage(this._requests());
 
-    if (atualizado && this.http && this.authService?.isAuthenticated?.()) {
+    if (
+      atualizado &&
+      (atualizado as RequestItem).status === 'PENDENTE' &&
+      this.http &&
+      this.authService?.isAuthenticated?.()
+    ) {
       const reqSnapshot = atualizado as RequestItem;
       const justificativaCompleta =
         reqSnapshot.titulo && !reqSnapshot.descricao.startsWith(reqSnapshot.titulo)
@@ -871,13 +930,89 @@ export class RequestsService {
     return atualizado;
   }
 
+  /**
+   * T05 — `PUT /solicitacoes/{id}`. Reenvia a solicitação ajustada validando no backend (RF01, RF05, RF06, US-11, #109).
+   * Caso o backend recuse (ex.: HTTP 422 por valor acima do limite ou anti-fracionamento), propaga o erro
+   * sem promover a solicitação para PENDENTE.
+   */
+  resubmit(
+    id: string,
+    patch: {
+      titulo?: string;
+      descricao?: string;
+      categoria?: string;
+      centroCustoId?: string;
+      valor?: number;
+      fornecedor?: string;
+      rascunho?: boolean;
+    },
+  ): Observable<RequestItem> {
+    const req = this.getRequestById(id);
+    if (!req) {
+      return throwError(() => new Error('Solicitação não encontrada.'));
+    }
+
+    const novoTitulo = patch.titulo?.trim() || req.titulo;
+    const novaDescricao = patch.descricao?.trim() || req.descricao;
+    const novaCategoria = patch.categoria || req.categoria;
+    const novoCentroId = patch.centroCustoId || req.centroCustoId;
+    const novoValor = typeof patch.valor === 'number' && patch.valor > 0 ? patch.valor : req.valor;
+    const justificativaCompleta =
+      novoTitulo && !novaDescricao.startsWith(novoTitulo)
+        ? `${novoTitulo} — ${novaDescricao}`
+        : novaDescricao;
+
+    if (!this.http) {
+      const atualizado = this.updateRequest(id, patch);
+      if (!atualizado) {
+        return throwError(() => new Error('Solicitação não encontrada.'));
+      }
+      const alerta = atualizado.alertaRisco;
+      if (!patch.rascunho && atualizado.status === 'EM_AJUSTE' && alerta) {
+        return throwError(() => new Error(alerta));
+      }
+      return of(atualizado);
+    }
+
+    return this.http
+      .put<SolicitacaoResponseDto>(`${this.apiBaseUrl}/solicitacoes/${encodeURIComponent(id)}`, {
+        centroCustoId: novoCentroId,
+        categoria: novaCategoria,
+        valor: novoValor,
+        justificativa: justificativaCompleta,
+        fornecedor: patch.fornecedor,
+        ...(patch.rascunho !== undefined ? { rascunho: patch.rascunho } : {}),
+      })
+      .pipe(
+        map((resposta) => {
+          const mapeada = paraRequestItem(resposta, this.contexto());
+          return {
+            ...req,
+            ...mapeada,
+            titulo: novoTitulo,
+            descricao: novaDescricao,
+          };
+        }),
+        tap((atualizada) => {
+          this._requests.update((lista) =>
+            lista.map((item) => (item.id === id ? atualizada : item)),
+          );
+          salvarRequestsNoStorage(this._requests());
+        }),
+      );
+  }
+
   approveRequest(
     id: string,
     signatureImg?: string,
     comentario?: string,
-    signatario = 'Diretoria Executiva / Aprovador',
+    signatarioInformado?: string,
   ): boolean {
     let updated = false;
+    // Quem assina é a pessoa logada; o texto genérico só sobra quando não há perfil (ex.: testes isolados).
+    const perfil = this.settingsService?.userProfile();
+    const signatario = signatarioInformado || perfil?.fullName || 'Diretoria Executiva / Aprovador';
+    const cargoSignatario = perfil?.jobTitle || 'Aprovador de Alçada Titular';
     const nowIso = new Date().toISOString();
     const nowFormatted = new Date().toLocaleString('pt-BR');
     const randomHash =
@@ -913,7 +1048,7 @@ export class RequestsService {
               comentario: comentario || 'Aprovado e assinado digitalmente com conformidade orçamentária.',
               assinatura: {
                 signatario,
-                cargo: 'Aprovador de Alçada Titular',
+                cargo: cargoSignatario,
                 dataHora: nowFormatted,
                 hashSha256: randomHash,
                 assinaturaImg: signatureImg,
@@ -967,6 +1102,18 @@ export class RequestsService {
       }),
     );
     salvarRequestsNoStorage(this._requests());
+
+    if (updated && target) {
+      this.settingsService?.registrarDeliberacaoAssinada({
+        code: target.codigo,
+        title: target.titulo,
+        department: target.departamento,
+        amount: target.valor,
+        action: 'APROVADA',
+        date: nowFormatted,
+        hash: randomHash,
+      });
+    }
 
     if (target && this.http && this.authService?.isAuthenticated?.()) {
       this.decide(target, 'aprovar').pipe(catchError(() => of(null))).subscribe();

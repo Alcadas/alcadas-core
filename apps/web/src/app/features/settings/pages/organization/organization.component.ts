@@ -1,6 +1,6 @@
-import { Component, computed, effect, inject, signal } from '@angular/core';
+import { Component, ElementRef, computed, effect, inject, signal, viewChild } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import {
   FormBuilder,
   FormsModule,
@@ -13,11 +13,14 @@ import {
   formatCep,
   formatCnpj,
 } from '../../validators/cnpj.validator';
+import { formatPhone, phoneValidator } from '../../validators/phone.validator';
 import {
+  DepartmentMemberView,
   EmployeeRoleType,
   EmployeeStatusType,
   OrganizationDepartment,
   OrganizationEmployee,
+  PaginatedDepartmentMembers,
 } from '../../models/organization.model';
 
 export type OrganizationTabType =
@@ -26,18 +29,48 @@ export type OrganizationTabType =
   | 'employees'
   | 'policies';
 
+/** Título e descrição do cabeçalho de cada tela de Gestão corporativa (#116). */
+const SECTION_HEADERS: Record<OrganizationTabType, { title: string; description: string; icon: string }> = {
+  company: {
+    title: 'Empresa',
+    description: 'Dados cadastrais, fiscais e de contato da empresa.',
+    icon: 'domain',
+  },
+  departments: {
+    title: 'Departamentos',
+    description: 'Departamentos, centros de custo e as pessoas de cada um.',
+    icon: 'account_tree',
+  },
+  employees: {
+    title: 'Funcionários',
+    description: 'Cadastre funcionários e defina departamento, cargo e limite de aprovação.',
+    icon: 'badge',
+  },
+  policies: {
+    title: 'Políticas de alçada',
+    description: 'Regras gerais de aprovação e compliance que valem para toda a empresa.',
+    icon: 'policy',
+  },
+};
+
 @Component({
   selector: 'app-organization',
   standalone: true,
-  imports: [CommonModule, ReactiveFormsModule, FormsModule, RouterLink],
+  imports: [CommonModule, ReactiveFormsModule, FormsModule],
   templateUrl: './organization.component.html',
   styleUrl: './organization.component.scss',
 })
 export class OrganizationComponent {
   private readonly fb = inject(FormBuilder);
+  private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
   readonly settingsService = inject(SettingsService);
 
-  readonly activeTab = signal<OrganizationTabType>('company');
+  /** Cada rota (empresa, departamentos, funcionários, políticas) exibe uma única seção. */
+  readonly activeTab = signal<OrganizationTabType>(
+    (this.route.snapshot.data['sections'] as OrganizationTabType[] | undefined)?.[0] ?? 'company',
+  );
+  readonly header = computed(() => SECTION_HEADERS[this.activeTab()]);
   readonly savedMessage = signal<string | null>(null);
   readonly employeePassword = signal('123456');
 
@@ -46,6 +79,11 @@ export class OrganizationComponent {
   readonly editingDepartmentId = signal<string | null>(null);
   readonly expandedDepartmentId = signal<string | null>(null);
   readonly deptError = signal('');
+  readonly deptMemberSearch = signal('');
+  readonly deptMemberUnitFilter = signal('TODAS');
+  readonly deptMemberRoleFilter = signal('TODOS');
+  readonly deptMemberPage = signal(1);
+  readonly deptMemberLimit = signal(6);
 
   readonly deptColors = [
     '#644ef3',
@@ -86,7 +124,7 @@ export class OrganizationComponent {
     employeeCode: ['STP-0210', Validators.required],
     fullName: ['', Validators.required],
     email: ['', [Validators.required, Validators.email]],
-    phone: [''],
+    phone: ['', phoneValidator],
     jobTitle: ['', Validators.required],
     role: ['GERENTE' as EmployeeRoleType, Validators.required],
     departmentId: ['dep-fin', Validators.required],
@@ -122,7 +160,7 @@ export class OrganizationComponent {
       this.org().corporateEmail,
       [Validators.required, Validators.email],
     ],
-    corporatePhone: [this.org().corporatePhone],
+    corporatePhone: [this.org().corporatePhone, phoneValidator],
     website: [this.org().website],
     address: this.fb.nonNullable.group({
       zip: [
@@ -197,11 +235,45 @@ export class OrganizationComponent {
       );
       this.policiesForm.patchValue(current.policies, { emitEvent: false });
     });
+
+    if (this.activeTab() === 'employees') {
+      this.applyEmployeeQueryParams();
+    }
+
+    // Leva o foco para o modal de confirmação assim que ele abre (Esc e Tab funcionam direto).
+    effect(() => this.confirmDialog()?.nativeElement.focus());
+    effect(() => this.employeeDialog()?.nativeElement.focus());
+    effect(() => this.departmentDialog()?.nativeElement.focus());
   }
 
-  selectTab(tab: OrganizationTabType): void {
-    this.activeTab.set(tab);
-    this.savedMessage.set(null);
+  /** Abre o formulário vindo de Departamentos: `?editar=<id>` ou `?departamento=<id>`. */
+  private applyEmployeeQueryParams(): void {
+    const params = this.route.snapshot.queryParamMap;
+    const editId = params.get('editar');
+    const deptId = params.get('departamento');
+    if (editId) {
+      const emp = this.org().employees.find((e) => e.id === editId);
+      if (emp) this.editEmployee(emp);
+    } else if (deptId) {
+      this.openNewEmployeeForm();
+      this.employeeForm.controls.departmentId.setValue(deptId);
+    }
+  }
+
+  addEmployeeToDepartment(deptId: string): void {
+    void this.router.navigate(['/configuracoes/funcionarios'], {
+      queryParams: { departamento: deptId },
+    });
+  }
+
+  maskEmployeePhone(): void {
+    const ctrl = this.employeeForm.controls.phone;
+    ctrl.setValue(formatPhone(ctrl.value), { emitEvent: false });
+  }
+
+  maskCorporatePhone(): void {
+    const ctrl = this.companyForm.controls.corporatePhone;
+    ctrl.setValue(formatPhone(ctrl.value), { emitEvent: false });
   }
 
   maskCnpjInput(): void {
@@ -309,6 +381,46 @@ export class OrganizationComponent {
     this.cancelDepartmentForm();
   }
 
+  /** Item aguardando confirmação no modal "Tem certeza que deseja remover?". */
+  private readonly confirmDialog = viewChild<ElementRef<HTMLElement>>('confirmDialog');
+  private readonly employeeDialog = viewChild<ElementRef<HTMLElement>>('employeeDialog');
+  private readonly departmentDialog = viewChild<ElementRef<HTMLElement>>('departmentDialog');
+
+  readonly pendingRemoval = signal<{
+    kind: 'department' | 'employee';
+    id: string;
+    name: string;
+    linkedEmployees: number;
+  } | null>(null);
+
+  askDeleteDepartment(dept: OrganizationDepartment): void {
+    this.pendingRemoval.set({
+      kind: 'department',
+      id: dept.id,
+      name: dept.name,
+      linkedEmployees: this.employeesCountByDept(dept.id),
+    });
+  }
+
+  askDeleteEmployee(emp: OrganizationEmployee): void {
+    this.pendingRemoval.set({ kind: 'employee', id: emp.id, name: emp.fullName, linkedEmployees: 0 });
+  }
+
+  cancelRemoval(): void {
+    this.pendingRemoval.set(null);
+  }
+
+  confirmRemoval(): void {
+    const pending = this.pendingRemoval();
+    if (!pending) return;
+    if (pending.kind === 'department') {
+      this.deleteDepartment(pending.id);
+    } else {
+      this.deleteEmployee(pending.id);
+    }
+    this.pendingRemoval.set(null);
+  }
+
   deleteDepartment(id: string): void {
     this.settingsService.removeDepartment(id);
     this.showFeedback('Departamento removido.');
@@ -348,7 +460,8 @@ export class OrganizationComponent {
       approvalLimit: emp.approvalLimit,
       status: emp.status,
     });
-    this.employeePassword.set(emp.password || '123456');
+    // A senha atual nunca volta para a tela: campo vazio na edição mantém a senha existente.
+    this.employeePassword.set('');
     this.employeeError.set('');
     this.isEmployeeFormOpen.set(true);
   }
@@ -369,20 +482,20 @@ export class OrganizationComponent {
     const editingId = this.editingEmployeeId();
     const deptObj = this.org().departments.find((d) => d.id === val.departmentId);
     const departmentName = deptObj ? deptObj.name : 'Geral';
-    const password = this.employeePassword().trim() || '123456';
+    const novaSenha = this.employeePassword().trim();
 
     if (editingId) {
       this.settingsService.updateEmployee(editingId, {
         ...val,
         departmentName,
-        password,
+        ...(novaSenha ? { password: novaSenha } : {}),
       });
       this.showFeedback('Cadastro e credenciais do funcionário atualizados.');
     } else {
       this.settingsService.addEmployee({
         ...val,
         departmentName,
-        password,
+        password: novaSenha || '123456',
       });
       this.showFeedback('Funcionário registrado com sucesso e sincronizado com Delegações.');
     }
@@ -406,11 +519,81 @@ export class OrganizationComponent {
   }
 
   toggleDepartmentExpansion(deptId: string): void {
-    this.expandedDepartmentId.update((curr) => (curr === deptId ? null : deptId));
+    this.expandedDepartmentId.update((curr) => {
+      const next = curr === deptId ? null : deptId;
+      this.deptMemberSearch.set('');
+      this.deptMemberUnitFilter.set('TODAS');
+      this.deptMemberRoleFilter.set('TODOS');
+      this.deptMemberPage.set(1);
+      return next;
+    });
   }
 
   getDepartmentEmployees(deptId: string): OrganizationEmployee[] {
     return this.org().employees.filter((emp) => emp.departmentId === deptId);
+  }
+
+  getDepartmentMembersPaginated(deptId: string): PaginatedDepartmentMembers {
+    return this.settingsService.getDepartmentMembers(deptId, {
+      search: this.deptMemberSearch(),
+      unit: this.deptMemberUnitFilter() === 'TODAS' ? undefined : this.deptMemberUnitFilter(),
+      role: this.deptMemberRoleFilter() === 'TODOS' ? undefined : this.deptMemberRoleFilter(),
+      page: this.deptMemberPage(),
+      limit: this.deptMemberLimit(),
+    });
+  }
+
+  getEmployeeUnit(
+    emp: Pick<OrganizationEmployee, 'unit' | 'departmentId'> | DepartmentMemberView,
+    dept?: OrganizationDepartment,
+  ): string {
+    if (emp.unit?.trim()) {
+      return emp.unit.trim();
+    }
+    const resolvedDept =
+      dept ?? this.org().departments.find((d) => d.id === emp.departmentId);
+    if (resolvedDept?.units?.length) {
+      return resolvedDept.units[0];
+    }
+    return 'Matriz Corporativa SP';
+  }
+
+  getDepartmentAvailableUnits(dept: OrganizationDepartment): string[] {
+    const unitsSet = new Set<string>(dept.units ?? []);
+    for (const emp of this.getDepartmentEmployees(dept.id)) {
+      unitsSet.add(this.getEmployeeUnit(emp, dept));
+    }
+    if (unitsSet.size === 0) {
+      unitsSet.add('Matriz Corporativa SP');
+    }
+    return Array.from(unitsSet);
+  }
+
+  setDeptMemberSearch(term: string): void {
+    this.deptMemberSearch.set(term);
+    this.deptMemberPage.set(1);
+  }
+
+  setDeptMemberUnitFilter(unit: string): void {
+    this.deptMemberUnitFilter.set(unit);
+    this.deptMemberPage.set(1);
+  }
+
+  setDeptMemberRoleFilter(role: string): void {
+    this.deptMemberRoleFilter.set(role);
+    this.deptMemberPage.set(1);
+  }
+
+  changeDeptMemberPage(nextPage: number, totalPages: number): void {
+    if (nextPage >= 1 && nextPage <= totalPages) {
+      this.deptMemberPage.set(nextPage);
+    }
+  }
+
+  editMemberById(memberId: string): void {
+    void this.router.navigate(['/configuracoes/funcionarios'], {
+      queryParams: { editar: memberId },
+    });
   }
 
   employeesCountByDept(deptId: string): number {

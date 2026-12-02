@@ -183,5 +183,48 @@ describe('limits-workflow.utils', () => {
       expect(resultado.etapas[1].status).toBe('AJUSTE');
       expect(resultado.etapas[2].status).toBe('PENDENTE'); // Bloqueada para o gerente
     });
+
+    describe('categoria → fluxo (#119)', () => {
+      const regraServicos: LimitRuleItem = {
+        ...regraTiComTeto,
+        id: 'ALC-SERV',
+        title: 'Serviços de Terceiros',
+        category: 'SERVICOS_TERCEIROS',
+        locationOrCenter: 'cc-ti',
+        ceilingAmount: 50000,
+        nodes: [],
+      };
+
+      it('escolhe o fluxo da categoria mesmo quando outro fluxo atende ao centro de custo', () => {
+        const resultado = avaliarSolicitacaoNoFluxo(
+          { valor: 8500, categoria: 'SERVICOS_TERCEIROS', centroCustoId: 'cc-ti' },
+          [regraTiComTeto, regraServicos],
+        );
+
+        expect(resultado.fluxoId).toBe('ALC-SERV');
+        expect(resultado.origemFluxo).toBe('CATEGORIA');
+        expect(resultado.origemLabel).toBe('Regra da categoria Serviços de Terceiros');
+      });
+
+      it('categoria sem regra ativa usa a esteira padrão em vez do primeiro fluxo da lista', () => {
+        const resultado = avaliarSolicitacaoNoFluxo(
+          { valor: 300, categoria: 'MATERIAL_ESCRITORIO', centroCustoId: 'cc-ti' },
+          [regraTiComTeto, regraServicos],
+        );
+
+        expect(resultado.fluxoId).toBe('wf-padrao');
+        expect(resultado.origemFluxo).toBe('PADRAO');
+        expect(resultado.status).toBe('PENDENTE');
+      });
+
+      it('fluxo em rascunho não é aplicado', () => {
+        const resultado = avaliarSolicitacaoNoFluxo(
+          { valor: 300, categoria: 'SERVICOS_TERCEIROS' },
+          [{ ...regraServicos, status: 'DRAFT' }],
+        );
+
+        expect(resultado.origemFluxo).toBe('PADRAO');
+      });
+    });
   });
 });

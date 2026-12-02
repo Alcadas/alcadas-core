@@ -3,9 +3,11 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import {
+  CATEGORIAS_SOLICITACAO,
   MODELOS_REGRAS_ALCADA,
   ModeloRegraAlcada,
   buscarModeloRegra,
+  normalizarCategoriaFluxo,
 } from '@alcadas-core/models';
 import { LimitRuleStatus, RuleTemplateItem, WorkflowNode } from './limits.models';
 import {
@@ -34,22 +36,12 @@ export class LimitsComponent {
   // Identificação e Metadados de Edição do Fluxo
   readonly currentRuleId = signal<string | null>(null);
   readonly currentRuleTitle = signal<string>('Fluxo de Compras & Capex de TI');
-  readonly flowDepartment = signal<string>('Tecnologia da Informação');
+  readonly flowDepartment = signal<string>('Tecnologia & Infraestrutura');
   readonly flowCompany = signal<string>('Matriz Corporativa SP');
-  readonly flowCategory = signal<string>('Licenciamento & Cloud');
+  readonly flowCategory = signal<string>('EQUIPAMENTOS');
   readonly flowStatus = signal<'ATIVO' | 'RASCUNHO' | 'HOMOLOGACAO'>('ATIVO');
   readonly flowThreshold = signal<number>(150000);
   readonly flowVersion = signal<string>('v2.4');
-
-  // Departamentos e Unidades para Seleção
-  readonly departmentsList = [
-    'Tecnologia da Informação',
-    'Compras & Suprimentos',
-    'Finanças & Controladoria',
-    'Recursos Humanos',
-    'Jurídico & Compliance',
-    'Operações & Logística',
-  ];
 
   readonly companiesList = [
     'Matriz Corporativa SP',
@@ -58,13 +50,35 @@ export class LimitsComponent {
     'Todas as Unidades (Global)',
   ];
 
-  readonly categoriesList = [
-    'Licenciamento & Cloud',
-    'Equipamentos & Hardware',
-    'Serviços & Terceirização',
-    'Despesas Operacionais (OPEX)',
-    'Investimentos de Capital (CAPEX)',
-  ];
+  /**
+   * Departamentos disponíveis filtrados estritamente pela Unidade selecionada (`flowCompany`)
+   * e pelo tenant ativo (RNF07 / Issue #110).
+   */
+  readonly availableDepartments = computed<string[]>(() => {
+    const unit = this.flowCompany();
+    const fromTenant = this.limitsService
+      .getDepartmentsByUnit(unit)
+      .map((d) => d.name);
+    return Array.from(new Set(fromTenant));
+  });
+
+  get departmentsList(): string[] {
+    return this.availableDepartments();
+  }
+
+  onCompanyChange(novaUnidade: string): void {
+    this.flowCompany.set(novaUnidade);
+    const permitidos = this.availableDepartments();
+    if (!permitidos.includes(this.flowDepartment())) {
+      this.flowDepartment.set(permitidos[0] ?? '');
+    }
+  }
+
+  /**
+   * Categorias de despesa do catálogo único (o mesmo da criação de solicitação).
+   * A categoria do fluxo é o que liga uma solicitação a este fluxo (#119).
+   */
+  readonly categoriesList = CATEGORIAS_SOLICITACAO;
 
   // Estado de Carregamento da Esteira
   readonly isLoading = signal(true);
@@ -140,7 +154,7 @@ export class LimitsComponent {
       icon: 'play_arrow',
       config: {
         costCenter: 'CC-104 - TI e Infra',
-        category: 'Licenciamento & Cloud',
+        category: 'EQUIPAMENTOS',
       },
     },
     {
@@ -445,9 +459,21 @@ export class LimitsComponent {
       const rule = this.limitsService.getRuleById(id);
       if (rule) {
         this.currentRuleTitle.set(rule.title);
-        if (rule.department) this.flowDepartment.set(rule.department);
-        if (rule.locationOrCenter) this.flowCompany.set(rule.locationOrCenter);
-        if (rule.category) this.flowCategory.set(rule.category);
+        const ruleUnit =
+          rule.company ||
+          (rule.locationOrCenter && this.companiesList.includes(rule.locationOrCenter)
+            ? rule.locationOrCenter
+            : 'Matriz Corporativa SP');
+        this.flowCompany.set(ruleUnit);
+
+        const permitidos = this.availableDepartments();
+        if (rule.department && permitidos.includes(rule.department)) {
+          this.flowDepartment.set(rule.department);
+        } else {
+          this.flowDepartment.set(permitidos[0] ?? '');
+        }
+        const categoriaDoFluxo = normalizarCategoriaFluxo(rule.category);
+        if (categoriaDoFluxo) this.flowCategory.set(categoriaDoFluxo);
         if (rule.status) {
           this.flowStatus.set(
             rule.status === 'ACTIVE'
@@ -499,14 +525,13 @@ export class LimitsComponent {
   applyMarketModel(modelo: ModeloRegraAlcada): void {
     this.currentRuleTitle.set(modelo.nome);
 
+    // Tipo do modelo → categoria de despesa sugerida; o administrador pode trocar no seletor.
     const categoryMap: Record<string, string> = {
-      CAPEX: 'Equipamentos & Hardware',
-      OPERATIONAL: 'Despesas Operacionais (OPEX)',
-      CONTRACTS: 'Serviços & Terceirização',
-      GOVERNANCE: 'Licenciamento & Cloud',
-      AUDIT: 'Investimentos de Capital (CAPEX)',
+      CAPEX: 'EQUIPAMENTOS',
+      OPERATIONAL: 'MATERIAL_ESCRITORIO',
+      CONTRACTS: 'SERVICOS_TERCEIROS',
     };
-    const category = categoryMap[modelo.categoria] || 'Despesas Operacionais (OPEX)';
+    const category = categoryMap[modelo.categoria] || this.flowCategory();
     this.flowCategory.set(category);
 
     const dept =

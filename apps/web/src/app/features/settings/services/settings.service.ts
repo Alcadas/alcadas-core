@@ -2,16 +2,18 @@ import { HttpClient } from '@angular/common/http';
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { APP_CONFIG } from '../../../core/config/app-config';
 import { lerClaimsDoJwt } from '../../../core/auth/jwt';
-import { UserProfile } from '../models/user-profile.model';
+import { ApprovalHistorySummary, UserProfile } from '../models/user-profile.model';
 import {
   ApiKeyItem,
+  DepartmentMemberView,
+  DepartmentMembersQuery,
   EmployeeRoleType,
   IntegrationConnector,
-  NotificationChannelItem,
   OrganizationData,
   OrganizationDepartment,
   OrganizationEmployee,
   OrganizationPolicies,
+  PaginatedDepartmentMembers,
   SaasClientTenant,
   SaasPlanType,
   SaasTenantStatus,
@@ -20,6 +22,66 @@ import {
 
 const STORAGE_KEY_TENANTS = 'alcadas.saas.tenants.v2';
 const STORAGE_KEY_SESSION = 'alcadas.sessao';
+const STORAGE_KEY_PROFILE_EDITS = 'alcadas.perfil.edicoes.v1';
+const STORAGE_KEY_SIGNED_APPROVALS = 'alcadas.perfil.deliberacoes.v1';
+/** Quantas deliberações assinadas ficam guardadas por conta em "Minha alçada". */
+export const LIMITE_DELIBERACOES_NO_HISTORICO = 20;
+
+/** Campos que a própria pessoa edita em "Meus dados" e que precisam sobreviver ao recarregar. */
+const CAMPOS_EDITAVEIS_PERFIL = [
+  'displayName',
+  'fullName',
+  'cpf',
+  'bio',
+  'email',
+  'phone',
+  'location',
+  'timezone',
+  'signatureStyle',
+  'avatarColor',
+] as const satisfies readonly (keyof UserProfile)[];
+
+type EdicoesPerfil = Partial<Pick<UserProfile, (typeof CAMPOS_EDITAVEIS_PERFIL)[number]>>;
+
+function lerEdicoesPerfilSalvas(): Record<string, EdicoesPerfil> {
+  try {
+    const bruto = localStorage.getItem(STORAGE_KEY_PROFILE_EDITS);
+    const parsed: unknown = bruto ? JSON.parse(bruto) : null;
+    return parsed && typeof parsed === 'object' ? (parsed as Record<string, EdicoesPerfil>) : {};
+  } catch {
+    return {};
+  }
+}
+
+function lerDeliberacoesSalvas(): Record<string, ApprovalHistorySummary[]> {
+  try {
+    const bruto = localStorage.getItem(STORAGE_KEY_SIGNED_APPROVALS);
+    const parsed: unknown = bruto ? JSON.parse(bruto) : null;
+    return parsed && typeof parsed === 'object' ? (parsed as Record<string, ApprovalHistorySummary[]>) : {};
+  } catch {
+    return {};
+  }
+}
+
+function salvarDeliberacoes(loginEmail: string, itens: ApprovalHistorySummary[]): void {
+  try {
+    const todas = lerDeliberacoesSalvas();
+    todas[loginEmail] = itens;
+    localStorage.setItem(STORAGE_KEY_SIGNED_APPROVALS, JSON.stringify(todas));
+  } catch {
+    // Ignora se localStorage estiver bloqueado
+  }
+}
+
+function salvarEdicoesPerfil(loginEmail: string, edicoes: EdicoesPerfil): void {
+  try {
+    const todas = lerEdicoesPerfilSalvas();
+    todas[loginEmail] = { ...todas[loginEmail], ...edicoes };
+    localStorage.setItem(STORAGE_KEY_PROFILE_EDITS, JSON.stringify(todas));
+  } catch {
+    // Ignora se localStorage estiver bloqueado
+  }
+}
 
 export const TODAS_FUNCIONALIDADES_SISTEMA: string[] = [
   'dashboard',
@@ -135,6 +197,101 @@ export function mapearRoleParaClaimBackend(
     default:
       return 'SOLICITANTE';
   }
+}
+
+/**
+ * Reconcilia divergências entre o papel oficial do funcionário (role, definido na área de Funcionários)
+ * e o vínculo legado de profissão (profissaoId, antes editável na tela de Delegações).
+ * Regra de prevalência (#114 / RF01 / RF04): o papel configurado na área de Funcionários (employee.role)
+ * é a fonte única da verdade e prevalece sobre qualquer profissaoId divergente.
+ */
+export function reconciliarCargoUnicoFuncionario(
+  employee: OrganizationEmployee,
+  profissoes: TenantProfession[],
+): OrganizationEmployee {
+  const profissaoCanonicaId = mapearRoleParaProfissaoId(employee.role, profissoes);
+  if (employee.profissaoId === profissaoCanonicaId) {
+    return employee;
+  }
+  return {
+    ...employee,
+    profissaoId: profissaoCanonicaId,
+  };
+}
+
+/**
+ * Valida conflito de Segregação de Funções (SoD - RN03 / RN12 / RF04) nas permissões de um papel/profissão.
+ * Retorna a mensagem de erro de conflito SoD ou null quando a configuração é compatível.
+ */
+export function validarConflitoSodProfissao(
+  funcionalidades: string[],
+  papelOuSystemRole?: string,
+): string | null {
+  const normalizado = (papelOuSystemRole || '').toUpperCase();
+  const isAdmin = normalizado === 'ADMIN' || normalizado === 'ADMINISTRADOR' || normalizado === 'SUPER_USER';
+  if (isAdmin) {
+    return null;
+  }
+
+  const temSolicitacoes = funcionalidades.includes('solicitacoes');
+  const temAprovacoes = funcionalidades.includes('minhas_aprovacoes');
+
+  if (temSolicitacoes && temAprovacoes) {
+    return 'Conflito de Segregação de Funções (SoD): um mesmo papel não pode acumular emissão de solicitações e deliberação de aprovações.';
+  }
+
+  if (normalizado === 'AUDITOR' && (temSolicitacoes || temAprovacoes)) {
+    return 'Conflito de Segregação de Funções (SoD): o papel de Auditor não pode emitir solicitações nem deliberar aprovações.';
+  }
+
+  if (normalizado === 'SOLICITANTE' && temAprovacoes) {
+    return 'Conflito de Segregação de Funções (SoD): o papel de Solicitante não pode receber permissão de aprovação.';
+  }
+
+  const papeisAprovadores = ['DIRETOR_CFO', 'DIRETOR', 'CFO', 'APROVADOR_N2', 'GERENTE', 'APROVADOR_N1', 'ANALISTA'];
+  if (papeisAprovadores.includes(normalizado) && temSolicitacoes) {
+    return 'Conflito de Segregação de Funções (SoD): papéis aprovadores não podem receber permissão de emissão de solicitações.';
+  }
+
+  return null;
+}
+
+/**
+ * Valida conflito de papéis (SoD - RF04 / RN12) em delegação de competência entre dois funcionários,
+ * utilizando exclusivamente o papel único (role) definido na área de Funcionários.
+ */
+export function validarConflitoPapelDelegacao(
+  delegante: Pick<OrganizationEmployee, 'id' | 'email' | 'role'>,
+  delegado: Pick<OrganizationEmployee, 'id' | 'email' | 'role'>,
+): { valido: boolean; motivo?: string } {
+  const mesmoId = Boolean(delegante.id && delegado.id && delegante.id === delegado.id);
+  const mesmoEmail =
+    delegante.email.trim().toLowerCase() === delegado.email.trim().toLowerCase();
+  if (mesmoId || mesmoEmail) {
+    return {
+      valido: false,
+      motivo: 'Conflito de SoD: um funcionário não pode delegar alçada para si mesmo.',
+    };
+  }
+
+  const papeisSemAlcadaAprovacao: EmployeeRoleType[] = ['SOLICITANTE', 'AUDITOR'];
+  if (papeisSemAlcadaAprovacao.includes(delegante.role)) {
+    return {
+      valido: false,
+      motivo:
+        'Conflito de papéis (SoD): o delegante não possui papel de aprovação ativo na área de Funcionários.',
+    };
+  }
+
+  if (papeisSemAlcadaAprovacao.includes(delegado.role)) {
+    return {
+      valido: false,
+      motivo:
+        'Conflito de papéis (SoD): não é permitido delegar alçada de aprovação para funcionário com papel de Solicitante ou Auditor.',
+    };
+  }
+
+  return { valido: true };
 }
 
 /**
@@ -270,6 +427,7 @@ function criarTenantsIniciais(): SaasClientTenant[] {
         monthlyBudget: 450000,
         managerName: 'Julia Campos Santana',
         color: '#f59e0b',
+        units: ['Matriz Corporativa SP'],
       },
       {
         id: 'dep-ti',
@@ -279,6 +437,7 @@ function criarTenantsIniciais(): SaasClientTenant[] {
         monthlyBudget: 320000,
         managerName: 'Rafael Costa Mendes',
         color: '#644ef3',
+        units: ['Matriz Corporativa SP', 'Filial Curitiba'],
       },
       {
         id: 'dep-eng',
@@ -288,6 +447,7 @@ function criarTenantsIniciais(): SaasClientTenant[] {
         monthlyBudget: 680000,
         managerName: 'Carlos Eduardo Lima',
         color: '#10b981',
+        units: ['Matriz Corporativa SP', 'Filial Rio de Janeiro'],
       },
       {
         id: 'dep-op',
@@ -297,6 +457,7 @@ function criarTenantsIniciais(): SaasClientTenant[] {
         monthlyBudget: 290000,
         managerName: 'Mariana Alves Rocha',
         color: '#ec4899',
+        units: ['Matriz Corporativa SP', 'Filial Rio de Janeiro', 'Filial Curitiba'],
       },
       {
         id: 'dep-jur',
@@ -306,6 +467,7 @@ function criarTenantsIniciais(): SaasClientTenant[] {
         monthlyBudget: 150000,
         managerName: 'Dr. Henrique Vasconcelos',
         color: '#0284c7',
+        units: ['Matriz Corporativa SP'],
       },
       {
         id: 'dep-rh',
@@ -315,6 +477,7 @@ function criarTenantsIniciais(): SaasClientTenant[] {
         monthlyBudget: 220000,
         managerName: 'Ana Paula Nogueira',
         color: '#8b5cf6',
+        units: ['Matriz Corporativa SP', 'Filial Curitiba'],
       },
     ],
     employees: [
@@ -328,6 +491,7 @@ function criarTenantsIniciais(): SaasClientTenant[] {
         role: 'GERENTE',
         departmentId: 'dep-fin',
         departmentName: 'Controladoria & Finanças',
+        unit: 'Matriz Corporativa SP',
         approvalLimit: 50000,
         status: 'ATIVO',
         joinedAt: '12/03/2023',
@@ -344,6 +508,7 @@ function criarTenantsIniciais(): SaasClientTenant[] {
         role: 'DIRETOR',
         departmentId: 'dep-op',
         departmentName: 'Operações & Logística',
+        unit: 'Matriz Corporativa SP',
         approvalLimit: 200000,
         status: 'ATIVO',
         joinedAt: '05/01/2022',
@@ -361,6 +526,7 @@ function criarTenantsIniciais(): SaasClientTenant[] {
         role: 'ADMINISTRADOR',
         departmentId: 'dep-ti',
         departmentName: 'Tecnologia & Infraestrutura',
+        unit: 'Matriz Corporativa SP',
         approvalLimit: 75000,
         status: 'ATIVO',
         joinedAt: '19/08/2023',
@@ -378,11 +544,12 @@ function criarTenantsIniciais(): SaasClientTenant[] {
         role: 'ANALISTA',
         departmentId: 'dep-eng',
         departmentName: 'Engenharia & Obras',
+        unit: 'Filial Rio de Janeiro',
         approvalLimit: 15000,
         status: 'ATIVO',
         joinedAt: '10/02/2024',
         password: '123456',
-        profissaoId: 2,
+        profissaoId: 5,
       },
       {
         id: 'emp-5',
@@ -394,6 +561,7 @@ function criarTenantsIniciais(): SaasClientTenant[] {
         role: 'SOLICITANTE',
         departmentId: 'dep-op',
         departmentName: 'Operações & Logística',
+        unit: 'Filial Curitiba',
         approvalLimit: 0,
         status: 'ATIVO',
         joinedAt: '03/06/2024',
@@ -410,6 +578,7 @@ function criarTenantsIniciais(): SaasClientTenant[] {
         role: 'AUDITOR',
         departmentId: 'dep-jur',
         departmentName: 'Jurídico & Compliance',
+        unit: 'Matriz Corporativa SP',
         approvalLimit: 30000,
         status: 'FERIAS',
         joinedAt: '14/05/2022',
@@ -523,6 +692,7 @@ function criarTenantsIniciais(): SaasClientTenant[] {
         monthlyBudget: 850000,
         managerName: 'Roberto Takahashi',
         color: '#644ef3',
+        units: ['Matriz Corporativa SP'],
       },
       {
         id: 'nag-dep-eng',
@@ -532,6 +702,7 @@ function criarTenantsIniciais(): SaasClientTenant[] {
         monthlyBudget: 520000,
         managerName: 'Lucas Watanabe',
         color: '#10b981',
+        units: ['Matriz Corporativa SP', 'Filial Curitiba'],
       },
     ],
     employees: [
@@ -636,9 +807,8 @@ function carregarTenantsSalvos(): SaasClientTenant[] {
           }
         }
       }
-      return lista.map((t) => ({
-        ...t,
-        profissoes: (t.profissoes || criarProfissoesPadrao()).map((p) => {
+      return lista.map((t) => {
+        const profissoesNormalizadas = (t.profissoes || criarProfissoesPadrao()).map((p) => {
           if (p.systemRole === 'APROVADOR_N2' || p.systemRole === 'DIRETOR_CFO') {
             return {
               ...p,
@@ -646,8 +816,18 @@ function carregarTenantsSalvos(): SaasClientTenant[] {
             };
           }
           return p;
-        }),
-      }));
+        });
+        return {
+          ...t,
+          profissoes: profissoesNormalizadas,
+          organization: {
+            ...t.organization,
+            employees: (t.organization?.employees || []).map((emp) =>
+              reconciliarCargoUnicoFuncionario(emp, profissoesNormalizadas),
+            ),
+          },
+        };
+      });
     }
     return iniciais;
   } catch {
@@ -780,54 +960,6 @@ export class SettingsService {
 
   readonly userProfile = signal<UserProfile>(criarPerfilInicial(this.initialCtx));
 
-  readonly notifications = signal<NotificationChannelItem[]>([
-    {
-      id: 'notif-new-approval',
-      title: 'Novas solicitações aguardando minha deliberação',
-      description: 'Receba um aviso imediato quando uma requisição entrar na sua fila de alçada.',
-      category: 'APROVACOES',
-      emailEnabled: true,
-      pushEnabled: true,
-      whatsappEnabled: true,
-    },
-    {
-      id: 'notif-sla-warning',
-      title: 'Alerta preventivo de vencimento de SLA',
-      description: 'Notificar 2 horas antes do prazo limite de aprovação expirar ou escalonar.',
-      category: 'SLA',
-      emailEnabled: true,
-      pushEnabled: true,
-      whatsappEnabled: false,
-    },
-    {
-      id: 'notif-request-status',
-      title: 'Atualizações nas minhas solicitações emitidas',
-      description: 'Quando um aprovador aprovar, recusar ou solicitar revisão em um pedido seu.',
-      category: 'APROVACOES',
-      emailEnabled: true,
-      pushEnabled: true,
-      whatsappEnabled: false,
-    },
-    {
-      id: 'notif-sod-conflict',
-      title: 'Alertas do Motor Anti-Fraude e Conflito SoD',
-      description: 'Avisos críticos de tentativa de fracionamento de despesa ou conflito de papéis.',
-      category: 'SEGURANCA',
-      emailEnabled: true,
-      pushEnabled: true,
-      whatsappEnabled: true,
-    },
-    {
-      id: 'notif-weekly-digest',
-      title: 'Relatório semanal de governança e execução orçamentária',
-      description: 'Resumo executivo enviado toda segunda-feira às 08h com indicadores de alçada.',
-      category: 'AUDITORIA',
-      emailEnabled: true,
-      pushEnabled: false,
-      whatsappEnabled: false,
-    },
-  ]);
-
   readonly integrations = signal<IntegrationConnector[]>([
     {
       id: 'int-sap',
@@ -901,6 +1033,7 @@ export class SettingsService {
         this.initialCtx.name,
         this.initialCtx.role,
       );
+      this.aplicarDadosSalvosDoPerfil(this.initialCtx.email);
     }
   }
 
@@ -925,7 +1058,17 @@ export class SettingsService {
             for (const l of locais) mapa.set(l.tenantId, l);
             for (const r of remotos) {
               if (r && r.tenantId && r.organization) {
-                mapa.set(r.tenantId, r);
+                const profs = r.profissoes || criarProfissoesPadrao();
+                mapa.set(r.tenantId, {
+                  ...r,
+                  profissoes: profs,
+                  organization: {
+                    ...r.organization,
+                    employees: (r.organization.employees || []).map((emp) =>
+                      reconciliarCargoUnicoFuncionario(emp, profs),
+                    ),
+                  },
+                });
               }
             }
             const mesclados = Array.from(mapa.values());
@@ -981,6 +1124,7 @@ export class SettingsService {
         ctx.departmentName,
         ctx.approvalLimit,
       );
+      this.aplicarDadosSalvosDoPerfil(ctx.email);
     }
   }
 
@@ -1000,13 +1144,16 @@ export class SettingsService {
         (e) => e.email.trim().toLowerCase() === emailLimpo,
       );
       if (emp) {
-        const profId =
-          emp.profissaoId ?? mapearRoleParaProfissaoId(emp.role, tenant.profissoes);
+        const profId = mapearRoleParaProfissaoId(emp.role, tenant.profissoes);
         const profissao =
           tenant.profissoes.find((p) => p.id === profId) ??
           tenant.profissoes[0] ??
           criarProfissoesPadrao()[0];
-        return { tenant, employee: emp, profissao };
+        return {
+          tenant,
+          employee: reconciliarCargoUnicoFuncionario(emp, tenant.profissoes),
+          profissao,
+        };
       }
     }
     return null;
@@ -1042,10 +1189,11 @@ export class SettingsService {
     if (url.includes('/configuracoes/delegacoes') || url.includes('/delegacoes')) {
       return permitidas.includes('delegacoes') || permitidas.includes('organizacao');
     }
-    if (url.includes('/configuracoes/organizacao') || url.includes('/configuracoes/empresa')) {
+    const telasGestaoCorporativa = ['organizacao', 'empresa', 'departamentos', 'funcionarios', 'politicas'];
+    if (telasGestaoCorporativa.some((tela) => url.includes(`/configuracoes/${tela}`))) {
       return permitidas.includes('organizacao') || permitidas.includes('delegacoes');
     }
-    // Perfil pessoal, segurança e notificações estão sempre liberados para o próprio usuário logado
+    // Perfil pessoal e segurança estão sempre liberados para o próprio usuário logado
     if (url.includes('/configuracoes')) {
       return true;
     }
@@ -1070,7 +1218,7 @@ export class SettingsService {
       trilha: '/auditoria',
       motor_riscos: '/riscos',
       delegacoes: '/configuracoes/delegacoes',
-      organizacao: '/configuracoes/organizacao',
+      organizacao: '/configuracoes/empresa',
     };
     for (const chave of permitidas) {
       if (mapaRota[chave]) return mapaRota[chave];
@@ -1305,6 +1453,45 @@ export class SettingsService {
       ...prev,
       ...patch,
     }));
+
+    // Sem endpoint de perfil no backend, as edições ficam salvas no navegador por conta de login.
+    const loginEmail = this.activeUserEmail().trim().toLowerCase();
+    if (!loginEmail) return;
+    const edicoes: EdicoesPerfil = {};
+    for (const campo of CAMPOS_EDITAVEIS_PERFIL) {
+      if (patch[campo] !== undefined) {
+        (edicoes as Record<string, unknown>)[campo] = patch[campo];
+      }
+    }
+    if (Object.keys(edicoes).length > 0) {
+      salvarEdicoesPerfil(loginEmail, edicoes);
+    }
+  }
+
+  /**
+   * Registra em "Minha alçada" uma solicitação que a pessoa logada acabou de assinar.
+   * Fica salvo no navegador por conta de login, porque a API ainda não devolve esse histórico.
+   */
+  registrarDeliberacaoAssinada(item: Omit<ApprovalHistorySummary, 'id'>): void {
+    const novo: ApprovalHistorySummary = { ...item, id: `${item.code}-${Date.now()}` };
+    const lista = [novo, ...this.userProfile().recentApprovals].slice(0, LIMITE_DELIBERACOES_NO_HISTORICO);
+    this.userProfile.update((prev) => ({ ...prev, recentApprovals: lista }));
+
+    const loginEmail = this.activeUserEmail().trim().toLowerCase();
+    if (loginEmail) {
+      salvarDeliberacoes(loginEmail, lista);
+    }
+  }
+
+  /**
+   * Reaplica o que a pessoa já editou em "Meus dados" e as deliberações que ela assinou
+   * por cima dos dados vindos do login.
+   */
+  private aplicarDadosSalvosDoPerfil(loginEmail: string): void {
+    const email = loginEmail.trim().toLowerCase();
+    const edicoes = lerEdicoesPerfilSalvas()[email];
+    const deliberacoes = lerDeliberacoesSalvas()[email] ?? [];
+    this.userProfile.update((prev) => ({ ...prev, ...edicoes, recentApprovals: deliberacoes }));
   }
 
   addContactEmail(email: string): boolean {
@@ -1403,7 +1590,7 @@ export class SettingsService {
 
   addEmployee(emp: Omit<OrganizationEmployee, 'id' | 'joinedAt'>): OrganizationEmployee {
     const profissoes = this.activeProfissoes();
-    const profissaoId = emp.profissaoId ?? mapearRoleParaProfissaoId(emp.role, profissoes);
+    const profissaoId = mapearRoleParaProfissaoId(emp.role, profissoes);
     const created: OrganizationEmployee = {
       ...emp,
       id: `emp-${Date.now()}`,
@@ -1425,17 +1612,45 @@ export class SettingsService {
       employees: prev.employees.map((e) => {
         if (e.id !== id) return e;
         const nextRole = patch.role ?? e.role;
-        const nextProfissaoId =
-          patch.profissaoId ??
-          (patch.role ? mapearRoleParaProfissaoId(nextRole, profissoes) : e.profissaoId);
+        const nextProfissaoId = mapearRoleParaProfissaoId(nextRole, profissoes);
         return {
           ...e,
           ...patch,
+          role: nextRole,
           profissaoId: nextProfissaoId,
           password: patch.password || e.password || '123456',
         };
       }),
     }));
+  }
+
+  /**
+   * Valida se a delegação de alçada entre dois funcionários do tenant ativo respeita a
+   * Segregação de Funções (SoD - RF04 / RN12) usando a fonte única de cargo/papel (employee.role).
+   */
+  validarDelegacaoEntreFuncionarios(
+    deleganteIdOuEmail: string,
+    delegadoIdOuEmail: string,
+  ): { valido: boolean; motivo?: string } {
+    const employees = this.organization().employees;
+    const chaveDelegante = deleganteIdOuEmail.trim().toLowerCase();
+    const chaveDelegado = delegadoIdOuEmail.trim().toLowerCase();
+
+    const delegante = employees.find(
+      (e) => e.id.toLowerCase() === chaveDelegante || e.email.trim().toLowerCase() === chaveDelegante,
+    );
+    const delegado = employees.find(
+      (e) => e.id.toLowerCase() === chaveDelegado || e.email.trim().toLowerCase() === chaveDelegado,
+    );
+
+    if (!delegante || !delegado) {
+      return {
+        valido: false,
+        motivo: 'Funcionário delegante ou delegado não encontrado na organização ativa.',
+      };
+    }
+
+    return validarConflitoPapelDelegacao(delegante, delegado);
   }
 
   removeEmployee(id: string): void {
@@ -1445,22 +1660,131 @@ export class SettingsService {
     }));
   }
 
+  /**
+   * Consulta os membros (funcionários) de um departamento da organização ativa,
+   * respeitando o isolamento por organização (RNF07) e aplicando filtros e paginação (#116).
+   */
+  getDepartmentMembers(
+    departmentId: string,
+    query: DepartmentMembersQuery = {},
+  ): PaginatedDepartmentMembers {
+    const activeTenant = this.activeTenant();
+    const requestedTenantId = query.tenantId?.trim();
+    if (
+      requestedTenantId &&
+      !this.isPlatformSuperAdmin() &&
+      requestedTenantId !== activeTenant.tenantId
+    ) {
+      throw new Error(
+        'RNF07: Acesso negado. Não é permitido consultar membros de departamento de outra organização.',
+      );
+    }
+
+    const targetTenant =
+      requestedTenantId && this.isPlatformSuperAdmin()
+        ? (this.tenants().find((t) => t.tenantId === requestedTenantId) ?? activeTenant)
+        : activeTenant;
+
+    const deptIdClean = (departmentId || '').trim();
+    const department = targetTenant.organization.departments.find(
+      (d) =>
+        d.id === deptIdClean ||
+        d.code.trim().toLowerCase() === deptIdClean.toLowerCase(),
+    );
+
+    const page = Math.max(1, Math.floor(Number(query.page ?? 1)));
+    const limit = Math.min(100, Math.max(1, Math.floor(Number(query.limit ?? 10))));
+
+    if (!department) {
+      return {
+        departmentId: deptIdClean,
+        departmentName: '',
+        tenantId: targetTenant.tenantId,
+        items: [],
+        total: 0,
+        page,
+        limit,
+        totalPages: 1,
+      };
+    }
+
+    const defaultUnit =
+      Array.isArray(department.units) && department.units.length > 0
+        ? department.units[0]
+        : 'Matriz Corporativa SP';
+
+    const search = (query.search ?? '').trim().toLowerCase();
+    const roleFilter = (query.role ?? '').trim().toUpperCase();
+    const unitFilter = (query.unit ?? '').trim().toLowerCase();
+
+    const members: DepartmentMemberView[] = targetTenant.organization.employees
+      .filter(
+        (emp) =>
+          emp.departmentId === department.id ||
+          emp.departmentName.trim().toLowerCase() === department.name.trim().toLowerCase(),
+      )
+      .map((emp) => ({
+        id: emp.id,
+        employeeCode: emp.employeeCode,
+        fullName: emp.fullName,
+        email: emp.email,
+        jobTitle: emp.jobTitle,
+        role: emp.role,
+        unit: emp.unit?.trim() || defaultUnit,
+        departmentId: department.id,
+        departmentName: department.name,
+        status: emp.status,
+        approvalLimit: emp.approvalLimit,
+      }));
+
+    const filtered = members.filter((m) => {
+      if (roleFilter && roleFilter !== 'TODOS' && m.role.toUpperCase() !== roleFilter) {
+        return false;
+      }
+      if (
+        unitFilter &&
+        unitFilter !== 'todas' &&
+        unitFilter !== 'todos' &&
+        m.unit.toLowerCase() !== unitFilter
+      ) {
+        return false;
+      }
+      if (search) {
+        const matches =
+          m.fullName.toLowerCase().includes(search) ||
+          m.jobTitle.toLowerCase().includes(search) ||
+          m.role.toLowerCase().includes(search) ||
+          m.unit.toLowerCase().includes(search) ||
+          m.email.toLowerCase().includes(search) ||
+          m.employeeCode.toLowerCase().includes(search);
+        if (!matches) return false;
+      }
+      return true;
+    });
+
+    const total = filtered.length;
+    const totalPages = Math.max(1, Math.ceil(total / limit));
+    const safePage = Math.min(page, totalPages);
+    const offset = (safePage - 1) * limit;
+    const items = filtered.slice(offset, offset + limit);
+
+    return {
+      departmentId: department.id,
+      departmentName: department.name,
+      tenantId: targetTenant.tenantId,
+      items,
+      total,
+      page: safePage,
+      limit,
+      totalPages,
+    };
+  }
+
   updatePolicies(policies: OrganizationPolicies): void {
     this.atualizarOrganizacaoAtiva((prev) => ({
       ...prev,
       policies,
     }));
-  }
-
-  toggleNotification(
-    id: string,
-    channel: 'emailEnabled' | 'pushEnabled' | 'whatsappEnabled',
-  ): void {
-    this.notifications.update((items) =>
-      items.map((item) =>
-        item.id === id ? { ...item, [channel]: !item[channel] } : item,
-      ),
-    );
   }
 
   toggleIntegration(id: string): void {

@@ -121,7 +121,7 @@
     }
 
     .tab-badge {
-      font-size: 0.7rem;
+      font-size: 0.75rem;
       font-weight: 700;
       padding: 0.1rem 0.45rem;
       border-radius: 999px;
@@ -250,7 +250,7 @@
     box-shadow 0.15s ease;
 
   &::placeholder {
-    color: #94a3b8;
+    color: #64748b;
   }
 
   &:focus {
@@ -369,7 +369,7 @@
   &.danger {
     border-color: #fecaca;
     background: #fef2f2;
-    color: #dc2626;
+    color: #b91c1c;
 
     &:hover:not(:disabled) {
       background: #fee2e2;
@@ -399,10 +399,13 @@
   margin-top: 0.5rem;
   flex-wrap: wrap;
 
-  .actions-left {
+  // Botões sempre à direita (Salvar antes de Descartar); o aviso de salvo fica à esquerda.
+  .actions-group {
+    order: 2;
     display: flex;
     align-items: center;
     gap: 0.65rem;
+    margin-left: auto;
   }
 
   .save-feedback {
@@ -512,7 +515,7 @@
 
 .cc-tag {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 0.725rem;
+  font-size: 0.75rem;
   font-weight: 700;
   padding: 0.12rem 0.5rem;
   border-radius: 6px;
@@ -611,7 +614,7 @@
       background: transparent;
 
       &::placeholder {
-        color: #94a3b8;
+        color: #64748b;
       }
     }
   }

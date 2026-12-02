@@ -7,8 +7,11 @@ import {
   Param,
   Post,
   Put,
+  Query,
+  Res,
   UseGuards,
 } from '@nestjs/common';
+import type { Response } from 'express';
 import {
   AuthenticatedUser,
   DecisaoAjusteDto,
@@ -104,6 +107,7 @@ export class DecisoesController {
       valor?: number;
       justificativa?: string;
       fornecedor?: string | null;
+      rascunho?: boolean;
     },
   ): Promise<SolicitacaoResponseDto> {
     return this.decisoesService.atualizarOuReenviarSolicitacao(user, id, dto);
@@ -132,5 +136,26 @@ export class DecisoesController {
     @Param('id') id: string,
   ): Promise<VerificacaoTrilhaResultado> {
     return this.decisoesService.verificarTrilha(user, id);
+  }
+
+  /**
+   * GET /api/solicitacoes/:id/trilha/exportar?formato=json|csv — exportação de conformidade (RF09 / US-13).
+   */
+  @Get(':id/trilha/exportar')
+  @Roles('AUDITOR', 'ADMIN', 'DIRETOR_CFO', 'SUPER_USER')
+  async exportarTrilha(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id') id: string,
+    @Query('formato') formato = 'json',
+    @Res() res: Response,
+  ): Promise<void> {
+    const resultado = await this.decisoesService.exportarTrilha(user, id, formato);
+    if (resultado.formato === 'csv') {
+      res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+      res.setHeader('Content-Disposition', `attachment; filename="trilha-${id}.csv"`);
+      res.status(HttpStatus.OK).send(resultado.conteudo);
+      return;
+    }
+    res.status(HttpStatus.OK).json(resultado.conteudo);
   }
 }

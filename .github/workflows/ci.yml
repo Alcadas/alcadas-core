@@ -7,6 +7,9 @@ on:
     branches: [ "main", "develop" ]
 
 jobs:
+  # ============================================================================
+  # TRILHA 1 — SEGURANÇA (Paralela: Segredos, Dependências e Imagem Docker)
+  # ============================================================================
   gitleaks:
     name: Varredura de Segredos (Gitleaks)
     runs-on: ubuntu-latest
@@ -24,15 +27,12 @@ jobs:
       - name: Varredura com Gitleaks
         run: gitleaks detect --verbose
 
-  validate:
-    name: Validação de Código, Testes e Build
+  dependency-scan:
+    name: Varredura de Dependências (Audit + Trivy FS)
     runs-on: ubuntu-latest
-
     steps:
       - name: Checkout do Repositório
         uses: actions/checkout@v4
-        with:
-          fetch-depth: 0 # Necessário para o Nx affected funcionar corretamente
 
       - name: Configurar Node.js (v24)
         uses: actions/setup-node@v4
@@ -40,7 +40,157 @@ jobs:
           node-version: '24'
           cache: 'npm'
 
-      - name: Configurar Java 21 (necessário para emuladores Firebase)
+      - name: Auditoria de Dependências de Produção (Bloqueia CRITICAL)
+        run: npm audit --omit=dev --audit-level=critical
+
+      - name: Varredura de Vulnerabilidades com Trivy FS (Bloqueia CRITICAL)
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: 'fs'
+          scan-ref: '.'
+          scanners: 'vuln'
+          severity: 'CRITICAL'
+          ignore-unfixed: true
+          exit-code: '1'
+          trivyignores: '.trivyignore'
+
+      - name: Relatório Informativo de Vulnerabilidades HIGH (Trivy FS)
+        if: always()
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: 'fs'
+          scan-ref: '.'
+          scanners: 'vuln'
+          severity: 'HIGH'
+          ignore-unfixed: true
+          exit-code: '0'
+          trivyignores: '.trivyignore'
+
+  image-scan:
+    name: Varredura da Imagem Docker (Trivy)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout do Repositório
+        uses: actions/checkout@v4
+
+      - name: Build da Imagem de Produção da API
+        run: docker build -f docker/Dockerfile.api.prod -t alcadas-api:ci-scan .
+
+      - name: Varredura da Imagem Docker (Bloqueia CRITICAL)
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: 'image'
+          image-ref: 'alcadas-api:ci-scan'
+          severity: 'CRITICAL'
+          ignore-unfixed: true
+          exit-code: '1'
+          trivyignores: '.trivyignore'
+
+      - name: Relatório Informativo de Vulnerabilidades HIGH na Imagem (Trivy)
+        if: always()
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: 'image'
+          image-ref: 'alcadas-api:ci-scan'
+          severity: 'HIGH'
+          ignore-unfixed: true
+          exit-code: '0'
+          trivyignores: '.trivyignore'
+
+  # ============================================================================
+  # TRILHA 2 — QUALIDADE ENCADEADA (Lint -> Build -> Testes Paralelos)
+  # ============================================================================
+  lint:
+    name: Lint (Bloqueia Build)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout do Repositório
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Configurar Node.js (v24)
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: 'npm'
+
+      - name: Instalar Dependências
+        run: npm ci
+
+      - name: Executar Linting (Frontend e Backend)
+        run: npx nx run-many --target=lint --all --parallel=3
+
+  build:
+    name: Build (Bloqueia Testes)
+    needs: [lint]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout do Repositório
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Configurar Node.js (v24)
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: 'npm'
+
+      - name: Instalar Dependências
+        run: npm ci
+
+      - name: Executar Build (Frontend e Backend)
+        run: npx nx run-many --target=build --all --parallel=3
+
+  unit-tests:
+    name: Testes Unitários e Cobertura
+    needs: [build]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout do Repositório
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Configurar Node.js (v24)
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: 'npm'
+
+      - name: Instalar Dependências
+        run: npm ci
+
+      - name: Executar Testes Unitários com Cobertura
+        run: npx nx run-many --target=test --all --parallel=3 -- --coverage
+
+      - name: Publicar Artefatos de Cobertura
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-reports
+          path: coverage/
+          retention-days: 14
+          if-no-files-found: ignore
+
+  api-e2e:
+    name: Testes E2E da API (Contrato, RBAC, EP/BVA)
+    needs: [build]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout do Repositório
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Configurar Node.js (v24)
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: 'npm'
+
+      - name: Configurar Java 21 (Emuladores Firebase)
         uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
@@ -49,23 +199,47 @@ jobs:
       - name: Instalar Dependências
         run: npm ci
 
-      - name: Executar Linting (Frontend e Backend)
-        run: npx nx run-many --target=lint --all --parallel=3
-
-      - name: Executar Testes Unitários
-        run: npx nx run-many --target=test --all --parallel=3
-
-      - name: Executar Build (Frontend e Backend)
-        run: npx nx run-many --target=build --all --parallel=3
-
-      - name: Testes de API (autorização, contrato, EP/BVA) com emuladores
+      - name: Testes de API com Emuladores
         run: npx firebase-tools emulators:exec --project demo-alcadas "npx nx e2e api-e2e"
 
+  web-e2e:
+    name: Testes E2E de Tela (Playwright)
+    needs: [build]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout do Repositório
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Configurar Node.js (v24)
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: 'npm'
+
+      - name: Configurar Java 21 (Emuladores Firebase)
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Instalar Dependências
+        run: npm ci
+
       - name: Instalar navegador do Playwright (Chromium)
-        if: ${{ !cancelled() }}
         run: npx playwright install --with-deps chromium
 
-      # Roda mesmo se os testes de API falharem, para o resultado das telas também aparecer no CI.
-      - name: Testes de tela (Playwright) com emuladores
-        if: ${{ !cancelled() }}
+      - name: Testes de Tela (Playwright) com Emuladores
         run: npx firebase-tools emulators:exec --project demo-alcadas "npx nx e2e web-e2e"
+
+  # ============================================================================
+  # GATE FINAL — Compatível com Branch Protection da main
+  # ============================================================================
+  validate:
+    name: Validação de Código, Testes e Build
+    needs: [gitleaks, dependency-scan, image-scan, lint, build, unit-tests, api-e2e, web-e2e]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Confirmar Aprovação de Todas as Trilhas do CI
+        run: echo "Todas as trilhas paralelas de segurança, lint, build, unitários e E2E passaram com sucesso!"
