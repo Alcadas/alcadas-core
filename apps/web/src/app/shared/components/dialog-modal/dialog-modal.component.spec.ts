@@ -1,8 +1,5 @@
 import { Component, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-
-/** O app é zoneless (sem zone.js/testing): espera o setTimeout do foco com timers reais. */
-const esperarTimers = () => new Promise<void>((resolve) => setTimeout(resolve));
 import { DialogModalComponent } from './dialog-modal.component';
 
 @Component({
@@ -21,6 +18,9 @@ class HostComponent {
   fechou = 0;
 }
 
+// O app roda sem zone.js, então não dá para usar fakeAsync: espera o setTimeout de verdade.
+const esperar = () => new Promise<void>((resolve) => setTimeout(resolve));
+
 describe('DialogModalComponent (#120 — modal acessível)', () => {
   let fixture: ComponentFixture<HostComponent>;
   let host: HostComponent;
@@ -30,7 +30,7 @@ describe('DialogModalComponent (#120 — modal acessível)', () => {
     el('#abrir').focus();
     host.aberto.set(true);
     fixture.detectChanges();
-    await esperarTimers();
+    await esperar();
   }
 
   function tab(shiftKey = false): KeyboardEvent {
@@ -100,7 +100,7 @@ describe('DialogModalComponent (#120 — modal acessível)', () => {
     await abrir();
     host.aberto.set(false);
     fixture.detectChanges();
-    await esperarTimers();
+    await esperar();
     expect(document.activeElement).toBe(el('#abrir'));
   });
 });
