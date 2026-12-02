@@ -14,7 +14,7 @@ $bg-page: #f8fafc;
   width: 100%;
   min-width: 0;
   overflow: hidden;
-  background-color: $bg-page;
+  background-color: #ffffff;
 }
 
 /* Ações Projetadas no PageHeader */
@@ -222,13 +222,102 @@ $bg-page: #f8fafc;
 }
 
 /* ========================================================================= */
-/* 5. TOOLBAR SECUNDÁRIA (Filtros por dropdown)                              */
+/* 5. TOOLBAR UNIFICADA (Visão, Status, Filtros por dropdown e Ações)        */
 /* ========================================================================= */
 .toolbar-section {
   display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding-bottom: 0.65rem;
+  border-bottom: 1px solid #eef2f6;
+}
+
+.toolbar-top-row {
+  display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 1rem;
+  gap: 0.85rem;
+  flex-wrap: wrap;
+}
+
+.toolbar-tabs-group {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  flex-wrap: wrap;
+}
+
+.status-filter-pills {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  flex-wrap: wrap;
+}
+
+.status-filter-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.38rem 0.7rem;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #64748b;
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+
+  .pill-icon {
+    font-size: 16px;
+  }
+
+  .pill-count {
+    font-size: 0.68rem;
+    font-weight: 700;
+    padding: 0.08rem 0.42rem;
+    border-radius: 999px;
+    background: #f1f5f9;
+    color: #475569;
+
+    &.badge-warning {
+      background: #fef3c7;
+      color: #b45309;
+    }
+
+    &.badge-success {
+      background: #d1fae5;
+      color: #047857;
+    }
+
+    &.badge-adjust {
+      background: #e0e7ff;
+      color: #4338ca;
+    }
+
+    &.badge-danger {
+      background: #fee2e2;
+      color: #b91c1c;
+    }
+  }
+
+  &:hover:not(.is-active) {
+    background: #f8fafc;
+    color: #0f172a;
+  }
+
+  &.is-active {
+    background: #f5f3ff;
+    color: $primary;
+    border-color: rgba($primary, 0.25);
+  }
+}
+
+.toolbar-filters-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.85rem;
   flex-wrap: wrap;
 }
 
@@ -240,38 +329,51 @@ $bg-page: #f8fafc;
 }
 
 .select-wrapper {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: 0.35rem;
+  gap: 0.25rem;
+  height: 32px;
+  padding: 0 0.25rem 0 0.65rem;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+
+  &:hover {
+    border-color: #cbd5e1;
+  }
+
+  &:focus-within {
+    border-color: $primary;
+    box-shadow: 0 0 0 2px rgba($primary, 0.12);
+  }
 }
 
 .select-label {
-  font-size: 0.725rem;
+  font-size: 0.72rem;
   font-weight: 600;
-  color: $muted;
+  color: #94a3b8;
   white-space: nowrap;
 }
 
 .custom-select {
-  height: 30px;
-  padding: 0 1.6rem 0 0.55rem;
-  border-radius: 6px;
-  border: 1px solid #cbd5e1;
+  height: 100%;
+  padding: 0 1.45rem 0 0.2rem;
+  border: none;
   font-size: 0.75rem;
-  font-weight: 500;
-  color: #334155;
-  background: #ffffff;
+  font-weight: 600;
+  color: #1e293b;
+  background: transparent;
   cursor: pointer;
   appearance: none;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%2364748b' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E");
   background-repeat: no-repeat;
-  background-position: right 0.4rem center;
+  background-position: right 0.35rem center;
   background-size: 12px;
 
   &:focus {
     outline: none;
-    border-color: $primary;
-    box-shadow: 0 0 0 2px rgba($primary, 0.12);
   }
 }
 
@@ -2774,5 +2876,586 @@ $bg-page: #f8fafc;
   &.is-default {
     color: #92400e;
     background: #fffbeb;
+  }
+}
+
+/* ========================================================================= */
+/* VIEW SWITCHER (KANBAN / TABELA)                                           */
+/* ========================================================================= */
+.view-switcher-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  background: #f1f5f9;
+  padding: 0.2rem;
+  border-radius: 9px;
+  border: 1px solid #e2e8f0;
+
+  .view-tab-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.35rem 0.75rem;
+    border-radius: 7px;
+    border: none;
+    background: transparent;
+    color: #64748b;
+    font-size: 0.78rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.15s ease;
+
+    .material-symbols-rounded {
+      font-size: 16px;
+    }
+
+    &:hover:not(.is-active) {
+      color: #0f172a;
+      background: rgba(255, 255, 255, 0.55);
+    }
+
+    &.is-active {
+      background: #ffffff;
+      color: $primary;
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
+    }
+  }
+}
+
+.state-card-standalone {
+  padding: 2rem;
+}
+
+/* ========================================================================= */
+/* QUADRO KANBAN DE SOLICITAÇÕES (ESTILO ALIGNO / LAYERS)                    */
+/* ========================================================================= */
+.kanban-board {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(265px, 1fr));
+  gap: 1rem;
+  align-items: start;
+  width: 100%;
+  overflow-x: auto;
+  padding-bottom: 1rem;
+
+  @media (max-width: 1200px) {
+    grid-template-columns: repeat(4, minmax(270px, 1fr));
+  }
+}
+
+.kanban-column {
+  background: #f4f6fa;
+  border: 1px solid #e6eaf2;
+  border-radius: 14px;
+  padding: 0.85rem;
+  min-height: 500px;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  transition: border-color 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
+
+  &.is-drag-over {
+    background: #f3f0ff;
+    border: 2px dashed $primary;
+    box-shadow: inset 0 0 0 2px rgba(100, 78, 243, 0.1);
+  }
+}
+
+.kanban-col-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.15rem 0.25rem;
+
+  .col-title-group {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  .col-dot {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+
+  .col-title {
+    margin: 0;
+    font-size: 0.85rem;
+    font-weight: 700;
+    color: #0f172a;
+    letter-spacing: -0.01em;
+  }
+
+  .col-count-pill {
+    font-size: 0.72rem;
+    font-weight: 700;
+    padding: 0.12rem 0.5rem;
+    border-radius: 999px;
+    line-height: 1.3;
+  }
+
+  .col-add-btn {
+    width: 26px;
+    height: 26px;
+    border-radius: 7px;
+    border: 1px solid transparent;
+    background: transparent;
+    color: #64748b;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: all 0.15s ease;
+
+    .material-symbols-rounded {
+      font-size: 18px;
+    }
+
+    &:hover {
+      background: #ffffff;
+      border-color: #e2e8f0;
+      color: $primary;
+    }
+  }
+}
+
+.kanban-col-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  flex: 1;
+}
+
+.kanban-empty-dropzone {
+  border: 1.5px dashed #cbd5e1;
+  border-radius: 10px;
+  padding: 2rem 1rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  color: #94a3b8;
+  font-size: 0.78rem;
+  text-align: center;
+  background: rgba(255, 255, 255, 0.5);
+
+  .material-symbols-rounded {
+    font-size: 22px;
+    opacity: 0.7;
+  }
+}
+
+.kanban-card {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 0.9rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+  cursor: grab;
+  transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease, opacity 0.15s ease;
+
+  &:hover {
+    border-color: #cbd5e1;
+    box-shadow: 0 8px 18px -6px rgba(15, 23, 42, 0.12);
+    transform: translateY(-1px);
+  }
+
+  &:active {
+    cursor: grabbing;
+  }
+
+  &.is-dragging {
+    opacity: 0.5;
+    transform: rotate(1.5deg) scale(0.98);
+    box-shadow: 0 16px 30px -8px rgba(15, 23, 42, 0.25);
+  }
+}
+
+.kcard-top-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.kcard-priority-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.18rem 0.55rem;
+  border-radius: 6px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+
+  .prio-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: currentColor;
+  }
+
+  &.prio-baixa {
+    background: #ecfdf5;
+    color: #047857;
+  }
+
+  &.prio-media {
+    background: #fff7ed;
+    color: #c2410c;
+  }
+
+  &.prio-alta {
+    background: #fef2f2;
+    color: #dc2626;
+  }
+
+  &.prio-critica {
+    background: #fdf2f8;
+    color: #be185d;
+  }
+}
+
+.kcard-top-right {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+
+  .kcard-code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 0.7rem;
+    font-weight: 600;
+    color: #64748b;
+  }
+
+  .kcard-icon-btn {
+    width: 24px;
+    height: 24px;
+    border-radius: 6px;
+    border: none;
+    background: transparent;
+    color: #94a3b8;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+
+    .material-symbols-rounded {
+      font-size: 15px;
+    }
+
+    &:hover {
+      background: #f1f5f9;
+      color: $primary;
+    }
+  }
+}
+
+.kcard-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+
+  .kcard-category {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.28rem;
+    font-size: 0.72rem;
+    font-weight: 600;
+
+    .cat-ico {
+      font-size: 14px;
+    }
+  }
+
+  .kcard-title {
+    margin: 0;
+    font-size: 0.875rem;
+    font-weight: 700;
+    color: #0f172a;
+    line-height: 1.35;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  .kcard-desc {
+    margin: 0;
+    font-size: 0.76rem;
+    color: #64748b;
+    line-height: 1.4;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+}
+
+.kcard-metrics {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  padding-top: 0.2rem;
+
+  .kcard-value-row {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.5rem;
+
+    .kcard-value {
+      font-size: 0.9rem;
+      font-weight: 700;
+      color: #0f172a;
+    }
+
+    .kcard-cc {
+      font-size: 0.7rem;
+      color: #64748b;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 130px;
+    }
+  }
+
+  .kcard-progress-block {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+
+    .progress-labels {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 0.69rem;
+      color: #64748b;
+
+      .wf-name {
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        max-width: 185px;
+        font-weight: 500;
+      }
+
+      .wf-pct {
+        font-weight: 700;
+        color: #334155;
+      }
+    }
+
+    .progress-track {
+      width: 100%;
+      height: 5px;
+      border-radius: 999px;
+      background: #e2e8f0;
+      overflow: hidden;
+
+      .progress-fill {
+        height: 100%;
+        border-radius: 999px;
+        transition: width 0.25s ease;
+      }
+    }
+  }
+}
+
+.kcard-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding-top: 0.55rem;
+  border-top: 1px solid #f1f5f9;
+
+  .kcard-meta-icons {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+
+    .meta-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.2rem;
+      font-size: 0.72rem;
+      color: #64748b;
+
+      .material-symbols-rounded {
+        font-size: 14px;
+      }
+    }
+  }
+
+  .kcard-requester {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+    min-width: 0;
+
+    .requester-avatar {
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      background: #ede9fe;
+      color: $primary-dark;
+      font-size: 0.65rem;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .requester-short {
+      font-size: 0.72rem;
+      font-weight: 500;
+      color: #334155;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 95px;
+    }
+  }
+}
+
+.kanban-add-card-btn {
+  width: 100%;
+  padding: 0.55rem;
+  border-radius: 10px;
+  border: 1.5px dashed #cbd5e1;
+  background: transparent;
+  color: #475569;
+  font-size: 0.78rem;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  cursor: pointer;
+  transition: all 0.15s ease;
+
+  .material-symbols-rounded {
+    font-size: 17px;
+  }
+
+  &:hover {
+    background: #ffffff;
+    border-color: $primary;
+    color: $primary;
+  }
+}
+
+/* ========================================================================= */
+/* MODAL DE CONFIRMAÇÃO DE DECISÃO NO KANBAN                                 */
+/* ========================================================================= */
+.modal-kanban-decision {
+  max-width: 540px;
+
+  .icon-decision {
+    font-size: 24px;
+
+    &.is-adjust {
+      color: #4f46e5;
+    }
+
+    &.is-reject {
+      color: #dc2626;
+    }
+
+    &.is-approve {
+      color: #059669;
+    }
+  }
+
+  .kanban-decision-summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 0.75rem 0.9rem;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    margin-bottom: 1rem;
+
+    .summary-main {
+      display: flex;
+      flex-direction: column;
+      gap: 0.15rem;
+      min-width: 0;
+    }
+
+    .summary-title {
+      font-size: 0.85rem;
+      font-weight: 700;
+      color: #0f172a;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .summary-meta {
+      font-size: 0.74rem;
+      color: #64748b;
+    }
+
+    .summary-value {
+      font-size: 0.95rem;
+      font-weight: 700;
+      color: #0f172a;
+      flex-shrink: 0;
+    }
+  }
+
+  .btn-kanban-confirm {
+    border: none;
+    border-radius: 8px;
+    padding: 0.55rem 1.25rem;
+    font-size: 0.78rem;
+    font-weight: 700;
+    color: #ffffff;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+
+    .material-symbols-rounded {
+      font-size: 16px;
+    }
+
+    &.is-adjust {
+      background: #4f46e5;
+      &:hover:not(:disabled) {
+        background: #4338ca;
+      }
+    }
+
+    &.is-reject {
+      background: #dc2626;
+      &:hover:not(:disabled) {
+        background: #b91c1c;
+      }
+    }
+
+    &.is-approve {
+      background: #059669;
+      &:hover:not(:disabled) {
+        background: #047857;
+      }
+    }
+
+    &:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
   }
 }

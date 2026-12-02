@@ -18,6 +18,7 @@ import {
   DecisionAction,
   LoadState,
   RequestItem,
+  RequestPriority,
   RequestStatus,
   WorkflowDestination,
 } from './requests.models';
@@ -25,6 +26,46 @@ import { RequestsService } from './services/requests.service';
 
 export type RequestTab = 'todas' | 'pendentes' | 'aprovadas' | 'ajustes' | 'rejeitadas';
 export type RequestSort = 'recentes' | 'maior_valor' | 'menor_valor';
+export type RequestViewMode = 'kanban' | 'table';
+
+export interface KanbanColumnConfig {
+  status: RequestStatus;
+  title: string;
+  dotColor: string;
+  badgeBg: string;
+  badgeText: string;
+}
+
+export const KANBAN_COLUMNS: KanbanColumnConfig[] = [
+  {
+    status: 'PENDENTE',
+    title: 'Em Análise',
+    dotColor: '#f59e0b',
+    badgeBg: '#fef3c7',
+    badgeText: '#b45309',
+  },
+  {
+    status: 'EM_AJUSTE',
+    title: 'Em Ajustes',
+    dotColor: '#6366f1',
+    badgeBg: '#e0e7ff',
+    badgeText: '#4338ca',
+  },
+  {
+    status: 'APROVADA',
+    title: 'Aprovadas',
+    dotColor: '#10b981',
+    badgeBg: '#d1fae5',
+    badgeText: '#047857',
+  },
+  {
+    status: 'REJEITADA',
+    title: 'Recusadas',
+    dotColor: '#ef4444',
+    badgeBg: '#fee2e2',
+    badgeText: '#b91c1c',
+  },
+];
 
 /** Motivo mínimo para rejeitar ou pedir ajuste (CA-03.2). */
 export const MOTIVO_MINIMO_DA_DECISAO = 10;
@@ -77,12 +118,26 @@ export class RequestsComponent implements OnInit, OnDestroy {
   }
 
   // Filtros e navegação
+  readonly viewMode = signal<RequestViewMode>('kanban');
+  readonly kanbanColumns = KANBAN_COLUMNS;
   readonly currentTab = signal<RequestTab>('todas');
   readonly searchQuery = signal<string>('');
   readonly selectedCategory = signal<string>('TODAS');
   readonly selectedCostCenter = signal<string>('TODOS');
   readonly sortBy = signal<RequestSort>('recentes');
   readonly showKpis = signal<boolean>(true);
+
+  // Drag & Drop no Kanban
+  readonly draggedRequestId = signal<string | null>(null);
+  readonly dragOverColumn = signal<RequestStatus | null>(null);
+
+  // Modal de Confirmação de Mudança de Status via Kanban (Ajuste / Reprovado / Aprovado)
+  readonly isKanbanDecisionModalOpen = signal<boolean>(false);
+  readonly kanbanDecisionRequest = signal<RequestItem | null>(null);
+  readonly kanbanDecisionAction = signal<DecisionAction>('ajuste');
+  readonly kanbanDecisionMotivo = signal<string>('');
+  readonly kanbanDecisionError = signal<string | null>(null);
+  readonly isKanbanDeciding = signal<boolean>(false);
 
   readonly headerTabs = computed<PageHeaderTab[]>(() => {
     const s = this.requestsService.stats();
@@ -352,6 +407,192 @@ export class RequestsComponent implements OnInit, OnDestroy {
     const selecionados = this.selectedIds();
     return itens.length > 0 && itens.every((item) => selecionados.has(item.id));
   });
+
+  readonly kanbanGroups = computed<Record<RequestStatus, RequestItem[]>>(() => {
+    const groups: Record<RequestStatus, RequestItem[]> = {
+      PENDENTE: [],
+      EM_AJUSTE: [],
+      APROVADA: [],
+      REJEITADA: [],
+    };
+    for (const req of this.filteredRequests()) {
+      groups[req.status]?.push(req);
+    }
+    return groups;
+  });
+
+  setViewMode(mode: RequestViewMode): void {
+    this.viewMode.set(mode);
+  }
+
+  canDecideRequest(req: RequestItem): boolean {
+    const usuario = this.authService.currentUser();
+    return (
+      req.status === 'PENDENTE' &&
+      podeDecidir(usuario?.role) &&
+      req.solicitante.id !== usuario?.id
+    );
+  }
+
+  onDragStart(event: DragEvent, req: RequestItem): void {
+    this.draggedRequestId.set(req.id);
+    if (event.dataTransfer) {
+      event.dataTransfer.effectAllowed = 'move';
+      event.dataTransfer.setData('text/plain', req.id);
+    }
+  }
+
+  onDragEnd(): void {
+    this.draggedRequestId.set(null);
+    this.dragOverColumn.set(null);
+  }
+
+  onDragOverColumn(event: DragEvent, status: RequestStatus): void {
+    event.preventDefault();
+    if (event.dataTransfer) {
+      event.dataTransfer.dropEffect = 'move';
+    }
+    if (this.dragOverColumn() !== status) {
+      this.dragOverColumn.set(status);
+    }
+  }
+
+  onDragLeaveColumn(event: DragEvent, status: RequestStatus): void {
+    const currentTarget = event.currentTarget as HTMLElement | null;
+    const related = event.relatedTarget as Node | null;
+    if (currentTarget && related && currentTarget.contains(related)) {
+      return;
+    }
+    if (this.dragOverColumn() === status) {
+      this.dragOverColumn.set(null);
+    }
+  }
+
+  onDropOnColumn(event: DragEvent, targetStatus: RequestStatus): void {
+    event.preventDefault();
+    const droppedId = this.draggedRequestId() || event.dataTransfer?.getData('text/plain') || null;
+    this.draggedRequestId.set(null);
+    this.dragOverColumn.set(null);
+
+    if (!droppedId) return;
+    const req = this.filteredRequests().find((r) => r.id === droppedId);
+    if (!req || req.status === targetStatus) return;
+
+    if (targetStatus === 'PENDENTE') {
+      if (req.status === 'EM_AJUSTE' && this.canEditRequest(req)) {
+        this.openEditModal(req);
+      } else {
+        this.showToast(
+          'Somente solicitações "Em Ajustes" podem retornar para "Em Análise" após edição do solicitante.',
+          'warning',
+        );
+      }
+      return;
+    }
+
+    const actionByStatus: Record<Exclude<RequestStatus, 'PENDENTE'>, DecisionAction> = {
+      EM_AJUSTE: 'ajuste',
+      REJEITADA: 'rejeitar',
+      APROVADA: 'aprovar',
+    };
+    const action = actionByStatus[targetStatus];
+
+    if (req.status !== 'PENDENTE') {
+      this.showToast(
+        'Apenas solicitações "Em Análise" podem ser movidas para deliberação.',
+        'warning',
+      );
+      return;
+    }
+
+    if (!this.canDecideRequest(req)) {
+      this.showToast(
+        'Ação bloqueada pelas regras de governança (SoD): você precisa ter perfil aprovador e não ser o autor do pedido.',
+        'warning',
+      );
+      return;
+    }
+
+    this.openKanbanDecisionModal(req, action);
+  }
+
+  openKanbanDecisionModal(req: RequestItem, action: DecisionAction): void {
+    this.kanbanDecisionRequest.set(req);
+    this.kanbanDecisionAction.set(action);
+    this.kanbanDecisionMotivo.set('');
+    this.kanbanDecisionError.set(null);
+    this.isKanbanDecisionModalOpen.set(true);
+  }
+
+  closeKanbanDecisionModal(): void {
+    if (this.isKanbanDeciding()) return;
+    this.isKanbanDecisionModalOpen.set(false);
+    this.kanbanDecisionRequest.set(null);
+    this.kanbanDecisionMotivo.set('');
+    this.kanbanDecisionError.set(null);
+  }
+
+  confirmKanbanDecision(): void {
+    const req = this.kanbanDecisionRequest();
+    if (!req) return;
+    const acao = this.kanbanDecisionAction();
+    const motivo = this.kanbanDecisionMotivo().trim();
+
+    if (acao !== 'aprovar' && motivo.length < MOTIVO_MINIMO_DA_DECISAO) {
+      this.kanbanDecisionError.set(
+        `Informe um motivo com pelo menos ${MOTIVO_MINIMO_DA_DECISAO} caracteres para registrar na auditoria.`,
+      );
+      return;
+    }
+
+    this.kanbanDecisionError.set(null);
+    this.isKanbanDeciding.set(true);
+    this.requestsService
+      .decide(req, acao, acao === 'aprovar' ? motivo || undefined : motivo)
+      .subscribe({
+        next: (atualizada) => {
+          this.isKanbanDeciding.set(false);
+          this.isKanbanDecisionModalOpen.set(false);
+          this.kanbanDecisionRequest.set(null);
+          this.kanbanDecisionMotivo.set('');
+          if (this.selectedRequest()?.id === atualizada.id) {
+            this.selectedRequest.set(atualizada);
+            this.loadTrail(atualizada.id);
+          }
+          this.showToast(`Solicitação ${atualizada.codigo} ${MENSAGEM_DE_SUCESSO[acao]}.`, 'success');
+        },
+        error: (erro: unknown) => {
+          this.isKanbanDeciding.set(false);
+          this.kanbanDecisionError.set(mensagemDeErroDaApi(erro));
+        },
+      });
+  }
+
+  getPriorityMeta(priority?: RequestPriority): { label: string; className: string } {
+    switch (priority) {
+      case 'CRITICA':
+        return { label: 'Crítica', className: 'prio-critica' };
+      case 'ALTA':
+        return { label: 'Alta', className: 'prio-alta' };
+      case 'BAIXA':
+        return { label: 'Baixa', className: 'prio-baixa' };
+      default:
+        return { label: 'Média', className: 'prio-media' };
+    }
+  }
+
+  getInitials(name: string): string {
+    const parts = (name || 'US').trim().split(/\s+/);
+    if (parts.length === 1) return parts[0].substring(0, 2).toUpperCase();
+    return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+  }
+
+  getWorkflowProgress(req: RequestItem): number {
+    if (req.status === 'APROVADA') return 100;
+    const total = Math.max(1, req.fluxoDestinado?.totalEtapas || 1);
+    const atual = Math.min(total, req.fluxoDestinado?.etapaAtualNumero || 1);
+    return Math.round((atual / total) * 100);
+  }
 
   ngOnInit(): void {
     this.requestsService.load();

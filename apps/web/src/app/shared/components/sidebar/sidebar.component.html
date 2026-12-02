@@ -1,33 +1,15 @@
 <aside class="sidebar" [class.collapsed]="isCollapsed()">
-  <!-- 1. Workspace Header (Alinhado exatamente à altura do header de conteúdo) -->
-  <div class="sidebar-header" [class.has-dropdown-open]="isTenantDropdownOpen()">
+  <!-- 1. Brand Header (Topo limpo no estilo Layers Company) -->
+  <div class="sidebar-brand-row">
     <button
       type="button"
-      class="workspace-info"
-      data-tour="sidebar-workspace"
-      [class.cursor-pointer]="isDev() || isCollapsed()"
-      (click)="toggleTenantDropdown($event)"
-      [title]="isCollapsed() ? 'Clique para expandir menu' : (isDev() ? 'Trocar empresa gerenciada' : settingsService.organization().tradeName)"
+      class="brand-identity"
+      (click)="isCollapsed() ? toggleCollapse() : null"
+      [attr.aria-label]="isCollapsed() ? 'Expandir menu lateral' : 'Alçadas'"
     >
-      <div class="workspace-logo-wrap">
-        <img src="/alcadas.png" alt="Startop Alçadas" class="workspace-logo" />
-      </div>
+      <img src="/alcadas.png" alt="Alçadas" class="brand-logo" />
       @if (!isCollapsed()) {
-        <div class="workspace-details">
-          <div class="workspace-name-wrap">
-            <span class="workspace-name">{{ settingsService.organization().tradeName }}</span>
-            
-            @if (isDev()) {
-              <span
-                class="material-symbols-rounded chevron-down"
-                [class.rotated]="isTenantDropdownOpen()"
-              >
-                expand_more
-              </span>
-            }
-          </div>
-          <span class="workspace-sub">Tenant: {{ settingsService.activeTenantId() }}</span>
-        </div>
+        <span class="brand-title">Alçadas</span>
       }
     </button>
 
@@ -44,6 +26,36 @@
         </span>
       </button>
     }
+  </div>
+
+  <!-- 2. Workspace Switcher Card (Cartão branco arredondado) -->
+  <div class="sidebar-header" [class.has-dropdown-open]="isTenantDropdownOpen()">
+    <button
+      type="button"
+      class="workspace-info"
+      data-tour="sidebar-workspace"
+      [class.cursor-pointer]="isDev() || isCollapsed()"
+      (click)="toggleTenantDropdown($event)"
+      [title]="isCollapsed() ? 'Clique para expandir menu' : (isDev() ? 'Trocar empresa gerenciada' : settingsService.organization().tradeName)"
+    >
+      <div class="workspace-logo-wrap">
+        <span class="material-symbols-rounded workspace-layers-icon">layers</span>
+      </div>
+      @if (!isCollapsed()) {
+        <div class="workspace-details">
+          <span class="workspace-name">{{ settingsService.organization().tradeName }}</span>
+          <span class="workspace-sub">Organização · {{ settingsService.activeTenantId() }}</span>
+        </div>
+        @if (isDev()) {
+          <span
+            class="material-symbols-rounded chevron-down"
+            [class.rotated]="isTenantDropdownOpen()"
+          >
+            unfold_more
+          </span>
+        }
+      }
+    </button>
 
     <!-- Dropdown de Troca de Empresa para Desenvolvedor / Super Admin -->
     @if (!isCollapsed() && isTenantDropdownOpen()) {
