@@ -14,6 +14,7 @@ import {
 import type { Response } from 'express';
 import {
   AuthenticatedUser,
+  CancelamentoSolicitacaoDto,
   DecisaoAjusteDto,
   DecisaoAprovacaoDto,
   DecisaoRejeicaoDto,
@@ -89,6 +90,20 @@ export class DecisoesController {
     @Body() dto: DecisaoAjusteDto,
   ): Promise<SolicitacaoResponseDto> {
     return this.decisoesService.solicitarAjuste(user, id, dto);
+  }
+
+  /**
+   * T06: POST /api/solicitacoes/:id/cancelar — desistência do autor (só EM_AJUSTE; o autor é conferido no caso de uso)
+   */
+  @Post(':id/cancelar')
+  @Roles(...PAPEIS_LEITURA_TRILHA)
+  @HttpCode(HttpStatus.OK)
+  async cancelar(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id') id: string,
+    @Body() dto: CancelamentoSolicitacaoDto,
+  ): Promise<SolicitacaoResponseDto> {
+    return this.decisoesService.cancelarSolicitacao(user, id, dto);
   }
 
   /**

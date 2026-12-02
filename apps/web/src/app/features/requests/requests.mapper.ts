@@ -112,15 +112,8 @@ export function paraRequestItem(dto: SolicitacaoResponseDto, contexto: ContextoD
           : dto.solicitanteId),
       cargo: (dto as unknown as { solicitanteCargo?: string }).solicitanteCargo || 'Solicitante',
     },
-    anexos: [
-      {
-        id: `att-${dto.id}-1`,
-        nome: 'Cotacao_Comercial_Fornecedor.pdf',
-        tamanho: '1.2 MB',
-        tipo: 'application/pdf',
-        icone: 'picture_as_pdf',
-      },
-    ],
+    // A API ainda não armazena anexos: nada de arquivo inventado na tela (#120).
+    anexos: [],
     fluxoId: dto.fluxoId,
     fluxoNome: dto.fluxoNome,
     etapaAtual: dto.etapaAtual,

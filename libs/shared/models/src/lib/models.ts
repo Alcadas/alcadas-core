@@ -220,6 +220,15 @@ export interface DecisaoAjusteDto {
 }
 
 /**
+ * DTO do cancelamento pelo autor (T06 - POST /api/solicitacoes/{id}/cancelar).
+ * Exclusão lógica: a solicitação vai para REJEITADA e o evento fica na trilha (#120).
+ */
+export interface CancelamentoSolicitacaoDto {
+  versao?: number;
+  motivo?: string;
+}
+
+/**
  * Elo imutável da Trilha de Auditoria Criptográfica SHA-256 (ADR-006 / OpenAPI v0.1).
  */
 export interface EloAuditoriaDto {
