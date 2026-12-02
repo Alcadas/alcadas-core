@@ -1,117 +1,105 @@
-<main class="auth-split-page">
-  <section class="auth-split-card">
-    <!-- Painel Visual Esquerdo (Degradê Roxo/Azul inspirado na referência) -->
-    <aside class="auth-visual-panel">
-      <a routerLink="/" class="visual-brand-link" title="Voltar à apresentação">
-        <img src="/alcadas.png" alt="Alçadas" class="visual-brand-icon" />
-        <span>Alçadas</span>
-      </a>
+<main class="auth-centered-page">
+  <a routerLink="/" class="auth-back-home">
+    <span class="material-symbols-rounded">chevron_left</span>
+    <span>Página inicial</span>
+  </a>
 
-      <div class="visual-copy">
-        <span class="visual-eyebrow">Governança Corporativa</span>
-        <h2 class="visual-headline">
-          Acesse seu hub de solicitações e alçadas com clareza
-        </h2>
+  <a routerLink="/" class="auth-top-brand">
+    <img src="/alcadas.png" alt="Alçadas" class="top-brand-logo" />
+    <span>ALÇADAS</span>
+  </a>
+
+  <section class="auth-centered-card">
+    <header class="auth-card-head">
+      <h1 class="auth-title">Bem-vindo de volta!</h1>
+      <p class="auth-subtitle">Informe seus dados para acessar sua conta.</p>
+    </header>
+
+    @if (errorMessage()) {
+      <div class="alert-error" role="alert">
+        <svg class="alert-icon" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+          <path fill-rule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-8-5a.75.75 0 01.75.75v4.5a.75.75 0 01-1.5 0v-4.5A.75.75 0 0110 5zm0 10a1 1 0 100-2 1 1 0 000 2z" clip-rule="evenodd" />
+        </svg>
+        <span>{{ errorMessage() }}</span>
       </div>
-    </aside>
+    }
 
-    <!-- Painel Direito com Formulário de Login -->
-    <div class="auth-form-panel">
-      <div class="form-brand-mark" aria-hidden="true">
-        <span class="material-symbols-rounded">shield_lock</span>
+    <form [formGroup]="loginForm" (ngSubmit)="onSubmit()" novalidate class="login-form">
+      <div class="auth-field">
+        <label for="email">E-mail</label>
+        <div class="auth-input-box">
+          <input
+            id="email"
+            type="email"
+            formControlName="email"
+            placeholder="Informe seu e-mail"
+            autocomplete="username"
+            [class.invalido]="loginForm.controls.email.touched && loginForm.controls.email.invalid"
+          />
+        </div>
+        @if (loginForm.controls.email.touched && loginForm.controls.email.invalid) {
+          <span class="field-error">Informe um e-mail válido</span>
+        }
       </div>
 
-      <h1 class="auth-title">Entrar no Alçadas</h1>
-      <p class="auth-subtitle">
-        Acesse suas solicitações, fluxos de aprovação e trilha criptográfica em um só lugar.
-      </p>
-
-      @if (errorMessage()) {
-        <div class="alert-error" role="alert">
-          <svg class="alert-icon" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
-            <path fill-rule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-8-5a.75.75 0 01.75.75v4.5a.75.75 0 01-1.5 0v-4.5A.75.75 0 0110 5zm0 10a1 1 0 100-2 1 1 0 000 2z" clip-rule="evenodd" />
-          </svg>
-          <span>{{ errorMessage() }}</span>
+      <div class="auth-field">
+        <div class="field-header-row">
+          <label for="password">Senha</label>
+          <a class="auth-link" routerLink="/recuperar-senha">Esqueceu a senha?</a>
         </div>
-      }
-
-      <form [formGroup]="loginForm" (ngSubmit)="onSubmit()" novalidate class="login-form">
-        <div class="auth-field">
-          <label for="email">E-mail corporativo</label>
-          <div class="auth-input-box">
-            <input
-              id="email"
-              type="email"
-              formControlName="email"
-              placeholder="exemplo@organizacao.com"
-              autocomplete="username"
-              [class.invalido]="loginForm.controls.email.touched && loginForm.controls.email.invalid"
-            />
-          </div>
-          @if (loginForm.controls.email.touched && loginForm.controls.email.invalid) {
-            <span class="field-error">Informe um e-mail válido</span>
-          }
+        <div class="auth-input-box">
+          <input
+            id="password"
+            [type]="showPassword() ? 'text' : 'password'"
+            formControlName="password"
+            placeholder="Digite sua senha"
+            autocomplete="current-password"
+          />
+          <button
+            type="button"
+            class="btn-eye-toggle"
+            (click)="togglePasswordVisibility()"
+            [attr.aria-label]="showPassword() ? 'Ocultar senha' : 'Mostrar senha'"
+          >
+            <span class="material-symbols-rounded">
+              {{ showPassword() ? 'visibility_off' : 'visibility' }}
+            </span>
+          </button>
         </div>
+      </div>
 
-        <div class="auth-field">
-          <div class="field-header-row">
-            <label for="password">Senha</label>
-            <a class="auth-link" routerLink="/recuperar-senha">Esqueceu a senha?</a>
-          </div>
-          <div class="auth-input-box">
-            <input
-              id="password"
-              [type]="showPassword() ? 'text' : 'password'"
-              formControlName="password"
-              placeholder="••••••••"
-              autocomplete="current-password"
-            />
-            <button
-              type="button"
-              class="btn-eye-toggle"
-              (click)="togglePasswordVisibility()"
-              [attr.aria-label]="showPassword() ? 'Ocultar senha' : 'Mostrar senha'"
-            >
-              <span class="material-symbols-rounded">
-                {{ showPassword() ? 'visibility_off' : 'visibility' }}
-              </span>
-            </button>
-          </div>
+      <button
+        type="submit"
+        class="btn-auth-primary"
+        [disabled]="isLoading()"
+      >
+        @if (isLoading()) {
+          <span class="spinner" aria-hidden="true"></span>
+          <span>Acessando...</span>
+        } @else {
+          <span>Entrar</span>
+        }
+      </button>
+
+      @if (!isProduction) {
+        <div class="dev-access-divider">
+          <span>ou ambiente de desenvolvimento</span>
         </div>
 
         <button
-          type="submit"
-          class="btn-auth-primary"
+          type="button"
+          class="btn-auth-outline btn-dev-access"
+          (click)="enterAsDeveloper()"
           [disabled]="isLoading()"
         >
-          @if (isLoading()) {
-            <span class="spinner" aria-hidden="true"></span>
-            <span>Acessando...</span>
-          } @else {
-            <span>Entrar na plataforma</span>
-          }
+          <span class="dev-badge">DEV</span>
+          <span>Entrar como Desenvolvedor</span>
         </button>
+      }
+    </form>
 
-        @if (!isProduction) {
-          <div class="dev-access-divider">
-            <span>ou ambiente de desenvolvimento</span>
-          </div>
-
-          <button
-            type="button"
-            class="btn-dev-access"
-            (click)="enterAsDeveloper()"
-            [disabled]="isLoading()"
-          >
-            <span class="dev-badge">DEV</span>
-            <span>Acesso de Desenvolvedor (Acesso Geral)</span>
-          </button>
-        }
-      </form>
-
-      <p class="auth-footer-note">
-        Acesso restrito e auditado • Trilha SHA-256 · <a routerLink="/">Voltar ao início</a>
-      </p>
-    </div>
+    <p class="auth-footer-note">
+      Acesso restrito e auditado • <a routerLink="/recuperar-senha">Recuperar acesso</a>
+    </p>
   </section>
 </main>

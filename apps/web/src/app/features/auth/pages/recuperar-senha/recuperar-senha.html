@@ -1,58 +1,48 @@
-<main class="auth-split-page">
-  <section class="auth-split-card">
-    <!-- Painel Visual Esquerdo -->
-    <aside class="auth-visual-panel">
-      <a routerLink="/" class="visual-brand-link" title="Voltar à apresentação">
-        <img src="/alcadas.png" alt="Alçadas" class="visual-brand-icon" />
-        <span>Alçadas</span>
-      </a>
+<main class="auth-centered-page">
+  <a routerLink="/login" class="auth-back-home">
+    <span class="material-symbols-rounded">chevron_left</span>
+    <span>Voltar ao login</span>
+  </a>
 
-      <div class="visual-copy">
-        <span class="visual-eyebrow">Segurança da Conta</span>
-        <h2 class="visual-headline">
-          Recupere seu acesso com verificação em 2 etapas
-        </h2>
-      </div>
-    </aside>
+  <a routerLink="/" class="auth-top-brand">
+    <img src="/alcadas.png" alt="Alçadas" class="top-brand-logo" />
+    <span>ALÇADAS</span>
+  </a>
 
-    <!-- Painel Direito: Recuperar Senha -->
-    <div class="auth-form-panel">
-      <div class="form-brand-mark" aria-hidden="true">
-        <span class="material-symbols-rounded">mail_lock</span>
-      </div>
-
+  <section class="auth-centered-card">
+    <header class="auth-card-head">
       <h1 class="auth-title">Recuperar senha</h1>
       <p class="auth-subtitle">
-        Informe o e-mail da sua conta. Vamos enviar um código de 6 dígitos para você criar uma nova senha.
+        Informe o e-mail da sua conta. Enviaremos um código de 6 dígitos para você criar uma nova senha.
       </p>
+    </header>
 
-      <form [formGroup]="form" (ngSubmit)="enviar()" novalidate class="auth-form-stack">
-        <div class="auth-field">
-          <label for="email">E-mail corporativo</label>
-          <div class="auth-input-box">
-            <input
-              id="email"
-              type="email"
-              formControlName="email"
-              autocomplete="email"
-              placeholder="voce@empresa.com"
-              [class.invalido]="emailInvalido || !!erro()"
-              (input)="erro.set('')"
-            />
-          </div>
-          @if (emailInvalido) {
-            <span class="erro" role="alert">Informe um e-mail válido.</span>
-          } @else if (erro()) {
-            <span class="erro" role="alert">{{ erro() }}</span>
-          }
+    <form [formGroup]="form" (ngSubmit)="enviar()" novalidate class="auth-form-stack">
+      <div class="auth-field">
+        <label for="email">E-mail</label>
+        <div class="auth-input-box">
+          <input
+            id="email"
+            type="email"
+            formControlName="email"
+            autocomplete="email"
+            placeholder="voce@empresa.com"
+            [class.invalido]="emailInvalido || !!erro()"
+            (input)="erro.set('')"
+          />
         </div>
+        @if (emailInvalido) {
+          <span class="erro" role="alert">Informe um e-mail válido.</span>
+        } @else if (erro()) {
+          <span class="erro" role="alert">{{ erro() }}</span>
+        }
+      </div>
 
-        <button class="btn-auth-primary" type="submit">Enviar código por e-mail</button>
-      </form>
+      <button class="btn-auth-primary" type="submit">Enviar código</button>
+    </form>
 
-      <p class="auth-footer-note">
-        Lembrou a senha? <a routerLink="/login">Voltar ao login</a>
-      </p>
-    </div>
+    <p class="auth-footer-note">
+      Lembrou a senha? <a routerLink="/login">Voltar ao login</a>
+    </p>
   </section>
 </main>
