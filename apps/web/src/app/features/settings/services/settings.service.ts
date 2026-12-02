@@ -2,14 +2,13 @@ import { HttpClient } from '@angular/common/http';
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { APP_CONFIG } from '../../../core/config/app-config';
 import { lerClaimsDoJwt } from '../../../core/auth/jwt';
-import { UserProfile } from '../models/user-profile.model';
+import { ApprovalHistorySummary, UserProfile } from '../models/user-profile.model';
 import {
   ApiKeyItem,
   DepartmentMemberView,
   DepartmentMembersQuery,
   EmployeeRoleType,
   IntegrationConnector,
-  NotificationChannelItem,
   OrganizationData,
   OrganizationDepartment,
   OrganizationEmployee,
@@ -23,6 +22,66 @@ import {
 
 const STORAGE_KEY_TENANTS = 'alcadas.saas.tenants.v2';
 const STORAGE_KEY_SESSION = 'alcadas.sessao';
+const STORAGE_KEY_PROFILE_EDITS = 'alcadas.perfil.edicoes.v1';
+const STORAGE_KEY_SIGNED_APPROVALS = 'alcadas.perfil.deliberacoes.v1';
+/** Quantas deliberações assinadas ficam guardadas por conta em "Minha alçada". */
+export const LIMITE_DELIBERACOES_NO_HISTORICO = 20;
+
+/** Campos que a própria pessoa edita em "Meus dados" e que precisam sobreviver ao recarregar. */
+const CAMPOS_EDITAVEIS_PERFIL = [
+  'displayName',
+  'fullName',
+  'cpf',
+  'bio',
+  'email',
+  'phone',
+  'location',
+  'timezone',
+  'signatureStyle',
+  'avatarColor',
+] as const satisfies readonly (keyof UserProfile)[];
+
+type EdicoesPerfil = Partial<Pick<UserProfile, (typeof CAMPOS_EDITAVEIS_PERFIL)[number]>>;
+
+function lerEdicoesPerfilSalvas(): Record<string, EdicoesPerfil> {
+  try {
+    const bruto = localStorage.getItem(STORAGE_KEY_PROFILE_EDITS);
+    const parsed: unknown = bruto ? JSON.parse(bruto) : null;
+    return parsed && typeof parsed === 'object' ? (parsed as Record<string, EdicoesPerfil>) : {};
+  } catch {
+    return {};
+  }
+}
+
+function lerDeliberacoesSalvas(): Record<string, ApprovalHistorySummary[]> {
+  try {
+    const bruto = localStorage.getItem(STORAGE_KEY_SIGNED_APPROVALS);
+    const parsed: unknown = bruto ? JSON.parse(bruto) : null;
+    return parsed && typeof parsed === 'object' ? (parsed as Record<string, ApprovalHistorySummary[]>) : {};
+  } catch {
+    return {};
+  }
+}
+
+function salvarDeliberacoes(loginEmail: string, itens: ApprovalHistorySummary[]): void {
+  try {
+    const todas = lerDeliberacoesSalvas();
+    todas[loginEmail] = itens;
+    localStorage.setItem(STORAGE_KEY_SIGNED_APPROVALS, JSON.stringify(todas));
+  } catch {
+    // Ignora se localStorage estiver bloqueado
+  }
+}
+
+function salvarEdicoesPerfil(loginEmail: string, edicoes: EdicoesPerfil): void {
+  try {
+    const todas = lerEdicoesPerfilSalvas();
+    todas[loginEmail] = { ...todas[loginEmail], ...edicoes };
+    localStorage.setItem(STORAGE_KEY_PROFILE_EDITS, JSON.stringify(todas));
+  } catch {
+    // Ignora se localStorage estiver bloqueado
+  }
+}
 
 export const TODAS_FUNCIONALIDADES_SISTEMA: string[] = [
   'dashboard',
@@ -901,54 +960,6 @@ export class SettingsService {
 
   readonly userProfile = signal<UserProfile>(criarPerfilInicial(this.initialCtx));
 
-  readonly notifications = signal<NotificationChannelItem[]>([
-    {
-      id: 'notif-new-approval',
-      title: 'Novas solicitações aguardando minha deliberação',
-      description: 'Receba um aviso imediato quando uma requisição entrar na sua fila de alçada.',
-      category: 'APROVACOES',
-      emailEnabled: true,
-      pushEnabled: true,
-      whatsappEnabled: true,
-    },
-    {
-      id: 'notif-sla-warning',
-      title: 'Alerta preventivo de vencimento de SLA',
-      description: 'Notificar 2 horas antes do prazo limite de aprovação expirar ou escalonar.',
-      category: 'SLA',
-      emailEnabled: true,
-      pushEnabled: true,
-      whatsappEnabled: false,
-    },
-    {
-      id: 'notif-request-status',
-      title: 'Atualizações nas minhas solicitações emitidas',
-      description: 'Quando um aprovador aprovar, recusar ou solicitar revisão em um pedido seu.',
-      category: 'APROVACOES',
-      emailEnabled: true,
-      pushEnabled: true,
-      whatsappEnabled: false,
-    },
-    {
-      id: 'notif-sod-conflict',
-      title: 'Alertas do Motor Anti-Fraude e Conflito SoD',
-      description: 'Avisos críticos de tentativa de fracionamento de despesa ou conflito de papéis.',
-      category: 'SEGURANCA',
-      emailEnabled: true,
-      pushEnabled: true,
-      whatsappEnabled: true,
-    },
-    {
-      id: 'notif-weekly-digest',
-      title: 'Relatório semanal de governança e execução orçamentária',
-      description: 'Resumo executivo enviado toda segunda-feira às 08h com indicadores de alçada.',
-      category: 'AUDITORIA',
-      emailEnabled: true,
-      pushEnabled: false,
-      whatsappEnabled: false,
-    },
-  ]);
-
   readonly integrations = signal<IntegrationConnector[]>([
     {
       id: 'int-sap',
@@ -1022,6 +1033,7 @@ export class SettingsService {
         this.initialCtx.name,
         this.initialCtx.role,
       );
+      this.aplicarDadosSalvosDoPerfil(this.initialCtx.email);
     }
   }
 
@@ -1112,6 +1124,7 @@ export class SettingsService {
         ctx.departmentName,
         ctx.approvalLimit,
       );
+      this.aplicarDadosSalvosDoPerfil(ctx.email);
     }
   }
 
@@ -1176,10 +1189,11 @@ export class SettingsService {
     if (url.includes('/configuracoes/delegacoes') || url.includes('/delegacoes')) {
       return permitidas.includes('delegacoes') || permitidas.includes('organizacao');
     }
-    if (url.includes('/configuracoes/organizacao') || url.includes('/configuracoes/empresa')) {
+    const telasGestaoCorporativa = ['organizacao', 'empresa', 'departamentos', 'funcionarios', 'politicas'];
+    if (telasGestaoCorporativa.some((tela) => url.includes(`/configuracoes/${tela}`))) {
       return permitidas.includes('organizacao') || permitidas.includes('delegacoes');
     }
-    // Perfil pessoal, segurança e notificações estão sempre liberados para o próprio usuário logado
+    // Perfil pessoal e segurança estão sempre liberados para o próprio usuário logado
     if (url.includes('/configuracoes')) {
       return true;
     }
@@ -1204,7 +1218,7 @@ export class SettingsService {
       trilha: '/auditoria',
       motor_riscos: '/riscos',
       delegacoes: '/configuracoes/delegacoes',
-      organizacao: '/configuracoes/organizacao',
+      organizacao: '/configuracoes/empresa',
     };
     for (const chave of permitidas) {
       if (mapaRota[chave]) return mapaRota[chave];
@@ -1439,6 +1453,45 @@ export class SettingsService {
       ...prev,
       ...patch,
     }));
+
+    // Sem endpoint de perfil no backend, as edições ficam salvas no navegador por conta de login.
+    const loginEmail = this.activeUserEmail().trim().toLowerCase();
+    if (!loginEmail) return;
+    const edicoes: EdicoesPerfil = {};
+    for (const campo of CAMPOS_EDITAVEIS_PERFIL) {
+      if (patch[campo] !== undefined) {
+        (edicoes as Record<string, unknown>)[campo] = patch[campo];
+      }
+    }
+    if (Object.keys(edicoes).length > 0) {
+      salvarEdicoesPerfil(loginEmail, edicoes);
+    }
+  }
+
+  /**
+   * Registra em "Minha alçada" uma solicitação que a pessoa logada acabou de assinar.
+   * Fica salvo no navegador por conta de login, porque a API ainda não devolve esse histórico.
+   */
+  registrarDeliberacaoAssinada(item: Omit<ApprovalHistorySummary, 'id'>): void {
+    const novo: ApprovalHistorySummary = { ...item, id: `${item.code}-${Date.now()}` };
+    const lista = [novo, ...this.userProfile().recentApprovals].slice(0, LIMITE_DELIBERACOES_NO_HISTORICO);
+    this.userProfile.update((prev) => ({ ...prev, recentApprovals: lista }));
+
+    const loginEmail = this.activeUserEmail().trim().toLowerCase();
+    if (loginEmail) {
+      salvarDeliberacoes(loginEmail, lista);
+    }
+  }
+
+  /**
+   * Reaplica o que a pessoa já editou em "Meus dados" e as deliberações que ela assinou
+   * por cima dos dados vindos do login.
+   */
+  private aplicarDadosSalvosDoPerfil(loginEmail: string): void {
+    const email = loginEmail.trim().toLowerCase();
+    const edicoes = lerEdicoesPerfilSalvas()[email];
+    const deliberacoes = lerDeliberacoesSalvas()[email] ?? [];
+    this.userProfile.update((prev) => ({ ...prev, ...edicoes, recentApprovals: deliberacoes }));
   }
 
   addContactEmail(email: string): boolean {
@@ -1732,17 +1785,6 @@ export class SettingsService {
       ...prev,
       policies,
     }));
-  }
-
-  toggleNotification(
-    id: string,
-    channel: 'emailEnabled' | 'pushEnabled' | 'whatsappEnabled',
-  ): void {
-    this.notifications.update((items) =>
-      items.map((item) =>
-        item.id === id ? { ...item, [channel]: !item[channel] } : item,
-      ),
-    );
   }
 
   toggleIntegration(id: string): void {

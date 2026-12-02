@@ -3,6 +3,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { AuditoriaService } from '../auditoria/auditoria.service';
 import { CriarSolicitacaoDto } from './dto/criar-solicitacao.dto';
 import { SolicitacaoValidator } from './solicitacao.validator';
+import { RiscosService } from './riscos.service';
 import { TrilhaAuditoria } from './trilha';
 import { FiltroListagem, ISolicitacoesRepository, SOLICITACOES_REPOSITORY } from './solicitacoes.repository';
 import { FirestoreService } from '../database/firestore.service';

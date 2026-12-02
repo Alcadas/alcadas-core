@@ -103,7 +103,7 @@ describe('DelegationsComponent', () => {
 
     it('mantém as ações de ver permissões, editar e excluir', () => {
       const titulos = Array.from(elemento().querySelectorAll('.col-acoes [title]')).map((b) => b.getAttribute('title'));
-      expect(titulos).toEqual(expect.arrayContaining(['Ver permissões', 'Gerenciar funcionário na Organização', 'Excluir']));
+      expect(titulos).toEqual(expect.arrayContaining(['Ver permissões', 'Editar funcionário', 'Excluir']));
     });
   });
 
