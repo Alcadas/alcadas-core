@@ -5,7 +5,7 @@ async function entrar(page: Page): Promise<void> {
   await page.goto('/login');
   await page.locator('#email').fill('dev@alcadas.com');
   await page.locator('#password').fill('dev123456');
-  await page.getByRole('button', { name: 'Entrar na plataforma' }).click();
+  await page.getByRole('button', { name: 'Entrar', exact: true }).click();
   await expect(page).toHaveURL(/\/dashboard/);
 }
 
