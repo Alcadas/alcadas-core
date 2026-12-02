@@ -1046,7 +1046,9 @@ export class SettingsService {
    * envia os tenants atuais para o Firestore (garantindo sincronização de departamentos/centros de custo).
    */
   carregarOuSincronizarTenantsComBackend(): void {
-    if (!this.http) return;
+    // `GET /saas/tenants` é exclusiva do SUPER_USER (#28). Os demais papéis só recebiam 403
+    // a cada abertura do dashboard (#163); eles seguem com os tenants da sessão.
+    if (!this.http || !this.isPlatformSuperAdmin()) return;
     this.http
       .get<{ items: SaasClientTenant[] }>(`${this.apiUrl}/saas/tenants`)
       .subscribe({
