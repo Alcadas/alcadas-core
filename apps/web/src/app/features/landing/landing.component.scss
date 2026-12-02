@@ -17,12 +17,13 @@
   flex-direction: column;
   background-color: #ffffff;
   background-image:
-    radial-gradient(ellipse 65% 48% at 50% 20%, rgba(100, 78, 243, 0.16) 0%, rgba(189, 180, 252, 0.08) 45%, rgba(255, 255, 255, 0) 75%),
-    radial-gradient(ellipse 45% 40% at 15% 65%, rgba(100, 78, 243, 0.08) 0%, rgba(255, 255, 255, 0) 70%),
-    radial-gradient(ellipse 45% 40% at 85% 75%, rgba(139, 92, 246, 0.09) 0%, rgba(255, 255, 255, 0) 70%),
-    linear-gradient(to right, rgba(100, 78, 243, 0.065) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(100, 78, 243, 0.065) 1px, transparent 1px);
-  background-size: 100% 100%, 100% 100%, 100% 100%, 40px 40px, 40px 40px;
+    radial-gradient(ellipse 42% 65% at 0% 35%, rgba(165, 180, 252, 0.38) 0%, rgba(196, 181, 253, 0.16) 45%, rgba(255, 255, 255, 0) 80%),
+    radial-gradient(ellipse 42% 65% at 100% 35%, rgba(189, 180, 252, 0.38) 0%, rgba(191, 219, 254, 0.18) 45%, rgba(255, 255, 255, 0) 80%),
+    radial-gradient(ellipse 60% 50% at 50% 0%, rgba(224, 231, 255, 0.45) 0%, rgba(255, 255, 255, 0) 70%),
+    radial-gradient(ellipse 50% 45% at 50% 100%, rgba(237, 233, 254, 0.35) 0%, rgba(255, 255, 255, 0) 75%),
+    linear-gradient(to right, rgba(100, 78, 243, 0.045) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(100, 78, 243, 0.045) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, 100% 100%, 100% 100%, 44px 44px, 44px 44px;
   background-attachment: local;
 }
 
@@ -423,9 +424,16 @@
   margin: 0;
   font-size: clamp(2rem, 4.4vw, 3.25rem);
   font-weight: 800;
-  color: #1e1b4b;
+  color: #0f172a;
   letter-spacing: -0.03em;
   line-height: 1.12;
+
+  .title-highlight {
+    background: linear-gradient(135deg, #4338ca 0%, #644ef3 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
 }
 
 .hero-subtitle {
