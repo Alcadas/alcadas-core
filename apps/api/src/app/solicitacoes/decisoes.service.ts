@@ -225,6 +225,12 @@ export class DecisoesService {
       solicitacaoId,
     );
 
+    // Só o autor edita ou reenvia (T05). Sem esta checagem, um aprovador ou auditor do mesmo
+    // tenant reescrevia o pedido que vai decidir (alcadas-core#154, segregação de funções).
+    if (solicitacao.solicitanteId !== user.userId) {
+      throw new ForbiddenException('Só o autor da solicitação pode editá-la ou reenviá-la.');
+    }
+
     if (solicitacao.status === 'APROVADA' || solicitacao.status === 'REJEITADA') {
       throw new BadRequestException(
         'Solicitações já finalizadas (aprovadas ou rejeitadas) não podem ser editadas.',

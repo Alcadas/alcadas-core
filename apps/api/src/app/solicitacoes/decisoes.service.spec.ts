@@ -498,6 +498,41 @@ describe('DecisoesService — decisões via máquina de estados', () => {
     });
   });
 
+  describe('T05 só pelo autor (alcadas-core#154)', () => {
+    const auditor: AuthenticatedUser = { userId: 'aud-1', tenantId: TENANT_A, role: 'AUDITOR' };
+    const outroSolicitante: AuthenticatedUser = { ...ana, userId: 'bruno' };
+
+    it.each([
+      ['aprovador', gerente],
+      ['auditor', auditor],
+      ['outro solicitante', outroSolicitante],
+    ])('%s do mesmo tenant recebe 403 e a solicitação não muda', async (_rotulo, usuario) => {
+      await criarSolicitacao('sol-154', 1000);
+
+      await expect(
+        service.atualizarOuReenviarSolicitacao(usuario, 'sol-154', {
+          valor: 50,
+          justificativa: 'Alteração indevida feita por terceiro',
+        }),
+      ).rejects.toBeInstanceOf(ForbiddenException);
+
+      const salva = await firestore.getTenantDocument<{ valor: number }>(
+        TENANT_A,
+        'requests',
+        'sol-154',
+      );
+      expect(salva?.valor).toBe(1000);
+    });
+
+    it('o autor continua editando a própria solicitação', async () => {
+      await criarSolicitacao('sol-154-autor', 1000);
+      const editada = await service.atualizarOuReenviarSolicitacao(ana, 'sol-154-autor', {
+        valor: 900,
+      });
+      expect(editada.valor).toBe(900);
+    });
+  });
+
   describe('Bloqueio de Reenvio Acima do Limite, Anti-Fracionamento e Duplicidade (Issue #109 / US-11)', () => {
     const aprovadorLimite10k: AuthenticatedUser = {
       userId: 'aprov-10k',
