@@ -1,4 +1,4 @@
-import { Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, OnDestroy, OnInit, computed, effect, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Subscription } from 'rxjs';
@@ -19,6 +19,16 @@ import { AuthService } from '../../core/auth/auth.service';
 import { SettingsService } from '../settings/services/settings.service';
 import { ProgressoAprovacaoComponent } from '../../shared/components/progresso-aprovacao/progresso-aprovacao.component';
 import { montarProgresso } from '../../shared/components/progresso-aprovacao/progresso-aprovacao';
+
+function lerModoVisualizacaoAprovacoes(): 'kanban' | 'list' {
+  try {
+    const salvo = localStorage.getItem('alcadas.pref.approvalsView');
+    if (salvo === 'kanban' || salvo === 'list') return salvo;
+  } catch {
+    // ignora se localStorage estiver indisponível
+  }
+  return 'kanban';
+}
 
 export type ApprovalsTab = 'pendentes' | 'ajustes' | 'aprovadas' | 'todas';
 
@@ -85,7 +95,7 @@ export class ApprovalsComponent implements OnInit, OnDestroy {
   private visibilityListener: (() => void) | null = null;
 
   // Filtros e Navegação
-  readonly viewMode = signal<'kanban' | 'list'>('kanban');
+  readonly viewMode = signal<'kanban' | 'list'>(lerModoVisualizacaoAprovacoes());
   readonly currentTab = signal<ApprovalsTab>('todas');
   readonly statusGroups = APPROVAL_STATUS_GROUPS;
   readonly collapsedGroups = signal<Set<RequestStatus>>(new Set());
@@ -197,6 +207,14 @@ export class ApprovalsComponent implements OnInit, OnDestroy {
 
   constructor() {
     this.requestsService.ensureLoaded();
+    effect(() => {
+      const mode = this.viewMode();
+      try {
+        localStorage.setItem('alcadas.pref.approvalsView', mode);
+      } catch {
+        // ignora se localStorage estiver indisponível
+      }
+    });
   }
 
   ngOnInit(): void {

@@ -1,3 +1,24 @@
+.skip-link {
+  position: fixed;
+  top: -48px;
+  left: 1rem;
+  z-index: 2000;
+  padding: 0.5rem 0.9rem;
+  border-radius: 8px;
+  background: #0f172a;
+  color: #ffffff;
+  font-size: 0.82rem;
+  font-weight: 600;
+  text-decoration: none;
+  transition: top 0.15s ease;
+
+  &:focus {
+    top: 0.75rem;
+    outline: 2px solid #644ef3;
+    outline-offset: 2px;
+  }
+}
+
 .app-layout {
   display: flex;
   height: 100vh;

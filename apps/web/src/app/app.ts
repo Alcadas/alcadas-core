@@ -7,6 +7,7 @@ import { SidebarComponent } from './shared/components/sidebar/sidebar.component'
 import { NotificacoesComponent } from './shared/components/notificacao/notificacao.component';
 import { WelcomeModalComponent } from './shared/components/tour/welcome-modal.component';
 import { TourOverlayComponent } from './shared/components/tour/tour-overlay.component';
+import { CommandPaletteComponent } from './shared/components/command-palette/command-palette.component';
 
 @Component({
   selector: 'app-root',
@@ -17,6 +18,7 @@ import { TourOverlayComponent } from './shared/components/tour/tour-overlay.comp
     NotificacoesComponent,
     WelcomeModalComponent,
     TourOverlayComponent,
+    CommandPaletteComponent,
   ],
   templateUrl: './app.html',
   styleUrl: './app.scss',

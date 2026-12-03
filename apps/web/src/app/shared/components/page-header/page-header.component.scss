@@ -133,6 +133,50 @@
   flex-shrink: 0;
 }
 
+.btn-command-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  height: 30px;
+  padding: 0 0.55rem;
+  border-radius: 7px;
+  border: 1px solid #e2e8f0;
+  background: #f8fafc;
+  color: #64748b;
+  font-size: 0.78rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.14s ease;
+
+  .material-symbols-rounded {
+    font-size: 16px;
+  }
+
+  .cmd-kbd {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 0.65rem;
+    font-weight: 600;
+    color: #64748b;
+    background: #ffffff;
+    border: 1px solid #cbd5e1;
+    border-radius: 4px;
+    padding: 0.05rem 0.3rem;
+  }
+
+  &:hover {
+    background: #ffffff;
+    border-color: #cbd5e1;
+    color: #0f172a;
+  }
+
+  @media (max-width: 640px) {
+    .cmd-label,
+    .cmd-kbd {
+      display: none;
+    }
+  }
+}
+
 .quick-icons-strip {
   display: flex;
   align-items: center;

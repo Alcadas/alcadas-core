@@ -138,9 +138,18 @@ export class RequestsComponent implements OnInit, OnDestroy {
       });
     });
     const params = this.route.snapshot.queryParams;
-    if (params && (params['nova'] === 'true' || params['criar'] === 'true')) {
+    const abrirViaRota = this.route.snapshot.data?.['openCreateModal'] === true;
+    if (abrirViaRota || (params && (params['nova'] === 'true' || params['criar'] === 'true'))) {
       setTimeout(() => this.openCreateModal(), 150);
     }
+    effect(() => {
+      const mode = this.viewMode();
+      try {
+        localStorage.setItem('alcadas.pref.requestsView', mode);
+      } catch {
+        // ignora se localStorage estiver indisponível
+      }
+    });
     if (params && params['criada'] === 'true') {
       setTimeout(() => {
         this.showToast('Nova solicitação submetida com sucesso à esteira de aprovação!', 'success');
@@ -162,7 +171,7 @@ export class RequestsComponent implements OnInit, OnDestroy {
   }
 
   // Filtros e navegação
-  readonly viewMode = signal<RequestViewMode>('table');
+  readonly viewMode = signal<RequestViewMode>(lerModoVisualizacaoSolicitacoes());
   readonly kanbanColumns = KANBAN_COLUMNS;
   readonly currentTab = signal<RequestTab>('todas');
   readonly searchQuery = signal<string>('');
@@ -1311,6 +1320,16 @@ export class RequestsComponent implements OnInit, OnDestroy {
     }
     return erros;
   }
+}
+
+function lerModoVisualizacaoSolicitacoes(): RequestViewMode {
+  try {
+    const salvo = localStorage.getItem('alcadas.pref.requestsView');
+    if (salvo === 'kanban' || salvo === 'table') return salvo;
+  } catch {
+    // ignora se localStorage estiver indisponível
+  }
+  return 'table';
 }
 
 function temAteDuasCasasDecimais(valor: number): boolean {

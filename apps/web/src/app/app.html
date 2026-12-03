@@ -1,12 +1,14 @@
 @if (authService.isAuthenticated() && !isPublicRoute()) {
+  <a class="skip-link" href="#conteudo-principal">Pular para o conteúdo principal</a>
   <div class="app-layout">
     <app-sidebar></app-sidebar>
-    <main class="app-main-content">
+    <main id="conteudo-principal" class="app-main-content" tabindex="-1">
       <router-outlet></router-outlet>
     </main>
   </div>
 
-  <!-- O tour aponta para o menu e as telas internas: só existe com sessão ativa. -->
+  <!-- Busca rápida global (Ctrl+K / ⌘K) e tour guiado: só existem com sessão ativa. -->
+  <app-command-palette></app-command-palette>
   <app-welcome-modal></app-welcome-modal>
   <app-tour-overlay></app-tour-overlay>
 } @else {
