@@ -629,6 +629,18 @@ export class ApprovalsComponent implements OnInit, OnDestroy {
     return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
   }
 
+  getSignerName(req: RequestItem): string | null {
+    if (req.status !== 'APROVADA') return null;
+    const etapas = req.fluxoDestinado?.etapas ?? [];
+    for (let i = etapas.length - 1; i >= 0; i--) {
+      if (etapas[i].assinatura?.signatario) return etapas[i].assinatura!.signatario;
+      if (etapas[i].status === 'CONCLUIDA' && etapas[i].responsavelNome) {
+        return etapas[i].responsavelNome!;
+      }
+    }
+    return req.aprovadoPorNome || null;
+  }
+
   /** "Aprovação 1 de 3", sem contar a Submissão como etapa (#198). */
   resumoDoAndamento(req: RequestItem): string {
     return montarProgresso(req.fluxoDestinado, req.status).resumo;

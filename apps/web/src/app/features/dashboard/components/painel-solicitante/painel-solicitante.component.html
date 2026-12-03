@@ -1,0 +1,86 @@
+@let estado = requestsService.loadState();
+<section class="painel" data-testid="painel-solicitante" aria-label="Meus pedidos">
+  @if (estado === 'carregando' && vazio()) {
+    <div class="painel-estado" role="status">
+      <span class="spinner-small" aria-hidden="true"></span>
+      <p>Carregando os seus pedidos…</p>
+    </div>
+  } @else if (estado === 'erro' && vazio()) {
+    <div class="painel-estado" role="alert">
+      <span class="material-symbols-rounded" aria-hidden="true">cloud_off</span>
+      <p>Não foi possível carregar os seus pedidos. {{ requestsService.loadError() }}</p>
+      <button type="button" class="btn-header-outline" (click)="tentarNovamente()">Tentar novamente</button>
+    </div>
+  } @else if (vazio()) {
+    <div class="painel-estado">
+      <span class="material-symbols-rounded" aria-hidden="true">inbox</span>
+      <p>Você ainda não fez nenhum pedido.</p>
+      <button type="button" class="btn-header-outline" (click)="novaSolicitacao()">Nova solicitação</button>
+    </div>
+  } @else {
+    @let p = painel();
+    <div class="blocos">
+      <article class="bloco bloco-acao" data-testid="bloco-precisa-de-voce">
+        <h3 class="bloco-titulo">
+          <span class="material-symbols-rounded" aria-hidden="true">edit_note</span>
+          Precisa de você
+          <span class="bloco-contagem">{{ p.precisaDeVoce.length }}</span>
+        </h3>
+        @for (item of p.precisaDeVoce; track item.id) {
+          <div class="pedido">
+            <div class="pedido-linha">
+              <strong class="pedido-titulo">{{ item.titulo }}</strong>
+              <span class="pedido-valor">{{ item.valor | currency }}</span>
+            </div>
+            @if (item.motivo) {
+              <p class="pedido-motivo">{{ item.motivo }}</p>
+            }
+            <div class="pedido-linha">
+              <span class="pedido-meta">Devolvido {{ item.parado }}</span>
+              <button type="button" class="btn-corrigir" (click)="abrir(item.id)">Corrigir pedido</button>
+            </div>
+          </div>
+        } @empty {
+          <p class="bloco-vazio">Nada para corrigir agora.</p>
+        }
+      </article>
+
+      <article class="bloco" data-testid="bloco-em-analise">
+        <h3 class="bloco-titulo">
+          <span class="material-symbols-rounded" aria-hidden="true">hourglass_top</span>
+          Em análise
+          <span class="bloco-contagem">{{ p.emAnalise.length }}</span>
+        </h3>
+        @for (item of p.emAnalise; track item.id) {
+          <button type="button" class="pedido pedido-link" (click)="abrir(item.id)">
+            <span class="pedido-linha">
+              <strong class="pedido-titulo">{{ item.titulo }}</strong>
+              <span class="pedido-valor">{{ item.valor | currency }}</span>
+            </span>
+            <span class="pedido-meta">{{ item.comQuem }} · {{ item.parado }}</span>
+          </button>
+        } @empty {
+          <p class="bloco-vazio">Nenhum pedido em análise.</p>
+        }
+      </article>
+
+      <article class="bloco" data-testid="bloco-concluidos">
+        <h3 class="bloco-titulo">
+          <span class="material-symbols-rounded" aria-hidden="true">task_alt</span>
+          Concluídos recentemente
+        </h3>
+        @for (item of p.concluidos; track item.id) {
+          <button type="button" class="pedido pedido-link" (click)="abrir(item.id)">
+            <span class="pedido-linha">
+              <strong class="pedido-titulo">{{ item.titulo }}</strong>
+              <span class="selo" [class.selo-ok]="item.aprovado">{{ item.statusLabel }}</span>
+            </span>
+            <span class="pedido-meta">{{ item.valor | currency }} · {{ item.parado }}</span>
+          </button>
+        } @empty {
+          <p class="bloco-vazio">Nenhum pedido concluído ainda.</p>
+        }
+      </article>
+    </div>
+  }
+</section>

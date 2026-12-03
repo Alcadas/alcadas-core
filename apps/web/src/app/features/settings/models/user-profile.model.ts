@@ -37,6 +37,7 @@ export interface UserProfile {
   costCenters: string[];
   activeDelegation: string | null;
   signatureStyle: 'drawn' | 'typed' | 'certificate';
+  savedSignatureDataUrl?: string | null;
   certificateIssuer: string;
   lastAccess: Date;
   isActive: boolean;

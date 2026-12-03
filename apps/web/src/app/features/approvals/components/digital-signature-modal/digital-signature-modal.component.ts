@@ -6,12 +6,14 @@ import {
   input,
   output,
   signal,
+  inject,
   AfterViewInit,
   effect,
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RequestItem } from '../../../requests/requests.models';
+import { SettingsService } from '../../../settings/services/settings.service';
 
 export interface SignatureConfirmation {
   signatureDataUrl: string;
@@ -26,6 +28,7 @@ export interface SignatureConfirmation {
   styleUrl: './digital-signature-modal.component.scss',
 })
 export class DigitalSignatureModalComponent implements AfterViewInit {
+  private readonly settingsService = inject(SettingsService, { optional: true });
   @ViewChild('signatureCanvas') canvasRef?: ElementRef<HTMLCanvasElement>;
 
   readonly isOpen = input<boolean>(false);
@@ -40,7 +43,8 @@ export class DigitalSignatureModalComponent implements AfterViewInit {
   readonly comentario = signal<string>('Aprovado nos termos da política de governança corporativa.');
   readonly hasDrawn = signal<boolean>(false);
   readonly signMode = signal<'draw' | 'type'>('draw');
-  readonly typedSignature = signal<string>('Matheus Szervinsk');
+  readonly typedSignature = signal<string>('');
+  readonly hasSavedSignature = signal<boolean>(false);
 
   private isDrawing = false;
   private ctx: CanvasRenderingContext2D | null = null;
@@ -50,6 +54,10 @@ export class DigitalSignatureModalComponent implements AfterViewInit {
       if (this.isOpen()) {
         this.isAgreed.set(false);
         this.showAgreementWarning.set(false);
+        this.signMode.set('draw');
+        this.hasDrawn.set(false);
+        const perfil = this.settingsService?.userProfile();
+        this.hasSavedSignature.set(Boolean(perfil?.savedSignatureDataUrl));
         setTimeout(() => {
           this.initCanvas();
         }, 80);
@@ -81,23 +89,41 @@ export class DigitalSignatureModalComponent implements AfterViewInit {
     this.ctx.lineJoin = 'round';
     this.ctx.strokeStyle = '#0f172a';
 
-    // Se estiver no canvas e ainda não desenhou, desenha a rubrica pré-configurada
-    if (!this.hasDrawn()) {
-      this.drawPresetSignature();
+    // Começa em branco, a menos que o usuário tenha uma assinatura salva nas configurações.
+    this.clearCanvas();
+    const saved = this.settingsService?.userProfile()?.savedSignatureDataUrl;
+    if (saved) {
+      this.loadSavedSignature(saved);
     }
+  }
+
+  loadSavedSignature(dataUrl?: string | null): void {
+    const src = dataUrl ?? this.settingsService?.userProfile()?.savedSignatureDataUrl;
+    if (!src || !this.canvasRef || !this.ctx || typeof Image === 'undefined') return;
+    const canvas = this.canvasRef.nativeElement;
+    const img = new Image();
+    img.onload = () => {
+      if (!this.ctx) return;
+      this.ctx.clearRect(0, 0, canvas.width, canvas.height);
+      this.ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      this.hasDrawn.set(true);
+    };
+    img.src = src;
   }
 
   drawPresetSignature(): void {
     if (!this.canvasRef || !this.ctx) return;
-    const canvas = this.canvasRef.nativeElement;
+    const nome = this.typedSignature().trim();
     this.clearCanvas();
+    if (!nome) return;
 
+    const canvas = this.canvasRef.nativeElement;
     this.ctx.save();
     this.ctx.font = 'italic 36px "Brush Script MT", "Caveat", "Dancing Script", "Segoe Script", cursive, sans-serif';
     this.ctx.fillStyle = '#0f172a';
     this.ctx.textAlign = 'center';
     this.ctx.textBaseline = 'middle';
-    this.ctx.fillText(this.typedSignature() || 'M. Szervinsk', canvas.width / 2, canvas.height / 2 - 4);
+    this.ctx.fillText(nome, canvas.width / 2, canvas.height / 2 - 4);
 
     // Linha elegante de rubrica embaixo
     this.ctx.lineWidth = 2;
@@ -152,6 +178,10 @@ export class DigitalSignatureModalComponent implements AfterViewInit {
     const next = this.signMode() === 'draw' ? 'type' : 'draw';
     this.signMode.set(next);
     if (next === 'type') {
+      if (!this.typedSignature().trim()) {
+        const nomeUsuario = this.settingsService?.userProfile()?.fullName || '';
+        this.typedSignature.set(nomeUsuario);
+      }
       this.drawPresetSignature();
     }
   }

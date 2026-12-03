@@ -87,6 +87,7 @@ export interface RequestItem {
   slaExpiraEm?: string | null;
   aprovadorEsperadoPapel?: string | null;
   aprovadorEsperadoNivel?: string | null;
+  aprovadoPorNome?: string | null;
   fluxoDestinado: WorkflowDestination;
   alertaRisco?: string | null;
   splitSuspected?: boolean;
