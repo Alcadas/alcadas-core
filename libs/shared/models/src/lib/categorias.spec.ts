@@ -15,6 +15,10 @@ describe('categorias de solicitação (RN02)', () => {
 
   it('busca a categoria pelo id', () => {
     expect(buscarCategoria('EQUIPAMENTOS')?.limiteBase).toBe(5000);
+    expect(buscarCategoria('SOFTWARE_CLOUD')?.limiteBase).toBe(3000);
+    expect(buscarCategoria('VIAGENS')?.limiteBase).toBe(2000);
+    expect(buscarCategoria('MARKETING')?.limiteBase).toBe(2500);
+    expect(buscarCategoria('CONSULTORIA')?.limiteBase).toBe(5000);
     expect(buscarCategoria('INEXISTENTE')).toBeUndefined();
   });
 

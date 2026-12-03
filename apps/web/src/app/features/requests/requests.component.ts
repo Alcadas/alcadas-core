@@ -29,6 +29,7 @@ import {
   WorkflowDestination,
 } from './requests.models';
 import { RequestsService } from './services/requests.service';
+import { LimitsService } from '../limits/services/limits.service';
 import { valorPorExtenso } from './valor-por-extenso';
 import { ProgressoAprovacaoComponent } from '../../shared/components/progresso-aprovacao/progresso-aprovacao.component';
 import { montarProgresso } from '../../shared/components/progresso-aprovacao/progresso-aprovacao';
@@ -115,6 +116,7 @@ export class RequestsComponent implements OnInit, OnDestroy {
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
   private readonly tourService = inject(TourService);
+  private readonly limitsService = inject(LimitsService, { optional: true });
 
   private pollingSub: Subscription | null = null;
   private queryParamsSub: Subscription | null = null;
@@ -910,6 +912,7 @@ export class RequestsComponent implements OnInit, OnDestroy {
     this.resetCreateForm();
     this.isCreateModalOpen.set(true);
     this.isCreateDrawerOpen.set(true);
+    this.limitsService?.loadFromBackend();
     this.requestsService.loadCostCenters().subscribe((ccs) => {
       if (!this.formCentroCustoId() && ccs.length > 0) {
         this.formCentroCustoId.set(ccs[0].id);

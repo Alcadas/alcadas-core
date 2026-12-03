@@ -57,17 +57,20 @@ export class SolicitacoesService {
           tenantId,
           'workflows',
         );
-        let departamento = departamentoUsuario?.trim() || undefined;
-        if (!departamento && dto.centroCustoId && typeof this.firestore.getTenantDocument === 'function') {
+        let departamento: string | undefined;
+        if (dto.centroCustoId && typeof this.firestore.getTenantDocument === 'function') {
           const ccDoc = await this.firestore.getTenantDocument<Record<string, unknown>>(
             tenantId,
             'cost_centers',
             dto.centroCustoId,
           );
-          const depFromCc = ccDoc?.['department'] ?? ccDoc?.['departamento'];
+          const depFromCc = ccDoc?.['department'] ?? ccDoc?.['departamento'] ?? ccDoc?.['name'];
           if (typeof depFromCc === 'string' && depFromCc.trim()) {
             departamento = depFromCc.trim();
           }
+        }
+        if (!departamento && departamentoUsuario?.trim()) {
+          departamento = departamentoUsuario.trim();
         }
 
         const centro = (dto.centroCustoId || '').toLowerCase().trim();

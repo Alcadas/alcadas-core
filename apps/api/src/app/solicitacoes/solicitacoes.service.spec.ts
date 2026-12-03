@@ -342,6 +342,60 @@ describe('SolicitacoesService', () => {
       expect(acima50k.status).toBe('EM_AJUSTE');
       expect(acima50k.tetoMaximo).toBe(50000);
     });
+
+    it('resolve fluxo específico do departamento usando o nome em cost_centers mesmo quando usuario.departmentId é um ID técnico', async () => {
+      const fluxos = [
+        {
+          id: 'FLX-TI-01',
+          title: 'Aquisição de TI & Hardware',
+          category: 'EQUIPAMENTOS',
+          department: 'Tecnologia & Infraestrutura',
+          status: 'ACTIVE',
+          ceilingAmount: 75000,
+          nodes: [
+            { id: 'n1', type: 'CONDITION_VALUE', config: { valueMin: 0, valueMax: 75000 } },
+            { id: 'n2', type: 'APPROVER', config: { approverRole: 'GERENTE', quorum: 'UNICO' } },
+          ],
+        },
+      ];
+
+      const module: TestingModule = await Test.createTestingModule({
+        providers: [
+          SolicitacoesService,
+          { provide: SolicitacaoValidator, useValue: validadorMock },
+          { provide: SOLICITACOES_REPOSITORY, useValue: repositoryMock },
+          {
+            provide: FirestoreService,
+            useValue: {
+              listTenantCollection: jest.fn().mockResolvedValue(fluxos),
+              getTenantDocument: jest.fn().mockResolvedValue({
+                id: 'dep-ti',
+                active: true,
+                department: 'Tecnologia & Infraestrutura',
+              }),
+            },
+          },
+        ],
+      }).compile();
+      const svc = module.get(SolicitacoesService);
+
+      const criada = await svc.criarSolicitacao(
+        { centroCustoId: 'dep-ti', valor: 12000, categoria: 'EQUIPAMENTOS' } as CriarSolicitacaoDto,
+        'tenant-123',
+        'user-456',
+        {
+          uid: 'user-456',
+          tenantId: 'tenant-123',
+          papeis: ['SOLICITANTE'],
+          departmentId: 'dep-ti',
+          costCenterId: 'dep-ti',
+        } as never,
+      );
+
+      expect(criada.origemFluxo).toBe('CATEGORIA');
+      expect(criada.fluxoId).toBe('FLX-TI-01');
+      expect(criada.etapasFluxo).toEqual(['APROVADOR_N2']);
+    });
   });
 
   describe('CA-02.1: centro de custo precisa existir e estar ativo no tenant (#169)', () => {

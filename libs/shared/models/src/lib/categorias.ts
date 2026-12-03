@@ -13,6 +13,10 @@ export const CATEGORIAS_SOLICITACAO: readonly CategoriaSolicitacao[] = Object.fr
   { id: 'SERVICOS_TERCEIROS', label: 'Serviços de Terceiros', limiteBase: 1000 },
   { id: 'EQUIPAMENTOS', label: 'Equipamentos', limiteBase: 5000 },
   { id: 'MATERIAL_ESCRITORIO', label: 'Material de Escritório', limiteBase: 500 },
+  { id: 'SOFTWARE_CLOUD', label: 'Software & Cloud', limiteBase: 3000 },
+  { id: 'VIAGENS', label: 'Viagens & Deslocamentos', limiteBase: 2000 },
+  { id: 'MARKETING', label: 'Marketing & Eventos', limiteBase: 2500 },
+  { id: 'CONSULTORIA', label: 'Consultoria & Jurídico', limiteBase: 5000 },
 ]);
 
 export const JUSTIFICATIVA_MINIMA_ACIMA_DA_BASE = 30;
