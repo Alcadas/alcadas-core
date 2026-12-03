@@ -30,10 +30,13 @@ describe('MyLimitsComponent', () => {
     expect(tabIds).not.toContain('templates');
   });
 
-  it('exibe chips de Categoria e Departamento nos cards de fluxo', () => {
+  it('exibe chips de Categoria, Departamento, ID e número de passos nos cards de fluxo simplificados', () => {
     const el: HTMLElement = fixture.nativeElement;
     expect(el.querySelectorAll('[data-testid="card-category-chip"]').length).toBeGreaterThan(0);
     expect(el.querySelectorAll('[data-testid="card-department-chip"]').length).toBeGreaterThan(0);
+    expect(el.querySelectorAll('[data-testid="card-flow-id"]').length).toBeGreaterThan(0);
+    expect(el.querySelectorAll('[data-testid="card-steps-count"]').length).toBeGreaterThan(0);
+    expect(el.querySelector('[data-testid="flow-live-telemetry"]')).toBeNull();
   });
 
   it('abre o modal de questionário ao clicar em Nova Alçada e navega ao criar fluxo', () => {

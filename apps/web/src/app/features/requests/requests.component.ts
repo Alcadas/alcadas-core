@@ -9,7 +9,7 @@ import { SettingsService } from '../settings/services/settings.service';
 import { mensagemDeErroDaApi } from '../../core/http/api-error';
 import { ActivatedRoute, Router } from '@angular/router';
 import { TourService } from '../../core/services/tour.service';
-import { DialogModalComponent } from '../../shared/components/dialog-modal/dialog-modal.component';
+import { RightDrawerComponent } from '../../shared/components/right-drawer/right-drawer.component';
 import { PageHeaderComponent, PageHeaderTab } from '../../shared/components/page-header/page-header.component';
 import {
   janelaDeFracionamento,
@@ -17,7 +17,7 @@ import {
   PedidoRepetido,
   podePedirNovamente,
 } from './pedir-novamente';
-import { etapasDaTrilha, fluxoDaAlcada } from './requests.mapper';
+import { alertasDeRegra, etapasDaTrilha, fluxoDaAlcada } from './requests.mapper';
 import {
   ApprovalStep,
   CostCenterOption,
@@ -99,7 +99,7 @@ const MENSAGEM_DE_SUCESSO: Record<DecisionAction, string> = {
   imports: [
     CommonModule,
     FormsModule,
-    DialogModalComponent,
+    RightDrawerComponent,
     PageHeaderComponent,
     ProgressoAprovacaoComponent,
     AuditTrailGraphComponent,
@@ -109,6 +109,7 @@ const MENSAGEM_DE_SUCESSO: Record<DecisionAction, string> = {
 })
 export class RequestsComponent implements OnInit, OnDestroy {
   protected readonly requestsService = inject(RequestsService);
+  protected readonly alertasDeRegra = alertasDeRegra;
   private readonly authService = inject(AuthService);
   private readonly settingsService = inject(SettingsService);
   private readonly router = inject(Router);
