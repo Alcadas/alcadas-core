@@ -31,4 +31,17 @@ describe('montarPreviaDeAprovacao (#179, CA-02.2)', () => {
     });
     expect(previa).toMatchObject({ acimaDoTeto: true, teto: 8000, fluxoNome: 'Fluxo de Equipamentos' });
   });
+
+  it('usa aprovadores reais resolvidos pelos nós do fluxo quando presentes', () => {
+    const previa = montarPreviaDeAprovacao(25000, {
+      aprovado: true,
+      fluxoNome: 'Equipamentos TI',
+      aprovadoresNomes: ['Gerência', 'Diretoria'],
+      quorum: 'DUPLO',
+      slaHoras: 24,
+    });
+    expect(previa?.aprovadores).toEqual(['Gerência', 'Diretoria']);
+    expect(previa?.quorum).toBe('DUPLO');
+    expect(previa?.slaHoras).toBe(24);
+  });
 });

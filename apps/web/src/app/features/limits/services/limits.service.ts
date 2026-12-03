@@ -230,11 +230,68 @@ export class LimitsService {
     this.persistWorkflowsToBackend();
   }
 
-  updateRuleTemplate(originalTitle: string, updated: RuleTemplateItem): void {
+  /**
+   * Atualiza uma regra reutilizável e propaga os novos parâmetros para todos os fluxos vinculados
+   * via `regraCatalogoId` (ou título original em nós legados), recalculando teto e etapas.
+   */
+  updateRuleTemplate(
+    originalTitle: string,
+    updated: RuleTemplateItem,
+  ): { updatedFlowsCount: number } {
+    const existing = this.ruleTemplatesState().find((t) => t.title === originalTitle);
+    const stableId = existing?.id || updated.id || originalTitle;
+    const mergedRule: RuleTemplateItem = { ...updated, id: stableId };
+
     this.ruleTemplatesState.update((list) =>
-      list.map((t) => (t.title === originalTitle ? updated : t)),
+      list.map((t) => (t.title === originalTitle ? mergedRule : t)),
     );
+
+    const matchKeys = new Set(
+      [stableId, existing?.id, originalTitle].filter((k): k is string => Boolean(k)),
+    );
+    let updatedFlowsCount = 0;
+
+    this.rulesState.update((workflows) =>
+      workflows.map((wf) => {
+        if (!Array.isArray(wf.nodes) || wf.nodes.length === 0) return wf;
+        let touched = false;
+
+        const nextNodes = wf.nodes.map((node) => {
+          const refId = node.config?.regraCatalogoId;
+          const matches =
+            (refId && matchKeys.has(refId)) ||
+            (node.type === mergedRule.type && node.title === originalTitle);
+          if (!matches) return node;
+
+          touched = true;
+          return {
+            ...node,
+            title: mergedRule.title,
+            subtitle: mergedRule.description,
+            tag: mergedRule.badge,
+            tagColor: mergedRule.badgeColor,
+            icon: mergedRule.icon,
+            config: {
+              ...node.config,
+              ...mergedRule.defaultConfig,
+              regraCatalogoId: stableId,
+            },
+          };
+        });
+
+        if (!touched) return wf;
+        updatedFlowsCount++;
+        return {
+          ...wf,
+          nodes: nextNodes,
+          ceilingAmount: calculateCeilingFromNodes(nextNodes) || wf.ceilingAmount,
+          steps: extractStepsFromNodes(nextNodes),
+        };
+      }),
+    );
+
     this.persistWorkflowsToBackend();
+    return { updatedFlowsCount };
   }
 
   deleteRuleTemplate(title: string): void {
@@ -242,11 +299,16 @@ export class LimitsService {
     this.persistWorkflowsToBackend();
   }
 
-  countFlowsUsingRule(ruleTitle: string): number {
+  countFlowsUsingRule(ruleTitle: string, ruleId?: string): number {
     const norm = ruleTitle.trim().toLowerCase();
-    if (!norm) return 0;
+    if (!norm && !ruleId) return 0;
     return this.rulesState().filter((wf) =>
-      (wf.nodes ?? []).some((n) => n.title.toLowerCase().includes(norm)),
+      (wf.nodes ?? []).some(
+        (n) =>
+          (ruleId && n.config?.regraCatalogoId === ruleId) ||
+          n.config?.regraCatalogoId === ruleTitle ||
+          (norm && n.title.toLowerCase().includes(norm)),
+      ),
     ).length;
   }
 

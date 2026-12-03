@@ -720,6 +720,56 @@ describe('DecisoesService — decisões via máquina de estados', () => {
       expect(aposGerente.aprovadorEsperadoNivel).toBe('N3');
     });
 
+    it('Quórum Duplo exige 2 aprovadores distintos (1ª assinatura mantém PENDENTE, mesmo aprovador retorna 409, 2º conclui)', async () => {
+      await firestore.setTenantDocument(TENANT_A, 'requests', 'sol-quorum-duplo', {
+        id: 'sol-quorum-duplo',
+        tenantId: TENANT_A,
+        centroCustoId: 'cc-clinica-centro',
+        solicitanteId: 'ana',
+        valor: 3000,
+        categoria: 'EQUIPAMENTOS',
+        justificativa: 'Compra com quórum duplo configurado no fluxo',
+        status: 'PENDENTE',
+        etapaAtual: 1,
+        totalEtapas: 1,
+        quorumFluxo: 'DUPLO',
+        aprovacoesEtapaAtual: [],
+        aprovadorEsperadoPapel: 'DIRETOR_CFO',
+        aprovadorEsperadoNivel: 'N3',
+        versao: 1,
+        createdAt: '2026-10-27T10:00:00.000Z',
+        updatedAt: '2026-10-27T10:00:00.000Z',
+      });
+
+      const diretor1: AuthenticatedUser = {
+        ...aprovadorLimite10k,
+        userId: 'diretor-1',
+        role: 'DIRETOR_CFO',
+        level: 'N3',
+      };
+      const diretor2: AuthenticatedUser = {
+        ...aprovadorLimite10k,
+        userId: 'diretor-2',
+        role: 'DIRETOR_CFO',
+        level: 'N3',
+      };
+
+      // 1ª assinatura mantém PENDENTE e registra aprovador 1
+      const primeira = await service.aprovarSolicitacao(diretor1, 'sol-quorum-duplo', { versao: 1 });
+      expect(primeira.status).toBe('PENDENTE');
+      expect(primeira.aprovacoesEtapaAtual).toEqual(['diretor-1']);
+
+      // Mesmo aprovador tentando assinar de novo recebe 409 Conflict
+      await expect(
+        service.aprovarSolicitacao(diretor1, 'sol-quorum-duplo', { versao: 2 }),
+      ).rejects.toThrow(ConflictException);
+
+      // 2º aprovador distinto conclui a aprovação
+      const segunda = await service.aprovarSolicitacao(diretor2, 'sol-quorum-duplo', { versao: 2 });
+      expect(segunda.status).toBe('APROVADA');
+      expect(segunda.aprovacoesEtapaAtual).toEqual([]);
+    });
+
     it('#119: reenvio que troca a categoria e respeita o novo teto persiste fluxoId, fluxoNome, origemFluxo e tetoMaximo atualizados', async () => {
       await firestore.setTenantDocument(TENANT_A, 'workflows', 'ALC-SERV', {
         id: 'ALC-SERV',
