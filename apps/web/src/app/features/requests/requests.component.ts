@@ -440,12 +440,15 @@ export class RequestsComponent implements OnInit, OnDestroy {
   }
 
   /**
-   * Permite editar se a solicitação for do usuário logado e estiver em status PENDENTE ou EM_AJUSTE.
+   * Editar só o próprio pedido, PENDENTE ou EM_AJUSTE: o T05 recusa quem não é o autor (#154).
+   * Não usa `isRequestOwnedByCurrentUser`, que libera gestores para a lista mostrar a empresa
+   * inteira e por isso mostrava o botão a aprovadores (BUG-016, #184).
    */
   canEditRequest(r: RequestItem | null): boolean {
     if (!r) return false;
     if (r.status !== 'PENDENTE' && r.status !== 'EM_AJUSTE') return false;
-    return this.isRequestOwnedByCurrentUser(r);
+    const usuario = this.authService.currentUser();
+    return !!usuario?.id && r.solicitante?.id === usuario.id;
   }
 
   readonly filteredRequests = computed<RequestItem[]>(() => {
