@@ -32,6 +32,8 @@ export interface WorkflowNode {
     // Para Triggers
     costCenter?: string;
     category?: string;
+    /** Vínculo vivo com a regra reutilizável do catálogo. */
+    regraCatalogoId?: string;
   };
 }
 

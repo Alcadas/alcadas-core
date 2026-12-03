@@ -498,13 +498,14 @@ describe('RequestsComponent', () => {
       expect(aviso?.classList).not.toContain('is-warning');
     });
 
-    it('com regra na categoria, o total vem dos passos da regra, como na API', () => {
+    it('com regra na categoria com nós, exibe os aprovadores reais da faixa, como na API', () => {
       const modal = abrirModal();
       component.formCategoria.set('MATERIAL_ESCRITORIO');
       digitarValor('5000'); // R$ 50,00
 
       const aviso = modal.querySelector('[data-testid="pre-aviso-aprovacao"]');
-      expect(aviso?.textContent).toContain('3 aprovações');
+      expect(aviso?.textContent).toContain('1 aprovação');
+      expect(aviso?.textContent).toContain('Gerência');
     });
 
     it('acima do teto da regra, avisa que o pedido volta para ajuste', () => {
@@ -894,6 +895,40 @@ describe('RequestsComponent', () => {
       expect(component.isCancelConfirmOpen()).toBe(true);
       expect(component.cancelError()).toBeTruthy();
       expect(component.selectedRequest()?.status).toBe('EM_AJUSTE');
+    });
+  });
+
+  describe('Exportação CSV real e links cruzados', () => {
+    it('gera download CSV com BOM UTF-8 das solicitações filtradas e exibe toast de sucesso', () => {
+      iniciar();
+      responderCarga();
+
+      const origCreate = URL.createObjectURL;
+      const origRevoke = URL.revokeObjectURL;
+      const createSpy = jest.fn().mockReturnValue('blob:csv-mock');
+      const revokeSpy = jest.fn();
+      URL.createObjectURL = createSpy;
+      URL.revokeObjectURL = revokeSpy;
+      const clickSpy = jest.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
+
+      try {
+        component.exportarCsv();
+        expect(createSpy).toHaveBeenCalledTimes(1);
+        expect(clickSpy).toHaveBeenCalledTimes(1);
+        expect(revokeSpy).toHaveBeenCalledWith('blob:csv-mock');
+        expect(component.toastMessage()).toContain('exportada');
+      } finally {
+        URL.createObjectURL = origCreate;
+        URL.revokeObjectURL = origRevoke;
+        clickSpy.mockRestore();
+      }
+    });
+
+    it('exibe aviso quando não há solicitações visíveis para exportar', () => {
+      iniciar();
+      responderCarga([]);
+      component.exportarCsv();
+      expect(component.toastMessage()).toContain('Nenhuma solicitação visível');
     });
   });
 });

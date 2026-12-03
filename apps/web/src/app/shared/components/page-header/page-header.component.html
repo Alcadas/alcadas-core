@@ -21,18 +21,70 @@
   <div class="header-actions-container">
     @if (showQuickIcons()) {
       <div class="quick-icons-strip">
-        <button
-          type="button"
-          class="btn-quick-icon has-badge"
-          title="Notificações"
-          aria-label="Notificações"
-          (click)="onQuickActionClick('notifications')"
-        >
-          <span class="material-symbols-rounded">notifications</span>
-          @if (hasUnreadAlerts()) {
-            <span class="unread-dot"></span>
+        <div class="tutorial-dropdown-container">
+          <button
+            type="button"
+            class="btn-quick-icon has-badge"
+            [class.is-active]="isNotificationsOpen()"
+            title="Notificações"
+            aria-label="Notificações"
+            aria-haspopup="true"
+            [attr.aria-expanded]="isNotificationsOpen()"
+            data-testid="btn-notifications"
+            (click)="toggleNotificationsDropdown($event)"
+          >
+            <span class="material-symbols-rounded">notifications</span>
+            @if (hasEffectiveUnread()) {
+              <span class="unread-dot"></span>
+            }
+          </button>
+
+          @if (isNotificationsOpen()) {
+            <div class="tutorial-dropdown-menu notifications-dropdown-menu" role="menu" data-testid="notifications-popover">
+              <div class="dropdown-header">
+                <span class="material-symbols-rounded header-icon">notifications_active</span>
+                <div class="header-titles">
+                  <strong class="title">Notificações</strong>
+                  <span class="subtitle">
+                    @if (notifications().length === 0) {
+                      Nenhuma pendência imediata
+                    } @else {
+                      {{ notifications().length }} {{ notifications().length === 1 ? 'alerta ativo' : 'alertas ativos' }}
+                    }
+                  </span>
+                </div>
+              </div>
+
+              @if (notifications().length === 0) {
+                <div class="notifications-empty" data-testid="notifications-empty">
+                  <span class="material-symbols-rounded">check_circle</span>
+                  <strong>Tudo em dia</strong>
+                  <span>Nenhuma pendência ou ajuste aguardando sua ação.</span>
+                </div>
+              } @else {
+                <div class="dropdown-items">
+                  @for (item of notifications(); track item.id) {
+                    <button
+                      type="button"
+                      class="dropdown-item"
+                      role="menuitem"
+                      (click)="openNotification(item)"
+                    >
+                      <div class="item-icon-box" [ngClass]="item.variant">
+                        <span class="material-symbols-rounded">{{ item.icon }}</span>
+                      </div>
+                      <div class="item-content">
+                        <strong class="item-label">{{ item.title }}</strong>
+                        <span class="item-desc">{{ item.subtitle }}</span>
+                      </div>
+                      <span class="material-symbols-rounded item-arrow">chevron_right</span>
+                    </button>
+                  }
+                </div>
+              }
+            </div>
           }
-        </button>
+        </div>
 
         <!-- Dropdown Unificado de Tutoriais e Apoio ao Usuário -->
         <div class="tutorial-dropdown-container">

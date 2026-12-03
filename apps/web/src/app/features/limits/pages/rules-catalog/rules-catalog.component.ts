@@ -138,7 +138,7 @@ export class RulesCatalogComponent {
   }
 
   flowsUsingCount(rule: RuleTemplateItem): number {
-    return this.limitsService.countFlowsUsingRule(rule.title);
+    return this.limitsService.countFlowsUsingRule(rule.title, rule.id);
   }
 
   openCreateModal(kind: ReusableRuleKind = 'CONDITION_VALUE'): void {

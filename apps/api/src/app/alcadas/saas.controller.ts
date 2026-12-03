@@ -446,6 +446,18 @@ export class SaasController {
     return { success: true, deletedId: id };
   }
 
+  @Delete('organizacao/regras/:id')
+  @Roles(...PAPEIS_GESTAO_FLUXOS)
+  @HttpCode(HttpStatus.OK)
+  async deleteTenantRuleCatalogItem(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id') id: string,
+  ): Promise<{ success: boolean; deletedId: string }> {
+    const tenantId = user.tenantId || 'startop';
+    await this.firestore.deleteTenantDocument(tenantId, RULES_CATALOG_COLLECTION, id);
+    return { success: true, deletedId: id };
+  }
+
   // ===========================================================================
   // MEMBROS DO DEPARTAMENTO COM ISOLAMENTO MULTI-TENANT (RNF07) E PAGINAÇÃO (#116)
   // ===========================================================================

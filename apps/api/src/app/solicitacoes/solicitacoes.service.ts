@@ -9,6 +9,7 @@ import { FiltroListagem, ISolicitacoesRepository, SOLICITACOES_REPOSITORY } from
 import { FirestoreService } from '../database/firestore.service';
 import { UsuarioAutenticado } from '../auth/usuario-autenticado';
 import {
+  ConfigRiscoFluxo,
   NoFluxo,
   OrigemFluxo,
   aplicarFluxo,
@@ -42,6 +43,7 @@ export class SolicitacoesService {
     etapasFluxo?: string[];
     quorumFluxo?: 'UNICO' | 'DUPLO' | 'UNANIME';
     slaHoras?: number | null;
+    configRisco?: ConfigRiscoFluxo | null;
     violouTeto?: boolean;
     tetoMaximo?: number;
   }> {
@@ -118,6 +120,7 @@ export class SolicitacoesService {
               ...(etapasFluxo ? { etapasFluxo } : {}),
               quorumFluxo: aplicado.quorum,
               slaHoras: aplicado.slaHoras,
+              ...(aplicado.configRisco ? { configRisco: aplicado.configRisco } : {}),
               violouTeto,
               tetoMaximo: teto ?? undefined,
             };
@@ -220,6 +223,10 @@ export class SolicitacoesService {
     const fluxo = await this.avaliarFluxoCompativel(tenantId, dto, usuario?.departmentId);
     const solicitacaoId = `sol-${uuidv4().substring(0, 8)}`;
     const agora = new Date().toISOString();
+    const slaExpiraEm =
+      typeof fluxo.slaHoras === 'number' && fluxo.slaHoras > 0
+        ? new Date(Date.parse(agora) + fluxo.slaHoras * 3600_000).toISOString()
+        : null;
     const avaliacaoRisco = this.riscos
       ? await this.riscos.avaliar({
           tenantId,
@@ -227,6 +234,13 @@ export class SolicitacoesService {
           categoria: dto.categoria,
           valor: dto.valor,
           fornecedor: dto.fornecedor ?? null,
+          ...(fluxo.configRisco
+            ? {
+                janelaFracionamentoDias: fluxo.configRisco.janelaDias,
+                verificarFracionamento: fluxo.configRisco.verificarFracionamento,
+                verificarDuplicidade: fluxo.configRisco.verificarDuplicidade,
+              }
+            : {}),
         })
       : null;
 
@@ -267,6 +281,10 @@ export class SolicitacoesService {
       ...(fluxo.etapasFluxo ? { etapasFluxo: fluxo.etapasFluxo } : {}),
       ...(fluxo.quorumFluxo ? { quorumFluxo: fluxo.quorumFluxo } : {}),
       ...(fluxo.slaHoras !== undefined ? { slaHoras: fluxo.slaHoras } : {}),
+      ...(slaExpiraEm ? { slaExpiraEm } : {}),
+      ...(fluxo.quorumFluxo === 'DUPLO' || fluxo.quorumFluxo === 'UNANIME'
+        ? { aprovacoesEtapaAtual: [] as string[] }
+        : {}),
       ...(fluxo.tetoMaximo !== undefined ? { tetoMaximo: fluxo.tetoMaximo } : {}),
       aprovadorEsperadoPapel: fluxo.aprovadorEsperadoPapel,
       aprovadorEsperadoNivel: fluxo.aprovadorEsperadoNivel,

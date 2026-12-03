@@ -83,6 +83,11 @@ describe('fluxo-inteligente', () => {
         aprovadores: ['GERENTE'],
         quorum: 'UNICO',
         slaHoras: 24,
+        configRisco: {
+          janelaDias: 30,
+          verificarFracionamento: true,
+          verificarDuplicidade: true,
+        },
       });
 
       const acima = aplicarFluxo(nos, 12000);
@@ -160,8 +165,15 @@ describe('fluxo-inteligente', () => {
       );
 
       expect(nos.some((n) => n.title === 'Parecer Jurídico & Compliance')).toBe(true);
+      const extraNode = nos.find((n) => n.title === 'Parecer Jurídico & Compliance');
+      expect(extraNode?.config.regraCatalogoId).toBe('regra-juridico');
       const aplicado = aplicarFluxo(nos, 5000);
       expect(aplicado.aprovadores).toEqual(['GERENTE', 'CFO']);
+      expect(aplicado.configRisco).toEqual({
+        janelaDias: 30,
+        verificarFracionamento: true,
+        verificarDuplicidade: true,
+      });
     });
 
     it('mapeia papéis de regra para papéis e níveis do sistema', () => {

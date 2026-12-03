@@ -99,4 +99,12 @@ describe('DashboardComponent', () => {
     component.setPeriod('semana');
     expect(component.selectedPeriod()).toBe('semana');
   });
+
+  it('aciona requestsService.ensureLoaded() ao inicializar o Dashboard', () => {
+    const requestsService = TestBed.inject(RequestsService);
+    const spy = jest.spyOn(requestsService, 'ensureLoaded');
+    const novaFixture = TestBed.createComponent(DashboardComponent);
+    novaFixture.detectChanges();
+    expect(spy).toHaveBeenCalled();
+  });
 });
