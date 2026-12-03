@@ -15,6 +15,7 @@ import {
 } from './components/digital-signature-modal/digital-signature-modal.component';
 import { RequestsService } from '../requests/services/requests.service';
 import { RequestItem, RequestPriority, RequestStatus } from '../requests/requests.models';
+import { alertasDeRegra } from '../requests/requests.mapper';
 import { AuthService } from '../../core/auth/auth.service';
 import { SettingsService } from '../settings/services/settings.service';
 import { ProgressoAprovacaoComponent } from '../../shared/components/progresso-aprovacao/progresso-aprovacao.component';
@@ -88,6 +89,7 @@ export const APPROVAL_STATUS_GROUPS: ApprovalStatusGroupConfig[] = [
 })
 export class ApprovalsComponent implements OnInit, OnDestroy {
   readonly requestsService = inject(RequestsService);
+  protected readonly alertasDeRegra = alertasDeRegra;
   private readonly authService = inject(AuthService);
   private readonly settingsService = inject(SettingsService);
 

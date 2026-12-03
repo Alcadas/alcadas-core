@@ -200,10 +200,9 @@ export type RiskFilterType = 'TODOS' | 'FRACIONAMENTO' | 'DUPLICIDADE';
 
     .alerts-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 1rem; }
     .risk-card {
-      background: #ffffff; border: 1px solid #e2e8f0; border-left: 4px solid #f59e0b;
+      background: #ffffff; border: 1px solid #e2e8f0;
       border-radius: 12px; padding: 1.15rem 1.25rem; display: flex; flex-direction: column; gap: 0.65rem;
     }
-    .risk-card.risk-critical { border-left-color: #dc2626; }
     .risk-card-header { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
     .risk-badges { display: flex; align-items: center; gap: 0.4rem; flex-wrap: wrap; }
     .code-badge { font-size: 0.75rem; font-weight: 700; color: #475569; background: #f1f5f9; padding: 0.2rem 0.5rem; border-radius: 6px; }

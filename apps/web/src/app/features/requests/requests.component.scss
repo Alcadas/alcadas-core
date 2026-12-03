@@ -2034,6 +2034,23 @@ $bg-page: #f8fafc;
     flex-direction: column;
     gap: 0.25rem;
 
+    .alert-header-row {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 0.4rem;
+    }
+
+    .alert-rule-chip {
+      font-size: 0.7rem;
+      font-weight: 700;
+      padding: 0.1rem 0.5rem;
+      border-radius: 999px;
+      background: #fef3c7;
+      color: #92400e;
+      border: 1px solid #fcd34d;
+    }
+
     .alert-title {
       font-size: 0.8rem;
       font-weight: 700;

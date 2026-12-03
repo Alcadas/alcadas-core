@@ -319,3 +319,21 @@ function resolverNomeAprovador(
   if (id === contexto.usuarioAtualId) return contexto.usuarioAtualNome || 'Você';
   return id;
 }
+
+/** Separa os alertas de regras quebradas gravados pela API (`|`) ou inferidos pelas flags. */
+export function alertasDeRegra(
+  req: Pick<RequestItem, 'alertaRisco' | 'splitSuspected' | 'suspiciousDuplicate'>,
+): string[] {
+  const lista = (req.alertaRisco ?? '')
+    .split('|')
+    .map((parte) => parte.trim())
+    .filter(Boolean);
+  if (lista.length > 0) return lista;
+  if (req.splitSuspected) {
+    lista.push('Suspeita de fracionamento nos últimos 30 dias acima do teto da alçada.');
+  }
+  if (req.suspiciousDuplicate) {
+    lista.push('Suspeita de duplicidade: pedido idêntico identificado nos últimos 7 dias.');
+  }
+  return lista;
+}
