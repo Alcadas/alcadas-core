@@ -36,7 +36,7 @@ test.describe('#178 — Telas em 360 px (CA-26.2)', () => {
     await expect(page.getByText('Carregando…')).toHaveCount(0);
 
     await page.locator('[data-tour="btn-new-request"]').click();
-    const modal = page.getByRole('dialog', { name: /Nova Solicitação de Compra/ });
+    const modal = page.getByRole('dialog', { name: 'Nova solicitação' });
     await expect(modal).toBeVisible();
 
     // O modal abre com uma animação de escala (0,96 → 1): mede só depois que ela termina.
