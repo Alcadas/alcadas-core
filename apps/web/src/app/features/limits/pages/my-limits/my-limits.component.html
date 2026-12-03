@@ -47,6 +47,38 @@
     </div>
   </section>
 
+  <!-- 3.5. Painel de Cobertura por Categoria -->
+  <section class="coverage-strip" data-testid="category-coverage-strip" aria-label="Cobertura por categoria">
+    <div class="coverage-header">
+      <strong>Cobertura por categoria</strong>
+      <span class="coverage-counter">
+        {{ coveredCategoriesCount() }} de {{ categoryCoverage().length }} com fluxo ativo
+      </span>
+    </div>
+    <div class="coverage-chips">
+      @for (cat of categoryCoverage(); track cat.id) {
+        <button
+          type="button"
+          class="coverage-chip"
+          [class.is-covered]="cat.hasActive"
+          [attr.data-testid]="'coverage-chip-' + cat.id"
+          (click)="openCreateModal(cat.id)"
+          [title]="cat.hasActive ? 'Criar outro fluxo para ' + cat.label : 'Criar fluxo para ' + cat.label"
+        >
+          <span class="material-symbols-rounded chip-icon">{{ cat.icon }}</span>
+          <span class="chip-name">{{ cat.label }}</span>
+          <span class="chip-state">
+            @if (cat.hasActive) {
+              {{ cat.activeCount }} ativo{{ cat.activeCount > 1 ? 's' : '' }}
+            } @else {
+              + Configurar
+            }
+          </span>
+        </button>
+      }
+    </div>
+  </section>
+
   <!-- 4. Lista de Alçadas Cadastradas -->
   <section class="rules-list-section">
     @if (isLoading()) {
@@ -90,6 +122,20 @@
             </div>
 
             <div class="header-right">
+              <button
+                type="button"
+                class="quick-status-toggle"
+                role="switch"
+                [attr.aria-checked]="rule.status === 'ACTIVE'"
+                [class.is-on]="rule.status === 'ACTIVE'"
+                [attr.data-testid]="'toggle-status-' + rule.id"
+                [title]="rule.status === 'ACTIVE' ? 'Pausar fluxo (mudar para rascunho)' : 'Ativar fluxo'"
+                (click)="toggleFlowStatus(rule, $event)"
+              >
+                <span class="toggle-track"><span class="toggle-thumb"></span></span>
+                <span>{{ rule.status === 'ACTIVE' ? 'Ativo' : 'Rascunho' }}</span>
+              </button>
+
               <span class="created-meta">Criado em {{ rule.createdAt }}</span>
 
               <div class="menu-container">
@@ -203,6 +249,7 @@
 <!-- Modal de Questionário de Criação de Alçada -->
 @if (isCreateModalOpen()) {
   <app-flow-questionnaire
+    [initialCategory]="preselectedCategory()"
     (closed)="closeCreateModal()"
     (created)="onFlowCreated($event)"
   />

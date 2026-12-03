@@ -67,4 +67,62 @@ describe('MyLimitsComponent', () => {
     expect(component.isCreateModalOpen()).toBe(false);
     expect(navSpy).toHaveBeenCalledWith(['/alcadas/editor', created.id]);
   });
+
+  it('exibe faixa de cobertura por categoria e pré-seleciona categoria ao clicar', () => {
+    const el: HTMLElement = fixture.nativeElement;
+    expect(el.querySelector('[data-testid="category-coverage-strip"]')).not.toBeNull();
+
+    component.openCreateModal('SERVICOS_TERCEIROS');
+    expect(component.preselectedCategory()).toBe('SERVICOS_TERCEIROS');
+    expect(component.isCreateModalOpen()).toBe(true);
+  });
+
+  it('alterna status Ativo/Rascunho diretamente no card e bloqueia conflito de categoria+departamento', () => {
+    const f1 = limitsService.createFlowFromQuestionnaire(
+      {
+        nome: 'Fluxo Ativo A',
+        departamento: 'Financeiro',
+        categoria: 'SERVICOS_TERCEIROS',
+        temTeto: true,
+        valorTeto: 10000,
+        aprovadorAteTeto: 'GERENTE',
+        temFaixaAcima: false,
+        duplaAprovacao: false,
+        parecerTecnico: false,
+        temSla: true,
+        slaHoras: 24,
+        antiFracionamento: true,
+        regrasExtrasIds: [],
+      },
+      true,
+    );
+    const f2 = limitsService.createFlowFromQuestionnaire(
+      {
+        nome: 'Fluxo Rascunho B',
+        departamento: 'Financeiro',
+        categoria: 'SERVICOS_TERCEIROS',
+        temTeto: true,
+        valorTeto: 20000,
+        aprovadorAteTeto: 'DIRETOR',
+        temFaixaAcima: false,
+        duplaAprovacao: false,
+        parecerTecnico: false,
+        temSla: true,
+        slaHoras: 24,
+        antiFracionamento: true,
+        regrasExtrasIds: [],
+      },
+      false,
+    );
+
+    // Tentar ativar f2 enquanto f1 está ativo deve ser bloqueado
+    component.toggleFlowStatus(f2);
+    expect(limitsService.getRuleById(f2.id)?.status).toBe('DRAFT');
+
+    // Pausar f1 e então ativar f2 funciona
+    component.toggleFlowStatus(f1);
+    expect(limitsService.getRuleById(f1.id)?.status).toBe('DRAFT');
+    component.toggleFlowStatus(f2);
+    expect(limitsService.getRuleById(f2.id)?.status).toBe('ACTIVE');
+  });
 });
