@@ -12,16 +12,50 @@ function token(payload: Record<string, unknown>): string {
   return `${base64({ alg: 'none', typ: 'JWT' })}.${base64(corpo)}.assinatura`;
 }
 
-// O solicitante da seed (scripts/seed.ts): os pedidos criados aqui ficam sendo dele.
+/**
+ * Solicitante só destes testes. O CI não roda a seed (`scripts/seed.ts`): só existe o
+ * dev@alcadas.com, que a API cria ao subir. Então o teste cria o próprio usuário no Auth
+ * Emulator, com as claims que o app lê do token.
+ */
+const SOLICITANTE = {
+  uid: 'e2e-solicitante-painel',
+  email: 'solicitante-painel@e2e.test',
+  senha: 'e2e-123456',
+};
+const AUTH_ADMIN = 'http://localhost:9099/identitytoolkit.googleapis.com/v1/projects/demo-alcadas';
+const comoDonoDoEmulador = { Authorization: 'Bearer owner' };
+
+async function garantirSolicitante(request: APIRequestContext): Promise<void> {
+  // Na segunda execução o usuário já existe e o emulador responde 400; as claims são regravadas.
+  await request.post(`${AUTH_ADMIN}/accounts`, {
+    headers: comoDonoDoEmulador,
+    data: { localId: SOLICITANTE.uid, email: SOLICITANTE.email, password: SOLICITANTE.senha },
+  });
+  const claims = await request.post(`${AUTH_ADMIN}/accounts:update`, {
+    headers: comoDonoDoEmulador,
+    data: {
+      localId: SOLICITANTE.uid,
+      displayName: 'Solicitante E2E',
+      customAttributes: JSON.stringify({
+        tenantId: 'startop',
+        role: 'SOLICITANTE',
+        roles: ['SOLICITANTE'],
+        name: 'Solicitante E2E',
+      }),
+    },
+  });
+  expect(claims.status()).toBe(200);
+}
+
 const comoSolicitante = {
-  Authorization: `Bearer ${token({ uid: 'startop-solicitante-01', role: 'SOLICITANTE' })}`,
+  Authorization: `Bearer ${token({ uid: SOLICITANTE.uid, role: 'SOLICITANTE' })}`,
 };
 const comoCfo = { Authorization: `Bearer ${token({ uid: 'e2e-cfo', role: 'DIRETOR_CFO' })}` };
 
 async function entrarComoSolicitante(page: Page): Promise<void> {
   await page.goto('/login');
-  await page.locator('#email').fill('solicitante@startop.test');
-  await page.locator('#password').fill('123456');
+  await page.locator('#email').fill(SOLICITANTE.email);
+  await page.locator('#password').fill(SOLICITANTE.senha);
   await page.getByRole('button', { name: 'Entrar', exact: true }).click();
   await expect(page).toHaveURL(/\/dashboard/);
   // No primeiro login o boas-vindas abre depois de 600 ms e cobre o painel.
@@ -65,6 +99,10 @@ async function criarPedido(
 }
 
 test.describe('#200 — Painel do solicitante', () => {
+  test.beforeAll(async ({ request }) => {
+    await garantirSolicitante(request);
+  });
+
   test('CA-02.4: o pedido recém-criado aparece em "Em análise", sem indicadores de gestão', async ({
     page,
     request,
