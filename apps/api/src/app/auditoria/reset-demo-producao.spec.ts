@@ -1,4 +1,9 @@
-import { aplicarFluxo, NoFluxo } from '@alcadas-core/models';
+import {
+  aplicarFluxo,
+  NoFluxo,
+  normalizarCategoriaFluxo,
+  normalizarDepartamentoFluxo,
+} from '@alcadas-core/models';
 import { AuditoriaService, calcularHashElo } from './auditoria.service';
 import { FirestoreService } from '../database/firestore.service';
 // eslint-disable-next-line @nx/enforce-module-boundaries
@@ -80,6 +85,23 @@ describe('reset-demo-producao (cenário de demonstração)', () => {
 
       const aplicado = aplicarFluxo(nodes, 10000);
       expect(aplicado.aprovadores.length).toBeGreaterThanOrEqual(1);
+    }
+  });
+
+  it('usa exclusivamente categorias válidas do catálogo oficial e sem conflito categoria+departamento', () => {
+    const chavesAtivas = new Set<string>();
+    for (const fluxo of cenario.fluxos) {
+      const cat = normalizarCategoriaFluxo(fluxo['category']);
+      const dep = normalizarDepartamentoFluxo(fluxo['department']);
+      expect(cat).not.toBeNull();
+      expect(dep).not.toBeNull();
+      const chave = `${cat}::${dep}`;
+      expect(chavesAtivas.has(chave)).toBe(false);
+      chavesAtivas.add(chave);
+    }
+
+    for (const sol of cenario.solicitacoes) {
+      expect(normalizarCategoriaFluxo(sol.documento['categoria'])).not.toBeNull();
     }
   });
 });

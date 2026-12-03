@@ -1,6 +1,6 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, computed, inject, signal } from '@angular/core';
-import { Observable, throwError } from 'rxjs';
+import { Observable, catchError, finalize, map, of, throwError } from 'rxjs';
 import {
   DEPARTAMENTO_TODOS,
   FaixaRegraAlcada,
@@ -64,6 +64,8 @@ export class LimitsService {
   private readonly authService = inject(AuthService, { optional: true });
   private readonly settingsService = inject(SettingsService, { optional: true });
   private readonly apiBaseUrl = inject(APP_CONFIG, { optional: true })?.apiBaseUrl ?? '/api';
+  private pendingSaves = 0;
+  private persistEpoch = 0;
   // Modelos de mercado pré-definidos (#69 / CP2)
   readonly marketModels = MODELOS_REGRAS_ALCADA;
 
@@ -455,13 +457,14 @@ export class LimitsService {
   loadFromBackend(onRulesCatalogLoaded?: (catalog: unknown[]) => void): void {
     if (!this.http || !this.authService?.isAuthenticated?.()) return;
     const tenantId = this.currentTenantId();
+    const requestEpoch = this.persistEpoch;
     this.http
       .get<{ workflows?: LimitRuleItem[]; rulesCatalog?: unknown[] }>(
         `${this.apiBaseUrl}/organizacao/fluxos`,
       )
       .subscribe({
         next: (res) => {
-          if (Array.isArray(res?.workflows)) {
+          if (Array.isArray(res?.workflows) && this.pendingSaves === 0 && requestEpoch === this.persistEpoch) {
             const stored = lerWorkflowsDoStorage(tenantId);
             if (res.workflows.length > 0) {
               this.rulesState.set(res.workflows);
@@ -498,25 +501,47 @@ export class LimitsService {
       });
   }
 
-  persistWorkflowsToBackend(rulesCatalog?: unknown[]): void {
+  persistWorkflowsToBackend(rulesCatalog?: unknown[], rollbackSnapshot?: LimitRuleItem[]): void {
     const tenantId = this.currentTenantId();
     salvarWorkflowsNoStorage(this.rulesState(), tenantId);
     if (!this.http || !this.authService?.isAuthenticated?.()) return;
     this.persistError.set(null);
+    this.pendingSaves++;
+    this.persistEpoch++;
     this.http
       .put(`${this.apiBaseUrl}/organizacao/fluxos`, {
         workflows: this.rulesState(),
         ...(rulesCatalog ? { rulesCatalog } : {}),
       })
+      .pipe(
+        finalize(() => {
+          this.pendingSaves = Math.max(0, this.pendingSaves - 1);
+        }),
+      )
       .subscribe({
         error: (err: unknown) => {
-          const msg =
-            (err as { error?: { message?: string }; message?: string })?.error?.message ||
-            (err as { message?: string })?.message ||
-            'Não foi possível sincronizar os fluxos com o servidor.';
+          const msg = this.extrairMensagemErro(err);
           this.persistError.set(msg);
+          if (rollbackSnapshot) {
+            this.rulesState.set(rollbackSnapshot);
+            salvarWorkflowsNoStorage(rollbackSnapshot, tenantId);
+          }
         },
       });
+  }
+
+  private extrairMensagemErro(err: unknown): string {
+    const raw = (err as { error?: { message?: string | string[] }; message?: string })?.error?.message;
+    if (Array.isArray(raw) && raw.length > 0) {
+      return raw.join(' ');
+    }
+    if (typeof raw === 'string' && raw.trim()) {
+      return raw.trim();
+    }
+    return (
+      (err as { message?: string })?.message ||
+      'Não foi possível sincronizar os fluxos com o servidor.'
+    );
   }
 
   /**
@@ -755,32 +780,110 @@ export class LimitsService {
       faixas?: FaixaRegraAlcada[];
     },
   ): LimitRuleItem {
+    const { saved, previousSnapshot } = this.aplicarWorkflowLocal(ruleId, workflowData);
+    this.persistWorkflowsToBackend(undefined, previousSnapshot);
+    return saved;
+  }
+
+  /**
+   * Salva o fluxo e aguarda a confirmação do backend (`PUT /organizacao/fluxos`).
+   * Em caso de erro HTTP (400/409/rede), reverte o estado local e propaga a mensagem da API.
+   */
+  saveWorkflowWithFeedback(
+    ruleId: string,
+    workflowData: {
+      title: string;
+      department: string;
+      company?: string;
+      category?: string;
+      status: LimitRuleStatus;
+      ceilingAmount?: number;
+      nodes: WorkflowNode[];
+      faixas?: FaixaRegraAlcada[];
+    },
+  ): Observable<LimitRuleItem> {
+    const { saved, previousSnapshot } = this.aplicarWorkflowLocal(ruleId, workflowData);
+    const tenantId = this.currentTenantId();
+    salvarWorkflowsNoStorage(this.rulesState(), tenantId);
+
+    if (!this.http || !this.authService?.isAuthenticated?.()) {
+      return of(saved);
+    }
+
+    this.persistError.set(null);
+    this.pendingSaves++;
+    this.persistEpoch++;
+
+    return this.http
+      .put(`${this.apiBaseUrl}/organizacao/fluxos`, {
+        workflows: this.rulesState(),
+      })
+      .pipe(
+        map(() => saved),
+        catchError((err: unknown) => {
+          const msg = this.extrairMensagemErro(err);
+          this.persistError.set(msg);
+          this.rulesState.set(previousSnapshot);
+          salvarWorkflowsNoStorage(previousSnapshot, tenantId);
+          return throwError(() => new Error(msg));
+        }),
+        finalize(() => {
+          this.pendingSaves = Math.max(0, this.pendingSaves - 1);
+        }),
+      );
+  }
+
+  private aplicarWorkflowLocal(
+    ruleId: string,
+    workflowData: {
+      title: string;
+      department: string;
+      company?: string;
+      category?: string;
+      status: LimitRuleStatus;
+      ceilingAmount?: number;
+      nodes: WorkflowNode[];
+      faixas?: FaixaRegraAlcada[];
+    },
+  ): { saved: LimitRuleItem; previousSnapshot: LimitRuleItem[] } {
+    const previousSnapshot = this.rulesState();
     const existing = this.getRuleById(ruleId);
     const steps = extractStepsFromNodes(workflowData.nodes);
     const ceiling =
       typeof workflowData.ceilingAmount === 'number' && workflowData.ceilingAmount > 0
         ? workflowData.ceilingAmount
         : calculateCeilingFromNodes(workflowData.nodes);
+    const statusLabel =
+      workflowData.status === 'ACTIVE'
+        ? 'Ativo'
+        : workflowData.status === 'COMPLETED'
+          ? 'Homologado'
+          : 'Rascunho';
 
     if (existing) {
-      const updated = this.updateRule(ruleId, {
-        title: workflowData.title,
-        department: workflowData.department,
-        company: workflowData.company,
-        category: workflowData.category,
-        status: workflowData.status,
-        statusLabel:
-          workflowData.status === 'ACTIVE'
-            ? 'Ativo'
-            : workflowData.status === 'COMPLETED'
-              ? 'Homologado'
-              : 'Rascunho',
-        ceilingAmount: ceiling,
-        nodes: workflowData.nodes,
-        steps,
-        ...(workflowData.faixas ? { faixas: workflowData.faixas } : {}),
-      });
-      return updated || existing;
+      let updated: LimitRuleItem | undefined;
+      this.rulesState.update((list) =>
+        list.map((r) => {
+          if (r.id === ruleId) {
+            updated = {
+              ...r,
+              title: workflowData.title,
+              department: workflowData.department,
+              company: workflowData.company,
+              category: workflowData.category,
+              status: workflowData.status,
+              statusLabel,
+              ceilingAmount: ceiling,
+              nodes: workflowData.nodes,
+              steps,
+              ...(workflowData.faixas ? { faixas: workflowData.faixas } : {}),
+            };
+            return updated;
+          }
+          return r;
+        }),
+      );
+      return { saved: updated || existing, previousSnapshot };
     }
 
     const newRule: LimitRuleItem = {
@@ -792,12 +895,7 @@ export class LimitsService {
       locationOrCenter: workflowData.company || `${workflowData.department} · Matriz`,
       channelOrOrigin: 'Portal Web',
       status: workflowData.status,
-      statusLabel:
-        workflowData.status === 'ACTIVE'
-          ? 'Ativo'
-          : workflowData.status === 'COMPLETED'
-            ? 'Homologado'
-            : 'Rascunho',
+      statusLabel,
       ceilingAmount: ceiling,
       quorumLabel: '1 Aprovador',
       slaHours: 24,
@@ -813,8 +911,7 @@ export class LimitsService {
     };
 
     this.rulesState.update((list) => [newRule, ...list]);
-    this.persistWorkflowsToBackend();
-    return newRule;
+    return { saved: newRule, previousSnapshot };
   }
 
   createRule(partial: Partial<LimitRuleItem>): LimitRuleItem {

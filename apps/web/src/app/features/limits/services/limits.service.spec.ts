@@ -225,5 +225,86 @@ describe('LimitsService', () => {
       expect(criada).toBeDefined();
       expect(criada?.id).toMatch(/^rule-/);
     });
+
+    it('saveWorkflowWithFeedback confirma categoria no PUT e reverte estado em erro 400', () => {
+      // Descarta o GET inicial disparado no construtor do serviço
+      httpMock.match((r) => r.method === 'GET').forEach((r) => r.flush({ workflows: [] }));
+
+      const existente = service.allRules()[0];
+      const categoriaOriginal = existente.category;
+      let resultadoSucesso: string | undefined;
+
+      service
+        .saveWorkflowWithFeedback(existente.id, {
+          title: existente.title,
+          department: existente.department,
+          category: 'MATERIAL_ESCRITORIO',
+          status: 'ACTIVE',
+          nodes: existente.nodes ?? [],
+        })
+        .subscribe((saved) => {
+          resultadoSucesso = saved.category;
+        });
+
+      const putOk = httpMock.expectOne((r) => r.method === 'PUT' && r.url.endsWith('/organizacao/fluxos'));
+      putOk.flush({ savedWorkflows: 1, savedRules: 0 });
+      expect(resultadoSucesso).toBe('MATERIAL_ESCRITORIO');
+      expect(service.getRuleById(existente.id)?.category).toBe('MATERIAL_ESCRITORIO');
+
+      // Agora testa rollback quando o backend retorna 400 Bad Request
+      let erroCapturado = '';
+      service
+        .saveWorkflowWithFeedback(existente.id, {
+          title: existente.title,
+          department: existente.department,
+          category: 'INVALIDA',
+          status: 'ACTIVE',
+          nodes: existente.nodes ?? [],
+        })
+        .subscribe({
+          error: (err: Error) => {
+            erroCapturado = err.message;
+          },
+        });
+
+      const putErro = httpMock.expectOne((r) => r.method === 'PUT' && r.url.endsWith('/organizacao/fluxos'));
+      putErro.flush(
+        { message: 'O fluxo ativo precisa ter uma categoria válida do catálogo.' },
+        { status: 400, statusText: 'Bad Request' },
+      );
+
+      expect(erroCapturado).toContain('categoria válida');
+      expect(service.getRuleById(existente.id)?.category).toBe('MATERIAL_ESCRITORIO');
+      expect(categoriaOriginal).toBeDefined();
+    });
+
+    it('loadFromBackend não sobrescreve categoria enquanto um PUT está em andamento', () => {
+      httpMock.match((r) => r.method === 'GET').forEach((r) => r.flush({ workflows: [] }));
+
+      const existente = service.allRules()[0];
+      service
+        .saveWorkflowWithFeedback(existente.id, {
+          title: existente.title,
+          department: existente.department,
+          category: 'MATERIAL_ESCRITORIO',
+          status: 'ACTIVE',
+          nodes: existente.nodes ?? [],
+        })
+        .subscribe();
+
+      // Simula navegação imediata disparando loadFromBackend antes do PUT terminar
+      service.loadFromBackend();
+      const getStale = httpMock.expectOne((r) => r.method === 'GET' && r.url.endsWith('/organizacao/fluxos'));
+      getStale.flush({
+        workflows: [{ ...existente, category: 'SERVICOS_TERCEIROS' }],
+      });
+
+      // Estado local permanece MATERIAL_ESCRITORIO (não regrediu para SERVICOS_TERCEIROS)
+      expect(service.getRuleById(existente.id)?.category).toBe('MATERIAL_ESCRITORIO');
+
+      const putReq = httpMock.expectOne((r) => r.method === 'PUT' && r.url.endsWith('/organizacao/fluxos'));
+      putReq.flush({ savedWorkflows: 1, savedRules: 0 });
+      expect(service.getRuleById(existente.id)?.category).toBe('MATERIAL_ESCRITORIO');
+    });
   });
 });

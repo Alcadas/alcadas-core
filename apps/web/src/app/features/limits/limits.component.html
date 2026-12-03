@@ -110,11 +110,11 @@
       <button
         type="button"
         class="btn-header-primary"
-        [disabled]="!!activeConflict()"
+        [disabled]="!!activeConflict() || isSaving()"
         (click)="saveWorkflow()"
       >
         <span class="material-symbols-rounded">save</span>
-        <span>Salvar</span>
+        <span>{{ isSaving() ? 'Salvando...' : 'Salvar' }}</span>
       </button>
     </div>
   </div>
@@ -127,7 +127,7 @@
         id="flowDeptSelect"
         class="meta-select"
         [ngModel]="flowDepartment()"
-        (ngModelChange)="flowDepartment.set($event)"
+        (ngModelChange)="onDepartmentChange($event)"
       >
         <option [value]="DEPARTAMENTO_TODOS">Todos os departamentos</option>
         @for (dept of availableDepartments(); track dept) {
@@ -142,7 +142,7 @@
         id="flowCatSelect"
         class="meta-select"
         [ngModel]="flowCategory()"
-        (ngModelChange)="flowCategory.set($event)"
+        (ngModelChange)="onCategoryChange($event)"
       >
         @for (cat of categoriesList; track cat.id) {
           <option [value]="cat.id">{{ cat.label }}</option>
@@ -202,6 +202,14 @@
   <div class="toast-success" role="alert">
     <span class="material-symbols-rounded">check_circle</span>
     <span>{{ saveSuccessMessage() }}</span>
+  </div>
+}
+
+<!-- Notificação Flutuante de Erro -->
+@if (saveErrorMessage()) {
+  <div class="toast-error" data-testid="save-error-toast" role="alert">
+    <span class="material-symbols-rounded">error</span>
+    <span>{{ saveErrorMessage() }}</span>
   </div>
 }
 

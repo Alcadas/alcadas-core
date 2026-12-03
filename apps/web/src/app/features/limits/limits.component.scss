@@ -410,6 +410,27 @@ $border: #eef2f6;
   .material-symbols-rounded { font-size: 17px; color: #16a34a; }
 }
 
+.toast-error {
+  position: absolute;
+  top: 1rem;
+  right: 1.5rem;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  color: #b91c1c;
+  font-size: 0.8rem;
+  font-weight: 600;
+  padding: 0.55rem 0.95rem;
+  border-radius: 8px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.08);
+  animation: slideInToast 0.25s ease;
+
+  .material-symbols-rounded { font-size: 17px; color: #dc2626; }
+}
+
 .toast-insert-hint {
   position: absolute;
   top: 1rem;
