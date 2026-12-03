@@ -506,3 +506,14 @@
   flex-shrink: 0;
   margin-left: auto;
 }
+
+.breadcrumb-root-link {
+  text-decoration: none;
+  cursor: pointer;
+  transition: color 0.15s ease;
+
+  &:hover {
+    color: #4f46e5;
+    text-decoration: underline;
+  }
+}

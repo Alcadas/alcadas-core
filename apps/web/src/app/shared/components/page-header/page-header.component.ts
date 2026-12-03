@@ -1,7 +1,7 @@
 import { Component, ElementRef, HostListener, computed, inject, input, output, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { TourService } from '../../../core/services/tour.service';
 
 export interface PageHeaderTab {
@@ -15,7 +15,7 @@ export interface PageHeaderTab {
 @Component({
   selector: 'app-page-header',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, RouterLink],
   templateUrl: './page-header.component.html',
   styleUrl: './page-header.component.scss',
 })
@@ -29,8 +29,9 @@ export class PageHeaderComponent {
 
   // Tier 1: Breadcrumb & Busca
   readonly breadcrumbRoot = input<string>('Alçadas');
+  readonly breadcrumbRootRoute = input<string | null>(null);
   readonly breadcrumbCurrent = input.required<string>();
-  readonly searchPlaceholder = input<string>('Search...');
+  readonly searchPlaceholder = input<string>('Buscar...');
   readonly showSearch = input<boolean>(true);
   readonly searchQuery = input<string>('');
   readonly showQuickIcons = input<boolean>(true);

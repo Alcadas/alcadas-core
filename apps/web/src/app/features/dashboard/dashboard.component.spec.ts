@@ -44,6 +44,18 @@ describe('DashboardComponent', () => {
     expect(component.budgetSegments().length).toBeGreaterThan(0);
   });
 
+  it('adapta o subtítulo do banner para SOLICITANTE sem mencionar fila de aprovação', () => {
+    TestBed.inject(SettingsService).syncSessionContext({
+      email: 'sol@startop.test',
+      tenantId: 'startop',
+      name: 'Solicitante',
+      role: 'SOLICITANTE',
+    });
+    fixture.detectChanges();
+
+    expect(component.welcomeSubtitle()).not.toContain('aguardando aprovação');
+  });
+
   describe('#167: atalhos do banner respeitam o papel (ADR-007)', () => {
     const botoes = () =>
       Array.from(

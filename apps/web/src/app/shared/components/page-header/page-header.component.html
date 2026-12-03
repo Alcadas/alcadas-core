@@ -3,13 +3,19 @@
 <!-- ========================================================================= -->
 <header class="page-header-tier1">
   <!-- Esquerda: Breadcrumb (Local onde o usuário está) -->
-  <div class="breadcrumb-container">
+  <nav class="breadcrumb-container" aria-label="Navegação estrutural">
     @if (breadcrumbRoot()) {
-      <span class="breadcrumb-root">{{ breadcrumbRoot() }}</span>
-      <span class="breadcrumb-slash">/</span>
+      @if (breadcrumbRootRoute(); as rootRoute) {
+        <a class="breadcrumb-root breadcrumb-root-link" [routerLink]="rootRoute">
+          {{ breadcrumbRoot() }}
+        </a>
+      } @else {
+        <span class="breadcrumb-root">{{ breadcrumbRoot() }}</span>
+      }
+      <span class="breadcrumb-slash" aria-hidden="true">/</span>
     }
     <h1 class="breadcrumb-current">{{ breadcrumbCurrent() }}</h1>
-  </div>
+  </nav>
 
   <!-- Direita: Somente Ícones Utilitários (Notificação e Ajuda) -->
   <div class="header-actions-container">

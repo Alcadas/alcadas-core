@@ -116,6 +116,19 @@ export class RequestsComponent implements OnInit, OnDestroy {
         this.showToast('Nova solicitação submetida com sucesso à esteira de aprovação!', 'success');
       }, 100);
     }
+    const statusParam = typeof params?.['status'] === 'string' ? params['status'].toUpperCase() : '';
+    const abaPorStatus: Record<string, RequestTab> = {
+      PENDENTE: 'pendentes',
+      EM_AJUSTE: 'ajustes',
+      APROVADA: 'aprovadas',
+      REJEITADA: 'rejeitadas',
+    };
+    if (statusParam && abaPorStatus[statusParam]) {
+      this.currentTab.set(abaPorStatus[statusParam]);
+    }
+    if (typeof params?.['q'] === 'string' && params['q'].trim()) {
+      this.searchQuery.set(params['q'].trim());
+    }
   }
 
   // Filtros e navegação
