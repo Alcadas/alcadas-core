@@ -488,7 +488,9 @@
 
                   <td class="td-cost-center">
                     <span class="cost-center-name">{{ req.centroCustoNome }}</span>
-                    <span class="department-name">{{ req.departamento }}</span>
+                    @if (req.departamento) {
+                      <span class="department-name">{{ req.departamento }}</span>
+                    }
                   </td>
 
                   <td class="td-value">
@@ -534,7 +536,7 @@
                       <button
                         type="button"
                         class="btn-view-trilha"
-                        title="Ver detalhes da solicitação e trilha de aprovação"
+                        title="Ver detalhes e histórico da solicitação"
                         (click)="openDetailDrawer(req)"
                         aria-label="Ver detalhes da solicitação {{ req.codigo }}"
                       >
@@ -657,6 +659,40 @@
 
     @if (selectedRequest(); as req) {
       <div class="detail-container">
+        @if (req.status === 'EM_AJUSTE') {
+          <!-- Ajuste solicitado: o motivo fica no topo, sem precisar procurar na trilha (#180) -->
+          <div class="governance-alert-card adjust-action-banner" role="alert" data-testid="banner-ajuste">
+            <span class="material-symbols-rounded alert-icon" aria-hidden="true">edit_note</span>
+            <div class="alert-body">
+              <strong class="alert-title">O que precisa ser corrigido</strong>
+              @if (motivoDoAjuste(); as motivo) {
+                <p class="alert-desc">“{{ motivo.texto }}”</p>
+                @if (motivo.autor) {
+                  <span class="alert-author">Pedido por {{ motivo.autor }}</span>
+                }
+              } @else if (trailState() === 'carregando') {
+                <p class="alert-desc">Carregando o motivo…</p>
+              } @else {
+                <p class="alert-desc">O aprovador devolveu o pedido para ajuste. Revise os dados e reenvie.</p>
+              }
+            </div>
+            @if (canFixSelected()) {
+              <button type="button" class="btn-adjust-fix" (click)="openEditModal(req)">
+                <span class="material-symbols-rounded" aria-hidden="true">edit</span>
+                <span>Corrigir pedido</span>
+              </button>
+            }
+          </div>
+        } @else if (req.alertaRisco) {
+          <div class="governance-alert-card" role="alert">
+            <span class="material-symbols-rounded alert-icon">warning</span>
+            <div class="alert-body">
+              <strong class="alert-title">Atenção antes de decidir</strong>
+              <p class="alert-desc">{{ req.alertaRisco }}</p>
+            </div>
+          </div>
+        }
+
         <!-- Card de Prioridade: Nome, Valor, Solicitante e Data -->
         <div class="detail-summary-card">
           <div class="drawer-priority-header">
@@ -696,10 +732,12 @@
               <span class="meta-label">Centro de Custo</span>
               <span class="meta-val">{{ req.centroCustoNome }}</span>
             </div>
-            <div class="meta-item">
-              <span class="meta-label">Departamento</span>
-              <span class="meta-val">{{ req.departamento }}</span>
-            </div>
+            @if (req.departamento) {
+              <div class="meta-item">
+                <span class="meta-label">Departamento</span>
+                <span class="meta-val">{{ req.departamento }}</span>
+              </div>
+            }
             <div class="meta-item">
               <span class="meta-label">Categoria</span>
               <span class="meta-val">{{ req.categoriaLabel }}</span>
@@ -751,24 +789,17 @@
           </div>
         </div>
 
-        @if (req.alertaRisco) {
-          <div class="governance-alert-card" role="alert">
-            <span class="material-symbols-rounded alert-icon">warning</span>
-            <div class="alert-body">
-              <strong class="alert-title">Retornado para Ajuste pelo Motor de Regras</strong>
-              <p class="alert-desc">{{ req.alertaRisco }}</p>
-            </div>
-          </div>
-        }
-
         <!-- Trilha de Aprovação das Etapas do Fluxo -->
         <div class="workflow-timeline-section">
           <div class="timeline-header">
             <div class="timeline-title-row">
               <span class="material-symbols-rounded timeline-header-icon">account_tree</span>
               <div>
-                <h3 class="timeline-heading">Trilha de Auditoria</h3>
-                <p class="timeline-subheading">Registros encadeados com SHA-256 ({{ trailSteps().length }} eventos)</p>
+                <h3 class="timeline-heading">Histórico do pedido</h3>
+                <p class="timeline-subheading">
+                  {{ trailSteps().length }} {{ trailSteps().length === 1 ? 'registro' : 'registros' }}, gravados sem
+                  possibilidade de alteração
+                </p>
               </div>
             </div>
           </div>
@@ -836,7 +867,7 @@
         <div class="detail-section">
           <h4 class="detail-section-title">
             <span class="material-symbols-rounded">notes</span>
-            <span>Justificativa de Negócio</span>
+            <span>Por que o pedido é necessário</span>
           </h4>
           <div class="justification-text-card">
             <p>{{ req.descricao }}</p>
@@ -941,7 +972,7 @@
           <span class="material-symbols-rounded icon-edit">edit_note</span>
           <div>
             <h3 id="modal-edit-title">Editar Solicitação {{ editReq.codigo }}</h3>
-            <p class="edit-sub">Atualize os dados e reenvie a solicitação para a esteira de governança</p>
+            <p class="edit-sub">Corrija os dados e reenvie. O pedido volta para os aprovadores.</p>
           </div>
         </div>
         <button type="button" class="btn-close-sm" (click)="closeEditModal()" aria-label="Fechar">
@@ -1398,8 +1429,8 @@
                 kanbanDecisionAction() === 'ajuste'
                   ? 'Registre o motivo da devolução para que o solicitante corrija e reenvie o pedido.'
                   : kanbanDecisionAction() === 'rejeitar'
-                    ? 'Registre a justificativa da reprovação definitiva na trilha de auditoria SHA-256.'
-                    : 'Confirme a deliberação desta solicitação na esteira de governança.'
+                    ? 'Explique o motivo da reprovação. Ele fica registrado no histórico do pedido.'
+                    : 'Confirme a aprovação. Ela fica registrada no histórico do pedido.'
               }}
             </p>
           </div>

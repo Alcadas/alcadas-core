@@ -6,6 +6,7 @@ import {
   SolicitacaoResponseDto,
   TipoEventoTrilha,
 } from '@alcadas-core/models';
+import { rotuloDoPapel } from '../../core/auth/roles';
 import {
   ApprovalStep,
   ApprovalStepStatus,
@@ -93,7 +94,11 @@ export function paraRequestItem(dto: SolicitacaoResponseDto, contexto: ContextoD
     categoriaColor: categoria?.color ?? VISUAL_PADRAO.color,
     centroCustoId: dto.centroCustoId,
     centroCustoNome: centroDeCusto?.nome ?? dto.centroCustoId,
-    departamento: centroDeCusto?.code ?? '',
+    // O código do centro (CC-CENTRO) não é departamento: sem um nome diferente, fica vazio (#180).
+    departamento:
+      centroDeCusto?.departamento && centroDeCusto.departamento !== centroDeCusto.nome
+        ? centroDeCusto.departamento
+        : '',
     valor: dto.valor,
     fornecedor: dto.fornecedor,
     prioridade: inferirPrioridade(dto.valor),
@@ -224,7 +229,7 @@ export function fluxoDaAlcada(
   };
 }
 
-/** Converte os elos da trilha SHA-256 (US-07) em etapas da linha do tempo. */
+/** Converte os elos da trilha (US-07) em etapas da linha do tempo. */
 export function etapasDaTrilha(elos: readonly EloAuditoriaDto[]): ApprovalStep[] {
   return [...elos]
     .sort((a, b) => a.sequencia - b.sequencia)
@@ -233,7 +238,10 @@ export function etapasDaTrilha(elos: readonly EloAuditoriaDto[]): ApprovalStep[]
       return {
         numero: elo.sequencia,
         nome: evento.nome,
-        papel: elo.authorRole ?? 'Usuário',
+        // Quem cria é sempre o solicitante, mesmo quando o elo não traz o papel.
+        papel: rotuloDoPapel(
+          elo.authorRole ?? (elo.tipoEvento === 'CRIACAO_SOLICITACAO' ? 'SOLICITANTE' : undefined),
+        ),
         responsavelNome: elo.authorId,
         status: evento.status,
         dataHora: formatarDataHora(elo.timestampUtc),
