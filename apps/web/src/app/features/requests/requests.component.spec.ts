@@ -898,6 +898,84 @@ describe('RequestsComponent', () => {
     });
   });
 
+  describe('pedir novamente (#202)', () => {
+    function abrirPorId(id: string): RequestItem {
+      const item = TestBed.inject(RequestsService).getRequestById(id)!;
+      component.openDetailDrawer(item);
+      http.expectOne(`/api/solicitacoes/${id}/trilha`).flush([]);
+      fixture.detectChanges();
+      return item;
+    }
+
+    function botaoRepetir(): HTMLButtonElement | null {
+      return fixture.nativeElement.querySelector('[data-testid="btn-pedir-novamente"]');
+    }
+
+    it('CA-02.1: abre o formulário com título, centro e categoria; valor e justificativa em branco', () => {
+      iniciar();
+      responderCarga();
+      const anterior = abrirPorId('sol-002');
+
+      botaoRepetir()!.click();
+      http.match('/api/centros-custo').forEach((r) => r.flush([]));
+      fixture.detectChanges();
+
+      expect(component.isDetailDrawerOpen()).toBe(false);
+      expect(component.isCreateModalOpen()).toBe(true);
+      // O fixture não tem título gravado: o resumo da justificativa não vira título.
+      expect(component.formTitulo()).toBe('');
+      expect(component.formCentroCustoId()).toBe('cc-clinica-centro');
+      expect(component.formCategoria()).toBe(anterior.categoria);
+      expect(component.formValor()).toBeNull();
+      expect(component.formJustificativa()).toBe('');
+      expect(texto()).toContain('Pedir novamente');
+      expect(texto()).toContain(`Com base no pedido ${anterior.codigo}`);
+      const referencia = fixture.nativeElement.querySelector('[data-testid="justificativa-anterior"]');
+      expect(referencia?.textContent).toContain(anterior.descricao);
+
+      // Valor e justificativa em branco passam pelas mesmas validações de um pedido novo.
+      component.submitNewRequest();
+      expect(component.formErrors()['valor']).toBeTruthy();
+      expect(component.formErrors()['justificativa']).toBeTruthy();
+
+      component.closeCreateModal();
+      component.openCreateModal();
+      http.match('/api/centros-custo').forEach((r) => r.flush([]));
+      fixture.detectChanges();
+      expect(component.pedidoDeOrigem()).toBeNull();
+      expect(texto()).toContain('Nova solicitação');
+    });
+
+    it('CA-06.2: avisa quantos pedidos do mesmo centro e categoria entraram em 30 dias', () => {
+      const ontem = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+      iniciar();
+      responderCarga([
+        ...solicitacoes,
+        solicitacaoDaApi({ id: 'sol-004', solicitanteId: 'bia', valor: 1500, createdAt: ontem }),
+        solicitacaoDaApi({ id: 'sol-005', solicitanteId: 'ana', valor: 700, status: 'REJEITADA', createdAt: ontem }),
+      ]);
+      component.pedirNovamente(abrirPorId('sol-002'));
+      http.match('/api/centros-custo').forEach((r) => r.flush([]));
+      fixture.detectChanges();
+
+      expect(component.janelaDoPedido()).toEqual({ quantidade: 1, soma: 1500 });
+      const aviso = fixture.nativeElement.querySelector('[data-testid="aviso-fracionamento"]');
+      expect(aviso?.textContent).toContain('1 pedido neste centro');
+      expect(aviso?.textContent).toContain('R$');
+    });
+
+    it('não aparece para pedido em andamento nem para quem não é o autor', () => {
+      usuario = { id: 'ana', email: 'ana@startop.test', role: 'SOLICITANTE', tenantId: 'startop' };
+      iniciar();
+      responderCarga();
+      abrirPorId('sol-001');
+      expect(botaoRepetir()).toBeNull();
+      abrirPorId('sol-002');
+      expect(component.canRepeatSelected()).toBe(false);
+      expect(botaoRepetir()).toBeNull();
+    });
+  });
+
   describe('Exportação CSV real e links cruzados', () => {
     it('gera download CSV com BOM UTF-8 das solicitações filtradas e exibe toast de sucesso', () => {
       iniciar();

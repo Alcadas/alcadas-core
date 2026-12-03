@@ -11,6 +11,12 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { TourService } from '../../core/services/tour.service';
 import { DialogModalComponent } from '../../shared/components/dialog-modal/dialog-modal.component';
 import { PageHeaderComponent, PageHeaderTab } from '../../shared/components/page-header/page-header.component';
+import {
+  janelaDeFracionamento,
+  montarPedidoRepetido,
+  PedidoRepetido,
+  podePedirNovamente,
+} from './pedir-novamente';
 import { fluxoDaAlcada } from './requests.mapper';
 import {
   ApprovalStep,
@@ -363,6 +369,25 @@ export class RequestsComponent implements OnInit, OnDestroy {
       !!usuario?.id &&
       solicitacao.solicitante.id === usuario.id
     );
+  });
+
+  /** "Pedir novamente" no detalhe de um pedido aprovado ou rejeitado, só para o autor (#202). */
+  readonly canRepeatSelected = computed(() =>
+    podePedirNovamente(this.selectedRequest(), this.authService.currentUser()?.id),
+  );
+
+  /** Pedido de origem quando o formulário foi aberto por "Pedir novamente" (#202). */
+  readonly pedidoDeOrigem = signal<PedidoRepetido | null>(null);
+
+  /** Aviso de fracionamento: o que já entrou no mesmo centro e categoria em 30 dias (RF05). */
+  readonly janelaDoPedido = computed(() => {
+    if (!this.pedidoDeOrigem()) return null;
+    const janela = janelaDeFracionamento(
+      this.requestsService.requests(),
+      this.formCentroCustoId(),
+      this.formCategoria(),
+    );
+    return janela.quantidade > 0 ? janela : null;
   });
 
   // Cancelamento pelo autor (T06 / #120)
@@ -837,6 +862,21 @@ export class RequestsComponent implements OnInit, OnDestroy {
   closeCreateModal(): void {
     this.isCreateModalOpen.set(false);
     this.isCreateDrawerOpen.set(false);
+    this.pedidoDeOrigem.set(null);
+  }
+
+  /**
+   * Abre o formulário com título, centro e categoria do pedido anterior. Valor e justificativa
+   * ficam em branco e passam pelas mesmas validações de um pedido novo (CA-02.1, #202).
+   */
+  pedirNovamente(pedido: RequestItem): void {
+    const repetido = montarPedidoRepetido(pedido);
+    this.closeDetailDrawer();
+    this.openCreateModal();
+    this.formTitulo.set(repetido.titulo);
+    this.formCentroCustoId.set(repetido.centroCustoId);
+    this.formCategoria.set(repetido.categoria);
+    this.pedidoDeOrigem.set(repetido);
   }
 
   openCreateDrawer(): void {
@@ -1221,6 +1261,7 @@ export class RequestsComponent implements OnInit, OnDestroy {
     this.formValor.set(null);
     this.formJustificativa.set('');
     this.formErrors.set({});
+    this.pedidoDeOrigem.set(null);
   }
 
   private validarFormulario(): Record<string, string> {

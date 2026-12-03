@@ -1919,38 +1919,37 @@ $bg-page: #f8fafc;
         font-style: italic;
       }
     }
+  }
 
-    .approval-preview {
-      display: flex;
-      align-items: flex-start;
-      gap: 0.6rem;
-      padding: 0.75rem 0.9rem;
-      border-radius: 12px;
-      border: 1px solid #c7d2fe;
-      background: #eef2ff;
-      color: #3730a3;
+  .approval-preview {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.6rem;
+    padding: 0.75rem 0.9rem;
+    border-radius: 12px;
+    border: 1px solid #c7d2fe;
+    background: #eef2ff;
+    color: #3730a3;
 
-      .material-symbols-rounded {
-        font-size: 1.25rem;
-      }
-
-      strong {
-        display: block;
-        font-size: 0.82rem;
-      }
-
-      p {
-        margin: 0.15rem 0 0;
-        font-size: 0.75rem;
-      }
-
-      &.is-warning {
-        border-color: #fde68a;
-        background: #fffbeb;
-        color: #92400e;
-      }
+    .material-symbols-rounded {
+      font-size: 1.25rem;
     }
 
+    strong {
+      display: block;
+      font-size: 0.82rem;
+    }
+
+    p {
+      margin: 0.15rem 0 0;
+      font-size: 0.75rem;
+    }
+
+    &.is-warning {
+      border-color: #fde68a;
+      background: #fffbeb;
+      color: #92400e;
+    }
   }
 
   .modal-create-footer {
