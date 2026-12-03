@@ -751,6 +751,44 @@ describe('RequestsComponent', () => {
     });
   });
 
+  describe('"Editar Solicitação" só para o autor (BUG-016, #184)', () => {
+    function abrirPorId(id: string): void {
+      const item = TestBed.inject(RequestsService).getRequestById(id)!;
+      component.openDetailDrawer(item);
+      http.expectOne(`/api/solicitacoes/${id}/trilha`).flush([]);
+      fixture.detectChanges();
+    }
+
+    function botaoEditar(): HTMLButtonElement | null {
+      return fixture.nativeElement.querySelector('.btn-drawer-edit');
+    }
+
+    it('CA-12.3: o aprovador que não é o autor não vê o botão, porque o T05 recusaria', () => {
+      // usuário padrão: carlos, APROVADOR_N2; sol-003 (EM_AJUSTE) e sol-001 (PENDENTE) são da ana.
+      iniciar();
+      responderCarga();
+      const servico = TestBed.inject(RequestsService);
+      expect(component.canEditRequest(servico.getRequestById('sol-003')!)).toBe(false);
+      expect(component.canEditRequest(servico.getRequestById('sol-001')!)).toBe(false);
+      abrirPorId('sol-003');
+      expect(botaoEditar()).toBeNull();
+    });
+
+    it('CA-12.3: o autor edita o próprio pedido pendente ou em ajuste, e não o aprovado', () => {
+      usuario = { id: 'ana', email: 'ana@startop.test', role: 'SOLICITANTE', tenantId: 'startop' };
+      iniciar();
+      responderCarga();
+      const servico = TestBed.inject(RequestsService);
+      expect(component.canEditRequest(servico.getRequestById('sol-001')!)).toBe(true);
+      expect(component.canEditRequest(servico.getRequestById('sol-003')!)).toBe(true);
+      abrirPorId('sol-003');
+      expect(botaoEditar()).not.toBeNull();
+
+      usuario = { id: 'carlos', email: 'gerente@startop.test', role: 'APROVADOR_N2', tenantId: 'startop' };
+      expect(component.canEditRequest(servico.getRequestById('sol-002')!)).toBe(false);
+    });
+  });
+
   describe('pedido devolvido para ajuste (#180, US-11)', () => {
     function abrirComTrilha(id: string, elos: ReturnType<typeof eloDaApi>[]): void {
       const item = TestBed.inject(RequestsService).getRequestById(id)!;
