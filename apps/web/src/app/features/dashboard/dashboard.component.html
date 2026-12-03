@@ -50,10 +50,10 @@
             <span class="material-symbols-rounded">view_kanban</span>
             <span>Ir para Aprovações ({{ requestsService.stats().pendentes }})</span>
           </button>
-        } @else if (podeCriarSolicitacao() && requestsService.stats().ajustes > 0) {
+        } @else if (podeCriarSolicitacao() && meusPedidos().ajustes > 0) {
           <button type="button" class="btn-welcome-primary" (click)="goToRequests('EM_AJUSTE')">
             <span class="material-symbols-rounded">edit_note</span>
-            <span>Ajustar Pedidos ({{ requestsService.stats().ajustes }})</span>
+            <span>Ajustar Pedidos ({{ meusPedidos().ajustes }})</span>
           </button>
         }
 

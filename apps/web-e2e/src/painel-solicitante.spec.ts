@@ -93,6 +93,11 @@ test.describe('#200 — Painel do solicitante', () => {
     const bloco = page.getByTestId('bloco-precisa-de-voce');
     const cartao = bloco.locator('.pedido', { hasText: marcador });
     await expect(cartao).toBeVisible();
+
+    // O banner conta só os pedidos da pessoa, como o painel: a API devolve os do tenant inteiro.
+    const meus = await bloco.locator('.pedido').count();
+    await expect(page.getByRole('button', { name: `Ajustar Pedidos (${meus})` })).toBeVisible();
+
     await cartao.getByRole('button', { name: 'Corrigir pedido' }).click();
 
     await expect(page).toHaveURL(new RegExp(`/solicitacoes\\?abrir=${id}`));
