@@ -1,14 +1,14 @@
 # Dossiê de Evidências — Gate do Checkpoint 3
 
 > **Rastreabilidade:** Issue #57 (`Alcadas/alcadas-core`), Épico #60, Gate Checkpoint 3, DoD
-> **Responsável:** _preencher_
-> **Data de apuração:** _dd/mm/aaaa_
+> **Responsável:** leticiadsp
+> **Data de apuração:** 02/12/2026
 
 | Critério de aceite da #57 | Situação | Evidência |
 | :--- | :---: | :--- |
 | Smoke test passa 100% contra a produção | ✅ | [Seção 2](#2-smoke-test-da-producao) |
-| Jornada externa concluída sem erro de CORS nem dependência de ambiente local | ⏳ | [Seção 3](#3-ensaio-com-usuario-externo) |
-| Dossiê registrado e acessível para conferência | ⏳ | Este documento |
+| Jornada externa concluída sem erro de CORS nem dependência de ambiente local | ✅ | [Seção 3](#3-ensaio-com-usuario-externo) |
+| Dossiê registrado e acessível para conferência | ✅ | Este documento |
 
 ---
 
@@ -20,7 +20,11 @@
 | API (Render) | https://alcadas-core.onrender.com/api |
 | Liveness | https://alcadas-core.onrender.com/api/healthz |
 | Readiness | https://alcadas-core.onrender.com/api/readyz |
-| Último CI verde na `main` | _colar o link da execução em Actions_ |
+| Último CI verde na `main` | https://github.com/Alcadas/alcadas-core/actions/runs/45106465542 (execução #149, commit `0928e68`) |
+
+O CI verde usado é o do commit `0928e68`, o mesmo que a API de produção informa no `/healthz` (ver smoke test abaixo).
+A execução mais recente da `main` (#208, commit `f7432ad`, merge do PR #149 em 02/12/2026) **falhou** e não é a versão
+publicada.
 
 ---
 
@@ -51,31 +55,38 @@ Execução em 02/12/2026 (commit da API `0928e68`):
 
 | Item | Registro |
 | :--- | :--- |
-| Data | _dd/mm/aaaa_ |
-| Participante | _pessoa externa à equipe (nome ou papel)_ |
+| Data | 02/12/2026 |
+| Participante | Familiar de uma integrante da equipe, sem vínculo com o projeto |
 | Máquina | Computador próprio do participante, sem o projeto instalado |
 | Acesso | Somente a URL pública do frontend |
-| Gravação | _link do vídeo_ |
+| Evidência | Capturas de tela (a issue aceita vídeo **ou** capturas) |
+
+Solicitação usada no ensaio: **#SOL-85507622**, Material de Escritório, R$ 1.500,00.
 
 | # | Passo | Resultado | Evidência |
 | :-: | :--- | :---: | :--- |
-| 1 | Login como Solicitante | _✅/❌_ | — |
-| 2 | Criação de solicitação (valor: _R$ …_) | _✅/❌_ | ![Solicitação criada](assets/ensaio-1-solicitacao-criada.png) |
-| 3 | Login como Gerente e decisão (_aprovar/rejeitar_) | _✅/❌_ | ![Decisão do aprovador](assets/ensaio-2-decisao.png) |
-| 4 | Solicitante confirma a mudança de status | _✅/❌_ | ![Status final](assets/ensaio-3-status-final.png) |
-| 5 | Console do navegador sem erros de CORS | _✅/❌_ | ![Console sem erros](assets/ensaio-4-console.png) |
+| 1 | Login como Solicitante (`solicitante@startop.com.br`) | ✅ | — |
+| 2 | Criação da solicitação (R$ 1.500,00) → status **Em análise** | ✅ | ![Solicitação criada](assets/ensaio-1-solicitacao-criada.jpg) |
+| 3 | Login como Diretor (`diretor@startop.com.br`) e **rejeição** com motivo | ✅ | ![Motivo da recusa](assets/ensaio-2-recusa-motivo.jpg) ![Decisão registrada](assets/ensaio-2-decisao.jpg) |
+| 4 | Solicitante vê o status **Rejeitada** e o evento "Rejeição" na trilha de auditoria | ✅ | ![Status final](assets/ensaio-3-status-final.jpg) |
+| 5 | Console do navegador sem erros de CORS | ✅ | ![Console](assets/ensaio-4-console.jpg) |
 
-**Observações do ensaio:** _dificuldades, lentidão na 1ª chamada (hibernação do Render), sugestões do participante._
+**Observações do ensaio**
+
+- **Console:** nenhum erro de CORS. Os itens que aparecem não são CORS:
+  - `GET /api/saas/tenants 403`: a tela chama uma rota restrita a `SUPER_USER` para qualquer usuário. É um problema conhecido da interface e não afeta a jornada.
+  - `POST identitytoolkit…signInWithPassword 400`: uma tentativa de login com senha incorreta (resposta do Firebase Auth, não da API).
+  - Avisos `aria-hidden`: são alertas de acessibilidade do painel lateral, não erros.
+- **Aprovador usado:** o Diretor, e não o Gerente. Toda solicitação nova começa esperando o Coordenador (N1), e a produção não tem usuário N1 no seed. Por isso a solicitação não aparece na fila do Gerente (N2). O papel `DIRETOR_CFO` decide em qualquer etapa.
+- **Valor:** a categoria Material de Escritório tem teto de R$ 2.000,00 no fluxo "Despesas e Insumos Operacionais". Um primeiro teste com R$ 5.000,00 foi devolvido automaticamente para ajuste pelo motor de regras, o que é o comportamento esperado.
+- **Primeira chamada:** a API foi acordada antes do ensaio (`/api/healthz`), porque o Render gratuito hiberna após inatividade.
 
 ---
 
 ## 4. FinOps — Plano Custo Zero
 
 Gasto acumulado: **US$ 0,00**, sem forma de pagamento cadastrada em nenhum serviço (ADR-011).
-Detalhamento em [relatorio-gastos-cp4.md](../finops/relatorio-gastos-cp4.md).
 
-| Serviço | Plano | Evidência |
-| :--- | :--- | :--- |
-| Firebase (Hosting, Auth, Firestore) | Spark | ![Firebase Spark](assets/finops-firebase-spark.png) |
-| Render | Free | ![Render billing](assets/finops-render-billing.png) |
-| GitHub Actions | Free | ![GitHub billing](assets/finops-github-billing.png) |
+O registro de custos por serviço (Firebase Hosting, Auth e Firestore no plano Spark, Render Free,
+UptimeRobot Free e GitHub Actions Free) está no relatório do time:
+[relatorio-gastos-cp4.md](../finops/relatorio-gastos-cp4.md).
