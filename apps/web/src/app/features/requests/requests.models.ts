@@ -82,6 +82,7 @@ export interface RequestItem {
   totalEtapas?: number;
   aprovadorEsperadoPapel?: string | null;
   aprovadorEsperadoNivel?: string | null;
+  aprovadoPorNome?: string | null;
   fluxoDestinado: WorkflowDestination;
   alertaRisco?: string | null;
   splitSuspected?: boolean;

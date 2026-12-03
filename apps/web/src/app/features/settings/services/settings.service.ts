@@ -38,6 +38,7 @@ const CAMPOS_EDITAVEIS_PERFIL = [
   'location',
   'timezone',
   'signatureStyle',
+  'savedSignatureDataUrl',
   'avatarColor',
 ] as const satisfies readonly (keyof UserProfile)[];
 

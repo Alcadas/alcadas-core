@@ -84,10 +84,12 @@
                 <span class="material-symbols-rounded">backspace</span>
                 <span>Limpar</span>
               </button>
-              <button type="button" class="canvas-action-btn" (click)="drawPresetSignature()">
-                <span class="material-symbols-rounded">restart_alt</span>
-                <span>Rubrica Padrão</span>
-              </button>
+              @if (hasSavedSignature()) {
+                <button type="button" class="canvas-action-btn" (click)="loadSavedSignature()">
+                  <span class="material-symbols-rounded">restart_alt</span>
+                  <span>Usar Assinatura Salva</span>
+                </button>
+              }
             </div>
             <div class="toolbar-right">
               <span class="status-indicator" [class.has-drawn]="hasDrawn()">

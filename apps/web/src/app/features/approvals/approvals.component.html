@@ -280,6 +280,13 @@
                         <span class="requester-short">{{ req.solicitante.nome }}</span>
                       </div>
 
+                      @if (getSignerName(req); as signer) {
+                        <span class="kcard-signed-pill" [title]="'Assinado por ' + signer">
+                          <span class="material-symbols-rounded">verified</span>
+                          <span>Assinado por {{ signer }}</span>
+                        </span>
+                      }
+
                       <div class="action-select-wrapper">
                         <select
                           #actionSelect
@@ -382,6 +389,13 @@
                                 </span>
                                 <span class="dot-sep">·</span>
                                 <span class="req-workflow-inline">{{ req.fluxoDestinado.nome }}</span>
+                                @if (getSignerName(req); as signer) {
+                                  <span class="dot-sep">·</span>
+                                  <span class="signed-by-inline">
+                                    <span class="material-symbols-rounded">verified</span>
+                                    Assinado por {{ signer }}
+                                  </span>
+                                }
                               </div>
                             </div>
                           </td>
@@ -647,6 +661,13 @@
                       <div class="stamp-footer">
                         <span>Signatário: <strong>{{ step.assinatura.signatario }}</strong> ({{ step.assinatura.cargo }})</span>
                         <span class="hash-label">Hash SHA-256: <code>{{ step.assinatura.hashSha256 }}</code></span>
+                      </div>
+                    </div>
+                  } @else if (req.status === 'APROVADA' && step.numero === req.fluxoDestinado.etapas.length && getSignerName(req); as signer) {
+                    <div class="signature-audit-stamp">
+                      <div class="stamp-top">
+                        <span class="material-symbols-rounded stamp-icon">verified</span>
+                        <strong>Aprovado e Assinado por {{ signer }}</strong>
                       </div>
                     </div>
                   }
