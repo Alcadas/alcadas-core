@@ -587,6 +587,26 @@
         <!-- Andamento das aprovações (#198): o mesmo componente da tela do solicitante -->
         <app-progresso-aprovacao [fluxo]="req.fluxoDestinado" [status]="req.status" [desde]="req.dataAtualizacao" />
 
+        <!-- Trilha imutável em grafo (estilo Commit History) -->
+        <div class="drawer-section" style="margin-top: 0.75rem;">
+          @if (detailTrailState() === 'carregando') {
+            <p class="text-muted" role="status" style="font-size: 0.82rem; color: #64748b;">
+              Carregando histórico do pedido…
+            </p>
+          } @else if (detailTrailState() === 'erro') {
+            <div role="alert" style="display: flex; align-items: center; justify-content: space-between; gap: 0.5rem;">
+              <span style="font-size: 0.82rem; color: #b91c1c;">Não foi possível carregar a trilha.</span>
+              <button type="button" class="btn-outline" (click)="loadDetailTrail(req.id)">Tentar novamente</button>
+            </div>
+          } @else {
+            <app-audit-trail-graph
+              [elos]="detailTrailBlocks()"
+              title="Histórico do pedido"
+              mode="compact"
+            />
+          }
+        </div>
+
         <!-- Ações no Rodapé do Drawer se Pendente -->
         @if (req.status === 'PENDENTE') {
           <div class="drawer-action-footer">

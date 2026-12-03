@@ -2,7 +2,7 @@ import { CommonModule } from '@angular/common';
 import { Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Subscription } from 'rxjs';
-import { JUSTIFICATIVA_MINIMA_ACIMA_DA_BASE, justificativaSuficiente } from '@alcadas-core/models';
+import { EloAuditoriaDto, JUSTIFICATIVA_MINIMA_ACIMA_DA_BASE, justificativaSuficiente } from '@alcadas-core/models';
 import { AuthService } from '../../core/auth/auth.service';
 import { podeDecidir } from '../../core/auth/roles';
 import { SettingsService } from '../settings/services/settings.service';
@@ -17,7 +17,7 @@ import {
   PedidoRepetido,
   podePedirNovamente,
 } from './pedir-novamente';
-import { fluxoDaAlcada } from './requests.mapper';
+import { etapasDaTrilha, fluxoDaAlcada } from './requests.mapper';
 import {
   ApprovalStep,
   CostCenterOption,
@@ -32,6 +32,7 @@ import { RequestsService } from './services/requests.service';
 import { valorPorExtenso } from './valor-por-extenso';
 import { ProgressoAprovacaoComponent } from '../../shared/components/progresso-aprovacao/progresso-aprovacao.component';
 import { montarProgresso } from '../../shared/components/progresso-aprovacao/progresso-aprovacao';
+import { AuditTrailGraphComponent } from '../../shared/components/audit-trail-graph/audit-trail-graph.component';
 
 export type RequestTab = 'todas' | 'pendentes' | 'aprovadas' | 'ajustes' | 'rejeitadas';
 export type RequestSort = 'recentes' | 'maior_valor' | 'menor_valor';
@@ -101,6 +102,7 @@ const MENSAGEM_DE_SUCESSO: Record<DecisionAction, string> = {
     DialogModalComponent,
     PageHeaderComponent,
     ProgressoAprovacaoComponent,
+    AuditTrailGraphComponent,
   ],
   templateUrl: './requests.component.html',
   styleUrl: './requests.component.scss',
@@ -337,6 +339,7 @@ export class RequestsComponent implements OnInit, OnDestroy {
   );
 
   // Detalhe: trilha (US-07) e decisão do aprovador (US-03)
+  readonly trailRawBlocks = signal<EloAuditoriaDto[]>([]);
   readonly trailSteps = signal<ApprovalStep[]>([]);
   readonly trailState = signal<LoadState>('carregando');
   readonly decisionMotivo = signal<string>('');
@@ -1021,9 +1024,10 @@ export class RequestsComponent implements OnInit, OnDestroy {
 
   loadTrail(id: string): void {
     this.trailState.set('carregando');
-    this.requestsService.loadTrail(id).subscribe({
-      next: (etapas) => {
-        this.trailSteps.set(etapas);
+    this.requestsService.loadRawTrail(id).subscribe({
+      next: (elos) => {
+        this.trailRawBlocks.set(elos);
+        this.trailSteps.set(etapasDaTrilha(elos));
         this.trailState.set('pronto');
       },
       error: () => this.trailState.set('erro'),

@@ -857,56 +857,15 @@
               <p class="timeline-subheading">Não foi possível carregar a trilha.</p>
               <button type="button" class="btn-header-outline" (click)="loadTrail(req.id)">Tentar novamente</button>
             </div>
-          } @else if (trailSteps().length === 0) {
+          } @else if (trailRawBlocks().length === 0) {
             <p class="timeline-subheading">Nenhum evento registrado na trilha.</p>
+          } @else {
+            <app-audit-trail-graph
+              [elos]="trailRawBlocks()"
+              mode="compact"
+              [showHeader]="false"
+            />
           }
-          <div class="timeline-stepper-vertical">
-            @for (step of trailSteps(); track step.numero) {
-              <div
-                class="timeline-step-item"
-                [class.is-done]="step.status === 'CONCLUIDA'"
-                [class.is-current]="step.status === 'EM_ANALISE' || step.status === 'AJUSTE'"
-                [class.is-reject]="step.status === 'REJEITADA'"
-              >
-                <div class="step-indicator-wrapper">
-                  <div class="step-indicator-badge">
-                    <span class="material-symbols-rounded indicator-icon">{{ getStepStatusIcon(step) }}</span>
-                  </div>
-                  @if (!$last) {
-                    <div class="step-connector-line"></div>
-                  }
-                </div>
-
-                <div class="step-card-content">
-                  <div class="step-card-header">
-                    <div class="step-title-group">
-                      <span class="step-stage-badge">Etapa {{ step.numero }}</span>
-                      <strong class="step-stage-name">{{ step.nome }}</strong>
-                    </div>
-                    @if (step.dataHora) {
-                      <span class="step-timestamp">{{ step.dataHora }}</span>
-                    }
-                  </div>
-
-                  <div class="step-role-row">
-                    <span class="material-symbols-rounded role-icon">person</span>
-                    <span class="role-text">{{ step.papel }}</span>
-                    @if (step.responsavelNome) {
-                      <span class="role-separator">·</span>
-                      <strong class="role-assignee">{{ step.responsavelNome }}</strong>
-                    }
-                  </div>
-
-                  @if (step.comentario) {
-                    <div class="step-comment-box" [class.comment-adjust]="step.status === 'AJUSTE'">
-                      <span class="material-symbols-rounded comment-quote-icon">format_quote</span>
-                      <p class="comment-text">{{ step.comentario }}</p>
-                    </div>
-                  }
-                </div>
-              </div>
-            }
-          </div>
         </div>
 
         <!-- Justificativa da Solicitação -->

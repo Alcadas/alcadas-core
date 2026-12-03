@@ -2,10 +2,12 @@ import { Component, OnDestroy, OnInit, computed, inject, signal } from '@angular
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Subscription } from 'rxjs';
+import { EloAuditoriaDto } from '@alcadas-core/models';
 import {
   PageHeaderComponent,
   PageHeaderTab,
 } from '../../shared/components/page-header/page-header.component';
+import { AuditTrailGraphComponent } from '../../shared/components/audit-trail-graph/audit-trail-graph.component';
 import { RightDrawerComponent } from '../../shared/components/right-drawer/right-drawer.component';
 import {
   DigitalSignatureModalComponent,
@@ -67,6 +69,7 @@ export const APPROVAL_STATUS_GROUPS: ApprovalStatusGroupConfig[] = [
     FormsModule,
     PageHeaderComponent,
     ProgressoAprovacaoComponent,
+    AuditTrailGraphComponent,
     RightDrawerComponent,
     DigitalSignatureModalComponent,
   ],
@@ -755,9 +758,32 @@ export class ApprovalsComponent implements OnInit, OnDestroy {
   }
 
   // Visualização no Drawer
+  readonly detailTrailBlocks = signal<EloAuditoriaDto[]>([]);
+  readonly detailTrailState = signal<'carregando' | 'pronto' | 'erro'>('pronto');
+
   openDetailDrawer(req: RequestItem): void {
     this.selectedRequest.set(req);
     this.isDetailDrawerOpen.set(true);
+    this.loadDetailTrail(req.id);
+  }
+
+  loadDetailTrail(id: string): void {
+    if (typeof this.requestsService.loadRawTrail !== 'function') {
+      this.detailTrailBlocks.set([]);
+      this.detailTrailState.set('pronto');
+      return;
+    }
+    this.detailTrailState.set('carregando');
+    this.requestsService.loadRawTrail(id).subscribe({
+      next: (elos) => {
+        this.detailTrailBlocks.set(elos);
+        this.detailTrailState.set('pronto');
+      },
+      error: () => {
+        this.detailTrailBlocks.set([]);
+        this.detailTrailState.set('erro');
+      },
+    });
   }
 
   closeDetailDrawer(): void {
