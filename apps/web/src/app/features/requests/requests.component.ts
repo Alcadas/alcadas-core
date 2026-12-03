@@ -168,6 +168,9 @@ export class RequestsComponent implements OnInit, OnDestroy {
     if (typeof params?.['q'] === 'string' && params['q'].trim()) {
       this.searchQuery.set(params['q'].trim());
     }
+    if (typeof params?.['fluxoId'] === 'string' && params['fluxoId'].trim()) {
+      this.selectedFluxoId.set(params['fluxoId'].trim());
+    }
   }
 
   // Filtros e navegação
@@ -177,6 +180,19 @@ export class RequestsComponent implements OnInit, OnDestroy {
   readonly searchQuery = signal<string>('');
   readonly selectedCategory = signal<string>('TODAS');
   readonly selectedCostCenter = signal<string>('TODOS');
+  readonly selectedFluxoId = signal<string>('TODOS');
+
+  readonly availableFluxos = computed<Array<{ id: string; nome: string }>>(() => {
+    const mapa = new Map<string, string>();
+    for (const r of this.requestsService.requests()) {
+      if (r.fluxoId && !mapa.has(r.fluxoId)) {
+        mapa.set(r.fluxoId, r.fluxoDestinado?.nome || r.fluxoId);
+      }
+    }
+    return Array.from(mapa.entries())
+      .map(([id, nome]) => ({ id, nome }))
+      .sort((a, b) => a.nome.localeCompare(b.nome));
+  });
   readonly sortBy = signal<RequestSort>('recentes');
   readonly showKpis = signal<boolean>(true);
 
@@ -506,6 +522,7 @@ export class RequestsComponent implements OnInit, OnDestroy {
     const busca = this.searchQuery().trim().toLowerCase();
     const categoria = this.selectedCategory();
     const centro = this.selectedCostCenter();
+    const fluxoId = this.selectedFluxoId();
 
     const lista = this.requestsService.requests().filter(
       (r) =>
@@ -513,6 +530,7 @@ export class RequestsComponent implements OnInit, OnDestroy {
         (aba === 'todas' || r.status === STATUS_POR_ABA[aba]) &&
         (categoria === 'TODAS' || r.categoria === categoria) &&
         (centro === 'TODOS' || r.centroCustoId === centro) &&
+        (fluxoId === 'TODOS' || r.fluxoId === fluxoId) &&
         (!busca ||
           [r.codigo, r.titulo, r.centroCustoNome, r.solicitante.nome].some((campo) =>
             campo.toLowerCase().includes(busca),
@@ -835,11 +853,17 @@ export class RequestsComponent implements OnInit, OnDestroy {
     this.currentPage.set(1);
   }
 
+  setFluxoFilter(fluxoId: string): void {
+    this.selectedFluxoId.set(fluxoId);
+    this.currentPage.set(1);
+  }
+
   clearFilters(): void {
     this.setTab('todas');
     this.setSearchQuery('');
     this.setCategoryFilter('TODAS');
     this.setCostCenterFilter('TODOS');
+    this.setFluxoFilter('TODOS');
   }
 
   setSortBy(sort: RequestSort): void {

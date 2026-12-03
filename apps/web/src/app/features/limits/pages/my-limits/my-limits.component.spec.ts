@@ -125,4 +125,14 @@ describe('MyLimitsComponent', () => {
     component.toggleFlowStatus(f2);
     expect(limitsService.getRuleById(f2.id)?.status).toBe('ACTIVE');
   });
+
+  it('navega para a aba de pedidos do fluxo ao acionar navigateToEditor com aba=pedidos', () => {
+    const router = TestBed.inject(Router);
+    const navSpy = jest.spyOn(router, 'navigate').mockResolvedValue(true);
+
+    component.navigateToEditor('ALC-101', 'pedidos');
+    expect(navSpy).toHaveBeenCalledWith(['/alcadas/editor', 'ALC-101'], {
+      queryParams: { aba: 'pedidos' },
+    });
+  });
 });

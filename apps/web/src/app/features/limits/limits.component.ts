@@ -23,6 +23,8 @@ import {
 import { LimitsService } from './services/limits.service';
 import { PageHeaderComponent } from '../../shared/components/page-header/page-header.component';
 import { SidebarService } from '../../core/services/sidebar.service';
+import { RequestsService } from '../requests/services/requests.service';
+import { RequestItem } from '../requests/requests.models';
 import {
   ModoDoEditor,
   UNIDADE_GLOBAL,
@@ -41,7 +43,127 @@ export class LimitsComponent {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly limitsService = inject(LimitsService);
+  private readonly requestsService = inject(RequestsService, { optional: true });
   private readonly sidebarService = inject(SidebarService);
+
+  // Visão ativa: editor (Simples/Avançado) ou monitoramento ao vivo dos pedidos no fluxo
+  readonly activeView = signal<'editor' | 'requests'>('editor');
+
+  readonly flowRequests = computed<RequestItem[]>(() => {
+    const ruleId = this.currentRuleId();
+    const all = this.requestsService?.requests() ?? [];
+    if (!ruleId) return [];
+    return all.filter((r) => r.fluxoId === ruleId);
+  });
+
+  readonly flowRequestsStats = computed(() => {
+    const lista = this.flowRequests();
+    let pendentes = 0;
+    let valorPendente = 0;
+    let emAjuste = 0;
+    let aprovadas = 0;
+    let recusadas = 0;
+    for (const r of lista) {
+      if (r.status === 'PENDENTE') {
+        pendentes += 1;
+        valorPendente += Number(r.valor || 0);
+      } else if (r.status === 'EM_AJUSTE') {
+        emAjuste += 1;
+      } else if (r.status === 'APROVADA') {
+        aprovadas += 1;
+      } else if (r.status === 'REJEITADA') {
+        recusadas += 1;
+      }
+    }
+    return {
+      total: lista.length,
+      pendentes,
+      valorPendente,
+      emAjuste,
+      aprovadas,
+      recusadas,
+    };
+  });
+
+  readonly flowStageLanes = computed(() => {
+    const lista = this.flowRequests();
+    return [
+      {
+        id: 'n1',
+        title: 'Coordenação (N1)',
+        dotColor: '#3b82f6',
+        items: lista.filter(
+          (r) => r.status === 'PENDENTE' && r.aprovadorEsperadoPapel === 'APROVADOR_N1',
+        ),
+      },
+      {
+        id: 'n2',
+        title: 'Gerência (N2)',
+        dotColor: '#6366f1',
+        items: lista.filter(
+          (r) => r.status === 'PENDENTE' && r.aprovadorEsperadoPapel === 'APROVADOR_N2',
+        ),
+      },
+      {
+        id: 'n3',
+        title: 'Diretoria / CFO',
+        dotColor: '#8b5cf6',
+        items: lista.filter(
+          (r) =>
+            r.status === 'PENDENTE' &&
+            r.aprovadorEsperadoPapel !== 'APROVADOR_N1' &&
+            r.aprovadorEsperadoPapel !== 'APROVADOR_N2',
+        ),
+      },
+      {
+        id: 'ajuste',
+        title: 'Em Ajuste',
+        dotColor: '#ea580c',
+        items: lista.filter((r) => r.status === 'EM_AJUSTE'),
+      },
+      {
+        id: 'concluidas',
+        title: 'Concluídas',
+        dotColor: '#10b981',
+        items: lista.filter((r) => r.status === 'APROVADA' || r.status === 'REJEITADA'),
+      },
+    ];
+  });
+
+  /**
+   * Simulador de Impacto Real: avalia pedidos abertos (PENDENTE/EM_AJUSTE) deste fluxo
+   * contra a configuração atual em edição antes de salvar.
+   */
+  readonly openRequestsImpact = computed(() => {
+    const abertas = this.flowRequests().filter(
+      (r) => r.status === 'PENDENTE' || r.status === 'EM_AJUSTE',
+    );
+    const nos = this.workflowNodes();
+    let excedemNovoTeto = 0;
+    let mudamEtapas = 0;
+    let semImpacto = 0;
+
+    for (const req of abertas) {
+      const simulado = aplicarFluxo(nos, req.valor);
+      if (simulado.violouTeto) {
+        excedemNovoTeto += 1;
+      } else {
+        const etapasAtuais = Math.max(1, (req.fluxoDestinado?.totalEtapas ?? 2) - 1);
+        if (simulado.aprovadores.length > 0 && simulado.aprovadores.length !== etapasAtuais) {
+          mudamEtapas += 1;
+        } else {
+          semImpacto += 1;
+        }
+      }
+    }
+
+    return {
+      totalAbertas: abertas.length,
+      excedemNovoTeto,
+      mudamEtapas,
+      semImpacto,
+    };
+  });
 
   // Identificação e Metadados de Edição do Fluxo
   readonly currentRuleId = signal<string | null>(null);
@@ -412,6 +534,10 @@ export class LimitsComponent {
 
   constructor() {
     this.sidebarService.collapse();
+    this.requestsService?.ensureLoaded?.();
+    if (this.route.snapshot.queryParamMap?.get('aba') === 'pedidos') {
+      this.activeView.set('requests');
+    }
     const id = this.route.snapshot.paramMap.get('id');
     if (id) {
       this.currentRuleId.set(id);
@@ -570,8 +696,28 @@ export class LimitsComponent {
     if (mode === 'simple') {
       this.syncSimpleStateFromNodes();
     }
+    this.activeView.set('editor');
     this.editorMode.set(mode);
     salvarModoDoEditor(mode);
+  }
+
+  openRequestsView(): void {
+    this.activeView.set('requests');
+  }
+
+  openRequestDetail(req: RequestItem): void {
+    void this.router.navigate(['/solicitacoes'], { queryParams: { abrir: req.id } });
+  }
+
+  openRequestTrail(req: RequestItem): void {
+    void this.router.navigate(['/auditoria'], { queryParams: { solicitacaoId: req.id } });
+  }
+
+  openAllFlowRequests(): void {
+    const id = this.currentRuleId();
+    void this.router.navigate(['/solicitacoes'], {
+      queryParams: id ? { fluxoId: id } : undefined,
+    });
   }
 
   goBack(): void {

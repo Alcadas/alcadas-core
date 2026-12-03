@@ -135,6 +135,25 @@
             </select>
           </div>
 
+          <!-- Filtro Fluxo -->
+          @if (availableFluxos().length > 0) {
+            <div class="select-wrapper">
+              <label for="fluxoSelectFilter" class="select-label">Fluxo:</label>
+              <select
+                id="fluxoSelectFilter"
+                class="custom-select"
+                data-testid="filter-fluxo-select"
+                [ngModel]="selectedFluxoId()"
+                (ngModelChange)="setFluxoFilter($event)"
+              >
+                <option value="TODOS">Todos os Fluxos</option>
+                @for (fl of availableFluxos(); track fl.id) {
+                  <option [value]="fl.id">{{ fl.nome }}</option>
+                }
+              </select>
+            </div>
+          }
+
           <!-- Ordenação -->
           <div class="select-wrapper">
             <label for="sortBySelect" class="select-label">Ordenar:</label>
@@ -150,7 +169,7 @@
             </select>
           </div>
 
-          @if (searchQuery().trim() || selectedCategory() !== 'TODAS' || selectedCostCenter() !== 'TODOS' || currentTab() !== 'todas') {
+          @if (searchQuery().trim() || selectedCategory() !== 'TODAS' || selectedCostCenter() !== 'TODOS' || selectedFluxoId() !== 'TODOS' || currentTab() !== 'todas') {
             <button
               type="button"
               class="btn-header-outline"
