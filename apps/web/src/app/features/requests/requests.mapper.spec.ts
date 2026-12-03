@@ -67,6 +67,13 @@ describe('requests.mapper', () => {
     expect(fluxoDaAlcada(3200, 'EM_AJUSTE', []).nome).toContain('tetos não configurados');
   });
 
+  it('#198: a etapa de decisão mostra o papel pelo nome, nunca o código da API', () => {
+    const semTitulo = tetos.map((t) => ({ ...t, roleTitle: '' }));
+    const papel = fluxoDaAlcada(500, 'PENDENTE', semTitulo).etapas[1].papel;
+    expect(papel).not.toMatch(/APROVADOR_|DIRETOR_/);
+    expect(papel).toBe('Coordenação');
+  });
+
   it.each([
     ['PENDENTE', 1],
     ['EM_AJUSTE', 1],
