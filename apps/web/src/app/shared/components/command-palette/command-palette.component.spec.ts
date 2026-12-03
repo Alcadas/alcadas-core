@@ -76,4 +76,13 @@ describe('CommandPaletteComponent (Ctrl+K)', () => {
     expect(palette.isOpen()).toBe(false);
     expect(navSpy).toHaveBeenCalledWith(['/solicitacoes'], { queryParams: { q: '#SOL-999' } });
   });
+
+  it('navega diretamente via atalhos Alt+<tecla> quando fora de inputs', () => {
+    const navSpy = jest.spyOn(router, 'navigate').mockResolvedValue(true);
+    component.onGlobalKeydown(new KeyboardEvent('keydown', { key: 's', altKey: true }));
+    expect(navSpy).toHaveBeenCalledWith(['/solicitacoes'], { queryParams: undefined });
+
+    component.onGlobalKeydown(new KeyboardEvent('keydown', { key: 'n', altKey: true }));
+    expect(navSpy).toHaveBeenCalledWith(['/solicitacoes/nova'], { queryParams: undefined });
+  });
 });

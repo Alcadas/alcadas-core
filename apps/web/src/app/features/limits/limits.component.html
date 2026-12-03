@@ -37,22 +37,22 @@
         <button
           type="button"
           role="tab"
-          data-testid="btn-mode-simple"
-          [class.active]="activeView() === 'editor' && editorMode() === 'simple'"
-          [attr.aria-selected]="activeView() === 'editor' && editorMode() === 'simple'"
-          (click)="switchEditorMode('simple')"
-        >
-          Simples
-        </button>
-        <button
-          type="button"
-          role="tab"
           data-testid="btn-mode-advanced"
           [class.active]="activeView() === 'editor' && editorMode() === 'advanced'"
           [attr.aria-selected]="activeView() === 'editor' && editorMode() === 'advanced'"
           (click)="switchEditorMode('advanced')"
         >
-          Avançado
+          Fluxograma
+        </button>
+        <button
+          type="button"
+          role="tab"
+          data-testid="btn-mode-simple"
+          [class.active]="activeView() === 'editor' && editorMode() === 'simple'"
+          [attr.aria-selected]="activeView() === 'editor' && editorMode() === 'simple'"
+          (click)="switchEditorMode('simple')"
+        >
+          Formulário
         </button>
         <button
           type="button"

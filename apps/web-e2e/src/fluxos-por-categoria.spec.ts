@@ -45,13 +45,13 @@ test.describe('Fluxos de alçada automáticos por categoria', () => {
       await page.locator('[data-testid="fq-save-draft-btn"]').click();
     }
 
-    // Abre o editor no Modo Simples (padrão) com simulador ao vivo e alterna para Modo Avançado
+    // Abre o editor no Modo Fluxograma (padrão) e alterna para Modo Formulário com simulador ao vivo
     await expect(page).toHaveURL(/\/alcadas\/editor\//);
     await expect(page.locator('[data-testid="flow-meta-grid"]')).toBeVisible();
+    await expect(page.locator('[data-testid="flow-vertical-column"]')).toBeVisible();
+    await page.locator('[data-testid="btn-mode-simple"]').click();
     await expect(page.locator('[data-testid="flow-simple-editor"]')).toBeVisible();
     await expect(page.locator('[data-testid="editor-live-simulator"]')).toBeVisible();
-    await page.locator('[data-testid="btn-mode-advanced"]').click();
-    await expect(page.locator('[data-testid="flow-vertical-column"]')).toBeVisible();
     await expect(page.getByText('Modelos Prontos')).toHaveCount(0);
   });
 });
