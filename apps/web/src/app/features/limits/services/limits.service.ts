@@ -27,10 +27,15 @@ import {
 
 export const STORAGE_KEY_WORKFLOWS = 'alcadas.workflows.v1';
 
-export function lerWorkflowsDoStorage(): LimitRuleItem[] | null {
+export function chaveStorageWorkflows(tenantId?: string | null): string {
+  const limpo = (tenantId ?? '').trim();
+  return limpo ? `${STORAGE_KEY_WORKFLOWS}.${limpo}` : STORAGE_KEY_WORKFLOWS;
+}
+
+export function lerWorkflowsDoStorage(tenantId?: string | null): LimitRuleItem[] | null {
   if (typeof window === 'undefined' || typeof localStorage === 'undefined') return null;
   try {
-    const raw = localStorage.getItem(STORAGE_KEY_WORKFLOWS);
+    const raw = localStorage.getItem(chaveStorageWorkflows(tenantId));
     if (!raw) return null;
     const parsed = JSON.parse(raw);
     return Array.isArray(parsed) ? parsed : null;
@@ -39,10 +44,13 @@ export function lerWorkflowsDoStorage(): LimitRuleItem[] | null {
   }
 }
 
-export function salvarWorkflowsNoStorage(workflows: LimitRuleItem[]): void {
+export function salvarWorkflowsNoStorage(
+  workflows: LimitRuleItem[],
+  tenantId?: string | null,
+): void {
   if (typeof window === 'undefined' || typeof localStorage === 'undefined') return;
   try {
-    localStorage.setItem(STORAGE_KEY_WORKFLOWS, JSON.stringify(workflows));
+    localStorage.setItem(chaveStorageWorkflows(tenantId), JSON.stringify(workflows));
   } catch {
     // ignora se localStorage estiver inacessível
   }
@@ -225,9 +233,23 @@ export class LimitsService {
     },
   ]);
 
+  readonly persistError = signal<string | null>(null);
+
+  private currentTenantId(): string | null {
+    return this.authService?.currentUser?.()?.tenantId ?? null;
+  }
+
+  private customRulesCatalogPayload(): RuleTemplateItem[] {
+    return this.ruleTemplatesState().filter((r) => r.category === 'CUSTOM');
+  }
+
   addRuleTemplate(template: RuleTemplateItem): void {
-    this.ruleTemplatesState.update((list) => [template, ...list]);
-    this.persistWorkflowsToBackend();
+    const withId: RuleTemplateItem = {
+      ...template,
+      id: template.id || `rule-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+    };
+    this.ruleTemplatesState.update((list) => [withId, ...list]);
+    this.persistWorkflowsToBackend(this.customRulesCatalogPayload());
   }
 
   /**
@@ -290,13 +312,19 @@ export class LimitsService {
       }),
     );
 
-    this.persistWorkflowsToBackend();
+    this.persistWorkflowsToBackend(this.customRulesCatalogPayload());
     return { updatedFlowsCount };
   }
 
   deleteRuleTemplate(title: string): void {
+    const target = this.ruleTemplatesState().find((t) => t.title === title);
     this.ruleTemplatesState.update((list) => list.filter((t) => t.title !== title));
-    this.persistWorkflowsToBackend();
+    this.persistWorkflowsToBackend(this.customRulesCatalogPayload());
+    if (target?.id && this.http && this.authService?.isAuthenticated?.()) {
+      this.http
+        .delete(`${this.apiBaseUrl}/organizacao/regras/${encodeURIComponent(target.id)}`)
+        .subscribe({ error: () => undefined });
+    }
   }
 
   countFlowsUsingRule(ruleTitle: string, ruleId?: string): number {
@@ -314,7 +342,7 @@ export class LimitsService {
 
   // Lista central de regras de alçada (inicia com fluxos salvos em storage ou padrão e sincroniza do Firestore via API)
   private readonly rulesState = signal<LimitRuleItem[]>(
-    lerWorkflowsDoStorage() ?? this.getInitialSeedRules(),
+    lerWorkflowsDoStorage(this.currentTenantId()) ?? this.getInitialSeedRules(),
   );
 
   readonly allRules = this.rulesState.asReadonly();
@@ -406,7 +434,7 @@ export class LimitsService {
   constructor() {
     if (typeof window !== 'undefined') {
       window.addEventListener('storage', (event: StorageEvent) => {
-        if (event.key === STORAGE_KEY_WORKFLOWS && event.newValue) {
+        if (event.key === chaveStorageWorkflows(this.currentTenantId()) && event.newValue) {
           try {
             const parsed = JSON.parse(event.newValue);
             if (Array.isArray(parsed)) {
@@ -426,6 +454,7 @@ export class LimitsService {
    */
   loadFromBackend(onRulesCatalogLoaded?: (catalog: unknown[]) => void): void {
     if (!this.http || !this.authService?.isAuthenticated?.()) return;
+    const tenantId = this.currentTenantId();
     this.http
       .get<{ workflows?: LimitRuleItem[]; rulesCatalog?: unknown[] }>(
         `${this.apiBaseUrl}/organizacao/fluxos`,
@@ -433,16 +462,36 @@ export class LimitsService {
       .subscribe({
         next: (res) => {
           if (Array.isArray(res?.workflows)) {
-            const stored = lerWorkflowsDoStorage();
+            const stored = lerWorkflowsDoStorage(tenantId);
             if (res.workflows.length > 0) {
               this.rulesState.set(res.workflows);
-              salvarWorkflowsNoStorage(res.workflows);
+              salvarWorkflowsNoStorage(res.workflows, tenantId);
             } else if (stored && stored.length === 0) {
               this.rulesState.set([]);
             }
           }
-          if (onRulesCatalogLoaded && Array.isArray(res?.rulesCatalog)) {
-            onRulesCatalogLoaded(res.rulesCatalog);
+          if (Array.isArray(res?.rulesCatalog)) {
+            const customRemotas = res.rulesCatalog.filter(
+              (item): item is RuleTemplateItem =>
+                Boolean(item && typeof item === 'object' && 'title' in item && 'type' in item),
+            );
+            if (customRemotas.length > 0) {
+              this.ruleTemplatesState.update((atual) => {
+                const padroes = atual.filter((r) => r.category !== 'CUSTOM');
+                const vistos = new Set<string>();
+                const customUnicas: RuleTemplateItem[] = [];
+                for (const item of customRemotas) {
+                  const chave = (item.id || item.title).toLowerCase();
+                  if (vistos.has(chave)) continue;
+                  vistos.add(chave);
+                  customUnicas.push({ ...item, category: 'CUSTOM' });
+                }
+                return [...customUnicas, ...padroes];
+              });
+            }
+            if (onRulesCatalogLoaded) {
+              onRulesCatalogLoaded(res.rulesCatalog);
+            }
           }
         },
         error: () => undefined,
@@ -450,14 +499,24 @@ export class LimitsService {
   }
 
   persistWorkflowsToBackend(rulesCatalog?: unknown[]): void {
-    salvarWorkflowsNoStorage(this.rulesState());
+    const tenantId = this.currentTenantId();
+    salvarWorkflowsNoStorage(this.rulesState(), tenantId);
     if (!this.http || !this.authService?.isAuthenticated?.()) return;
+    this.persistError.set(null);
     this.http
       .put(`${this.apiBaseUrl}/organizacao/fluxos`, {
         workflows: this.rulesState(),
         ...(rulesCatalog ? { rulesCatalog } : {}),
       })
-      .subscribe({ error: () => undefined });
+      .subscribe({
+        error: (err: unknown) => {
+          const msg =
+            (err as { error?: { message?: string }; message?: string })?.error?.message ||
+            (err as { message?: string })?.message ||
+            'Não foi possível sincronizar os fluxos com o servidor.';
+          this.persistError.set(msg);
+        },
+      });
   }
 
   /**
@@ -506,7 +565,7 @@ export class LimitsService {
 
   deleteRule(id: string): void {
     this.rulesState.update((list) => list.filter((r) => r.id !== id));
-    salvarWorkflowsNoStorage(this.rulesState());
+    salvarWorkflowsNoStorage(this.rulesState(), this.currentTenantId());
     this.persistWorkflowsToBackend();
     if (this.http && this.authService?.isAuthenticated?.()) {
       this.http
