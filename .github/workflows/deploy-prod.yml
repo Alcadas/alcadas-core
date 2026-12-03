@@ -9,6 +9,10 @@ permissions:
   contents: read
   checks: write
 
+concurrency:
+  group: deploy-prod-main
+  cancel-in-progress: false
+
 jobs:
   ci-verification:
     name: Validação de Qualidade Pré-Deploy
@@ -37,6 +41,13 @@ jobs:
       - name: Executar Testes Unitários
         run: npx nx run-many --target=test --all --parallel=3
 
+      - name: Publicar Bundle de Produção do Frontend
+        uses: actions/upload-artifact@v4
+        with:
+          name: web-dist-prod
+          path: dist/apps/web
+          retention-days: 1
+
   deploy-frontend:
     name: Deploy do Frontend (Firebase Hosting Live)
     needs: [ci-verification]
@@ -45,17 +56,11 @@ jobs:
       - name: Checkout do Repositório
         uses: actions/checkout@v4
 
-      - name: Configurar Node.js (v24)
-        uses: actions/setup-node@v4
+      - name: Baixar Bundle Compilado do Frontend
+        uses: actions/download-artifact@v4
         with:
-          node-version: '24'
-          cache: 'npm'
-
-      - name: Instalar Dependências
-        run: npm ci
-
-      - name: Compilar Frontend em Modo Produção
-        run: npx nx build web --configuration=production
+          name: web-dist-prod
+          path: dist/apps/web
 
       - name: Deploy no Firebase Hosting (Live)
         if: ${{ env.FIREBASE_SA != '' }}
@@ -87,6 +92,7 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: '24'
+          cache: 'npm'
 
       - name: Executar Smoke Test contra Produção (Web + API /healthz + /readyz + RBAC)
         run: node scripts/smoke-prod.mjs

@@ -2,13 +2,80 @@ name: CI Alçadas (Lint, Test & Build)
 
 on:
   push:
-    branches: [ "main", "develop" ]
+    branches: [ "develop" ]
   pull_request:
     branches: [ "main", "develop" ]
 
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   # ============================================================================
-  # TRILHA 1 — SEGURANÇA (Paralela: Segredos, Dependências e Imagem Docker)
+  # DETECÇÃO DE ESCOPO AFETADO (evita rodar jobs pesados sem mudança)
+  # ============================================================================
+  changes:
+    name: Detectar Escopo Afetado
+    runs-on: ubuntu-latest
+    outputs:
+      full: ${{ steps.filter.outputs.full }}
+      web: ${{ steps.filter.outputs.web }}
+      api: ${{ steps.filter.outputs.api }}
+      deps: ${{ steps.filter.outputs.deps }}
+      code: ${{ steps.filter.outputs.code }}
+    steps:
+      - name: Checkout do Repositório
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Mapear Áreas Afetadas
+        id: filter
+        shell: bash
+        run: |
+          if [[ "${{ github.event_name }}" == "push" || "${{ github.base_ref }}" == "main" ]]; then
+            echo "full=true" >> "$GITHUB_OUTPUT"
+            echo "web=true" >> "$GITHUB_OUTPUT"
+            echo "api=true" >> "$GITHUB_OUTPUT"
+            echo "deps=true" >> "$GITHUB_OUTPUT"
+            echo "code=true" >> "$GITHUB_OUTPUT"
+            echo "Modo completo ativado (push ou PR para main)."
+            exit 0
+          fi
+
+          git fetch --no-tags --depth=1 origin "${{ github.base_ref }}" || true
+          CHANGED=$(git diff --name-only "origin/${{ github.base_ref }}...HEAD" || true)
+          echo "Arquivos alterados:"
+          echo "$CHANGED"
+
+          WEB="false"
+          API="false"
+          DEPS="false"
+
+          if echo "$CHANGED" | grep -Eq '^(apps/web/|apps/web-e2e/|libs/|package.*\.json|nx\.json|tsconfig.*\.json|\.github/workflows/ci\.yml)'; then
+            WEB="true"
+          fi
+          if echo "$CHANGED" | grep -Eq '^(apps/api/|apps/api-e2e/|libs/|docker/|package.*\.json|nx\.json|tsconfig.*\.json|\.github/workflows/ci\.yml)'; then
+            API="true"
+          fi
+          if echo "$CHANGED" | grep -Eq '^(package.*\.json|docker/|\.trivyignore|\.github/workflows/ci\.yml)'; then
+            DEPS="true"
+          fi
+
+          CODE="false"
+          if [[ "$WEB" == "true" || "$API" == "true" || "$DEPS" == "true" ]]; then
+            CODE="true"
+          fi
+
+          echo "full=false" >> "$GITHUB_OUTPUT"
+          echo "web=$WEB" >> "$GITHUB_OUTPUT"
+          echo "api=$API" >> "$GITHUB_OUTPUT"
+          echo "deps=$DEPS" >> "$GITHUB_OUTPUT"
+          echo "code=$CODE" >> "$GITHUB_OUTPUT"
+          echo "Escopo detectado -> web=$WEB api=$API deps=$DEPS code=$CODE"
+
+  # ============================================================================
+  # TRILHA 1 — SEGURANÇA (Gitleaks sempre; Trivy conforme escopo)
   # ============================================================================
   gitleaks:
     name: Varredura de Segredos (Gitleaks)
@@ -29,6 +96,8 @@ jobs:
 
   dependency-scan:
     name: Varredura de Dependências (Audit + Trivy FS)
+    needs: [changes]
+    if: needs.changes.outputs.deps == 'true' || needs.changes.outputs.full == 'true'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout do Repositório
@@ -68,6 +137,8 @@ jobs:
 
   image-scan:
     name: Varredura da Imagem Docker (Trivy)
+    needs: [changes]
+    if: needs.changes.outputs.api == 'true' || needs.changes.outputs.deps == 'true' || needs.changes.outputs.full == 'true'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout do Repositório
@@ -98,10 +169,12 @@ jobs:
           trivyignores: '.trivyignore'
 
   # ============================================================================
-  # TRILHA 2 — QUALIDADE ENCADEADA (Lint -> Build -> Testes Paralelos)
+  # TRILHA 2 — QUALIDADE UNIFICADA (1 único npm ci: Lint -> Build -> Unit Tests)
   # ============================================================================
-  lint:
-    name: Lint (Bloqueia Build)
+  quality:
+    name: Lint, Build e Testes Unitários
+    needs: [changes]
+    if: needs.changes.outputs.code == 'true' || needs.changes.outputs.full == 'true'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout do Repositório
@@ -118,52 +191,29 @@ jobs:
       - name: Instalar Dependências
         run: npm ci
 
-      - name: Executar Linting (Frontend e Backend)
-        run: npx nx run-many --target=lint --all --parallel=3
+      - name: Executar Linting
+        run: |
+          if [[ "${{ needs.changes.outputs.full }}" == "true" ]]; then
+            npx nx run-many --target=lint --all --parallel=3
+          else
+            npx nx affected --base="origin/${{ github.base_ref }}" --head=HEAD --target=lint --parallel=3
+          fi
 
-  build:
-    name: Build (Bloqueia Testes)
-    needs: [lint]
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout do Repositório
-        uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-
-      - name: Configurar Node.js (v24)
-        uses: actions/setup-node@v4
-        with:
-          node-version: '24'
-          cache: 'npm'
-
-      - name: Instalar Dependências
-        run: npm ci
-
-      - name: Executar Build (Frontend e Backend)
-        run: npx nx run-many --target=build --all --parallel=3
-
-  unit-tests:
-    name: Testes Unitários e Cobertura
-    needs: [build]
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout do Repositório
-        uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-
-      - name: Configurar Node.js (v24)
-        uses: actions/setup-node@v4
-        with:
-          node-version: '24'
-          cache: 'npm'
-
-      - name: Instalar Dependências
-        run: npm ci
+      - name: Executar Build
+        run: |
+          if [[ "${{ needs.changes.outputs.full }}" == "true" ]]; then
+            npx nx run-many --target=build --all --parallel=3
+          else
+            npx nx affected --base="origin/${{ github.base_ref }}" --head=HEAD --target=build --parallel=3
+          fi
 
       - name: Executar Testes Unitários com Cobertura
-        run: npx nx run-many --target=test --all --parallel=3 -- --coverage
+        run: |
+          if [[ "${{ needs.changes.outputs.full }}" == "true" ]]; then
+            npx nx run-many --target=test --all --parallel=3 -- --coverage
+          else
+            npx nx affected --base="origin/${{ github.base_ref }}" --head=HEAD --target=test --parallel=3 -- --coverage
+          fi
 
       - name: Publicar Artefatos de Cobertura
         if: always()
@@ -174,9 +224,13 @@ jobs:
           retention-days: 14
           if-no-files-found: ignore
 
+  # ============================================================================
+  # TRILHA 3 — E2E PARALELOS (somente quando API ou Web forem afetados)
+  # ============================================================================
   api-e2e:
     name: Testes E2E da API (Contrato, RBAC, EP/BVA)
-    needs: [build]
+    needs: [changes]
+    if: needs.changes.outputs.api == 'true' || needs.changes.outputs.full == 'true'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout do Repositório
@@ -204,7 +258,8 @@ jobs:
 
   web-e2e:
     name: Testes E2E de Tela (Playwright)
-    needs: [build]
+    needs: [changes]
+    if: needs.changes.outputs.web == 'true' || needs.changes.outputs.full == 'true'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout do Repositório
@@ -234,12 +289,31 @@ jobs:
         run: npx firebase-tools emulators:exec --project demo-alcadas "npx nx e2e web-e2e"
 
   # ============================================================================
-  # GATE FINAL — Compatível com Branch Protection da main
+  # GATE FINAL — Compatível com Branch Protection da main (aceita jobs skipped)
   # ============================================================================
   validate:
     name: Validação de Código, Testes e Build
-    needs: [gitleaks, dependency-scan, image-scan, lint, build, unit-tests, api-e2e, web-e2e]
+    needs: [changes, gitleaks, dependency-scan, image-scan, quality, api-e2e, web-e2e]
+    if: always()
     runs-on: ubuntu-latest
     steps:
-      - name: Confirmar Aprovação de Todas as Trilhas do CI
-        run: echo "Todas as trilhas paralelas de segurança, lint, build, unitários e E2E passaram com sucesso!"
+      - name: Confirmar Aprovação de Todas as Trilhas Executadas
+        env:
+          NEEDS_JSON: ${{ toJson(needs) }}
+        run: |
+          node -e '
+            const needs = JSON.parse(process.env.NEEDS_JSON || "{}");
+            let failed = [];
+            for (const [job, info] of Object.entries(needs)) {
+              const res = info && info.result;
+              console.log(`- ${job}: ${res}`);
+              if (res !== "success" && res !== "skipped") {
+                failed.push(`${job} (${res})`);
+              }
+            }
+            if (failed.length > 0) {
+              console.error("Falha nas trilhas obrigatórias:", failed.join(", "));
+              process.exit(1);
+            }
+            console.log("Todas as trilhas executadas passaram com sucesso!");
+          '
