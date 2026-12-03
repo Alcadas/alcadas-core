@@ -6,6 +6,7 @@ import { EloAuditoriaDto } from '@alcadas-core/models';
 import { rotuloDoPapel } from '../../core/auth/roles';
 import { mensagemDeErroDaApi } from '../../core/http/api-error';
 import { PageHeaderComponent } from '../../shared/components/page-header/page-header.component';
+import { AuditTrailGraphComponent } from '../../shared/components/audit-trail-graph/audit-trail-graph.component';
 import { RequestItem } from '../requests/requests.models';
 import { RequestsService } from '../requests/services/requests.service';
 
@@ -20,7 +21,7 @@ export interface VerificacaoUiResultado {
 @Component({
   selector: 'app-audit',
   standalone: true,
-  imports: [CommonModule, FormsModule, PageHeaderComponent],
+  imports: [CommonModule, FormsModule, PageHeaderComponent, AuditTrailGraphComponent],
   template: `
     <app-page-header
       breadcrumbRoot="Início"
@@ -164,22 +165,12 @@ export interface VerificacaoUiResultado {
             } @else if (trailBlocks().length === 0) {
               <div class="pane-state">Nenhum elo registrado para esta solicitação.</div>
             } @else {
-              <ol class="trail-timeline" data-testid="audit-trail-list">
-                @for (elo of trailBlocks(); track elo.sequencia) {
-                  <li class="trail-card" data-testid="audit-trail-block">
-                    <div class="trail-card-top">
-                      <span class="seq-badge">#{{ elo.sequencia }}</span>
-                      <strong>{{ elo.tipoEvento }}</strong>
-                      <span class="role-badge">{{ rotuloPapel(elo.authorRole) }}</span>
-                      <span class="trail-date">{{ elo.timestampUtc | date: 'dd/MM/yyyy HH:mm:ss' }}</span>
-                    </div>
-                    <div class="trail-hashes">
-                      <span><strong>Hash:</strong> <code>{{ elo.hashAtual }}</code></span>
-                      <span><strong>Anterior:</strong> <code>{{ elo.hashAnterior }}</code></span>
-                    </div>
-                  </li>
-                }
-              </ol>
+              <app-audit-trail-graph
+                [elos]="trailBlocks()"
+                title="Histórico Criptográfico (SHA-256)"
+                mode="full"
+                [showHeader]="true"
+              />
             }
           }
         }

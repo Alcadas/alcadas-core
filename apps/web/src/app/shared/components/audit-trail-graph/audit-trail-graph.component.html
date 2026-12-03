@@ -1,0 +1,176 @@
+<section class="trail-graph-card" [class.is-compact]="mode() === 'compact'" data-testid="audit-trail-graph">
+  @if (showHeader()) {
+    <header class="graph-header">
+      <h3 class="graph-title">{{ title() }}</h3>
+      <span class="graph-count">
+        {{ nodes().length }} {{ nodes().length === 1 ? 'registro' : 'registros' }}
+      </span>
+    </header>
+  }
+
+  @if (nodes().length === 0) {
+    <div class="graph-empty" data-testid="audit-trail-empty">
+      Nenhum evento registrado na trilha.
+    </div>
+  } @else {
+    <ol class="graph-list" data-testid="audit-trail-list">
+      @for (node of nodes(); track node.sequencia; let idx = $index) {
+        <li
+          class="graph-row"
+          data-testid="audit-trail-block"
+          [class.is-active]="activeSeq() === node.sequencia"
+          [class.is-pinned]="pinnedSeq() === node.sequencia"
+          [class.is-faded]="idx >= 6 && activeSeq() !== node.sequencia"
+          (mouseenter)="onRowEnter(node.sequencia)"
+          (mouseleave)="onRowLeave(node.sequencia)"
+        >
+          <button
+            type="button"
+            class="graph-row-btn"
+            [attr.aria-expanded]="activeSeq() === node.sequencia"
+            (click)="togglePin(node.sequencia, $event)"
+          >
+            <!-- Coluna do grafo SVG com trilho principal azul e ramificações curvas -->
+            <svg
+              class="graph-svg"
+              viewBox="0 0 42 42"
+              width="42"
+              height="42"
+              aria-hidden="true"
+            >
+              <!-- Trilho principal contínuo (azul) -->
+              @if (node.showMainTrunkTop) {
+                <line x1="14" y1="0" x2="14" y2="21" stroke="#2563EB" stroke-width="2" />
+              }
+              @if (node.showMainTrunkBottom) {
+                <line x1="14" y1="21" x2="14" y2="42" stroke="#2563EB" stroke-width="2" />
+              }
+
+              <!-- Curvas e trilhos de ramificação (Ajuste laranja / Risco vermelho) -->
+              @if (node.lane !== 0) {
+                @if (node.prevLane === node.lane) {
+                  <line x1="28" y1="0" x2="28" y2="21" [attr.stroke]="node.color" stroke-width="2" />
+                } @else if (!node.isFirst) {
+                  <path
+                    d="M 14 0 C 14 11, 28 10, 28 21"
+                    fill="none"
+                    [attr.stroke]="node.color"
+                    stroke-width="2"
+                  />
+                }
+
+                @if (node.nextLane === node.lane) {
+                  <line x1="28" y1="21" x2="28" y2="42" [attr.stroke]="node.color" stroke-width="2" />
+                } @else if (!node.isLast) {
+                  <path
+                    d="M 28 21 C 28 32, 14 31, 14 42"
+                    fill="none"
+                    [attr.stroke]="node.color"
+                    stroke-width="2"
+                  />
+                }
+              }
+
+              <!-- Nó circular (anel duplo no topo, ponto preenchido com halo branco nos demais) -->
+              @if (node.isHead) {
+                <circle cx="14" cy="21" r="6.5" fill="#ffffff" [attr.stroke]="node.color" stroke-width="2.6" />
+                <circle cx="14" cy="21" r="2.1" fill="#ffffff" />
+              } @else {
+                <circle [attr.cx]="node.cx" cy="21" r="6" fill="#ffffff" />
+                <circle [attr.cx]="node.cx" cy="21" r="3.8" [attr.fill]="node.color" />
+              }
+            </svg>
+
+            <span class="graph-row-title">{{ node.title }}</span>
+            <span class="graph-row-time">{{ node.relativeTime }}</span>
+          </button>
+
+          <!-- Card Popover flutuante estilo Commit History -->
+          @if (activeSeq() === node.sequencia) {
+            <div
+              class="graph-popover"
+              role="dialog"
+              data-testid="audit-trail-popover"
+              [attr.aria-label]="'Detalhes do elo ' + node.sequencia"
+            >
+              <div class="popover-header">
+                <span class="popover-avatar" [style.background]="node.color">
+                  {{ node.authorInitials }}
+                </span>
+                <strong class="popover-author">{{ node.authorLabel }}</strong>
+                <span class="popover-role">{{ node.authorRoleLabel }}</span>
+                <span class="popover-time">{{ node.relativeTime }}</span>
+              </div>
+
+              <p class="popover-body">{{ node.description }}</p>
+
+              <div class="popover-footer">
+                <span class="popover-meta" [ngClass]="'accent-' + (node.metaAccent || 'neutral')">
+                  {{ node.metaSummary }}
+                </span>
+
+                <div class="popover-actions">
+                  @if (node.hashAtual) {
+                    <button
+                      type="button"
+                      class="popover-icon-btn"
+                      data-testid="btn-copy-hash"
+                      [title]="copiedHashSeq() === node.sequencia ? 'Hash copiado!' : 'Copiar hash SHA-256'"
+                      (click)="copyHash(node, $event)"
+                    >
+                      <span class="material-symbols-rounded">
+                        {{ copiedHashSeq() === node.sequencia ? 'check' : 'content_copy' }}
+                      </span>
+                    </button>
+                  }
+                  <button
+                    type="button"
+                    class="popover-arrow-btn"
+                    data-testid="btn-toggle-tech"
+                    title="Ver hashes SHA-256 e metadados"
+                    (click)="toggleTechnicalDetails(node.sequencia, $event)"
+                  >
+                    <span class="material-symbols-rounded">
+                      {{ expandedTechSeq() === node.sequencia ? 'expand_less' : 'arrow_forward' }}
+                    </span>
+                  </button>
+                </div>
+              </div>
+
+              @if (expandedTechSeq() === node.sequencia) {
+                <div class="popover-tech" data-testid="audit-trail-tech">
+                  <div class="tech-row">
+                    <span class="tech-label">Data UTC</span>
+                    <code>{{ node.formattedDate }}</code>
+                  </div>
+                  <div class="tech-row">
+                    <span class="tech-label">Evento</span>
+                    <code>{{ node.tipoEvento }}</code>
+                  </div>
+                  @if (node.hashAtual) {
+                    <div class="tech-row">
+                      <span class="tech-label">Hash Atual</span>
+                      <code class="hash-code">{{ node.hashAtual }}</code>
+                    </div>
+                  }
+                  @if (node.hashAnterior) {
+                    <div class="tech-row">
+                      <span class="tech-label">Hash Anterior</span>
+                      <code class="hash-code">{{ node.hashAnterior }}</code>
+                    </div>
+                  }
+                  @if (mode() === 'full' && node.payloadJson !== '{}') {
+                    <div class="tech-row">
+                      <span class="tech-label">Payload</span>
+                      <pre class="payload-pre">{{ node.payloadJson }}</pre>
+                    </div>
+                  }
+                </div>
+              }
+            </div>
+          }
+        </li>
+      }
+    </ol>
+  }
+</section>
