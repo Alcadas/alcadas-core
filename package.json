@@ -27,6 +27,8 @@
     "docker:logs": "docker compose logs -f",
     "seed": "ts-node -T -O '{\"module\":\"NodeNext\",\"moduleResolution\":\"NodeNext\"}' scripts/seed.ts",
     "seed:prod": "ts-node -T -O '{\"module\":\"NodeNext\",\"moduleResolution\":\"NodeNext\"}' scripts/seed-producao.ts",
+    "demo:reset-local": "FIRESTORE_EMULATOR_HOST=localhost:8080 FIREBASE_AUTH_EMULATOR_HOST=localhost:9099 FIREBASE_PROJECT_ID=demo-alcadas ts-node -T -O '{\"module\":\"NodeNext\",\"moduleResolution\":\"NodeNext\"}' scripts/reset-demo-producao.ts",
+    "demo:reset-prod": "ts-node -T -O '{\"module\":\"NodeNext\",\"moduleResolution\":\"NodeNext\"}' scripts/reset-demo-producao.ts",
     "firestore:export": "ts-node -T -O '{\"module\":\"NodeNext\",\"moduleResolution\":\"NodeNext\"}' scripts/export-firestore.ts",
     "test:rules": "nx e2e api-e2e --testFile=firestore-rules.spec.ts",
     "test:e2e:emulated": "firebase emulators:exec --project demo-alcadas \"nx e2e api-e2e\"",
