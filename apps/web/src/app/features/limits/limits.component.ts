@@ -228,6 +228,16 @@ export class LimitsComponent {
 
   // Sidebar Esquerdo de Regras (começa recolhido, porém visível na tela)
   readonly isLibraryExpanded = signal(false);
+  readonly isSettingsMenuOpen = signal(false);
+
+  toggleSettingsMenu(event?: Event): void {
+    event?.stopPropagation();
+    this.isSettingsMenuOpen.update((v) => !v);
+  }
+
+  closeSettingsMenu(): void {
+    this.isSettingsMenuOpen.set(false);
+  }
 
   // Notificação de Salvo / Aviso
   readonly saveSuccessMessage = signal<string | null>(null);

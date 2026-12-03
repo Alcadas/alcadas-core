@@ -8,11 +8,16 @@
 >
 </app-page-header>
 
-<!-- 2. Barra de Metadados e Edição Rápida do Fluxo (título em cima, 4 campos embaixo) -->
+<!-- 2. Barra de Metadados e Edição Rápida do Fluxo -->
 <div class="flow-meta-toolbar" role="toolbar" aria-label="Edição e Metadados do Fluxo">
-  <!-- Linha 1: Título + ID à esquerda; ações com altura uniforme à direita -->
+  <!-- Linha 1: Voltar + Título + Código à esquerda; Modo + Configurações + Salvar à direita -->
   <div class="toolbar-row-top">
     <div class="toolbar-left-group">
+      <button type="button" class="btn-header-outline btn-back-compact" (click)="goBack()" title="Voltar para Meus Fluxos">
+        <span class="material-symbols-rounded">arrow_back</span>
+        <span>Voltar</span>
+      </button>
+
       <div class="flow-title-edit-wrap">
         <span class="material-symbols-rounded edit-flow-icon">edit_document</span>
         <input
@@ -25,7 +30,6 @@
         />
       </div>
       <span class="flow-code-chip">#{{ currentRuleId() || 'FLX-104' }}</span>
-      <span class="version-chip">{{ flowVersion() }}</span>
     </div>
 
     <div class="flow-actions-wrap">
@@ -62,34 +66,46 @@
         </button>
       </div>
 
-      <button type="button" class="btn-header-outline" (click)="goBack()" title="Voltar para Meus Fluxos">
-        <span class="material-symbols-rounded">arrow_back</span>
-        <span>Voltar</span>
-      </button>
-
-      @if (currentRuleId()) {
+      <div class="settings-dropdown-wrap">
         <button
           type="button"
-          class="btn-header-outline btn-delete-flow"
-          (click)="deleteWorkflow()"
-          title="Excluir este fluxo de alçadas"
+          class="btn-header-outline"
+          data-testid="btn-flow-settings"
+          [attr.aria-expanded]="isSettingsMenuOpen()"
+          (click)="toggleSettingsMenu($event)"
+          title="Configurações do fluxo"
         >
-          <span class="material-symbols-rounded">delete</span>
-          <span>Excluir</span>
+          <span class="material-symbols-rounded">settings</span>
+          <span>Configurações</span>
+          <span class="material-symbols-rounded">expand_more</span>
         </button>
-      }
 
-      <button
-        type="button"
-        class="btn-header-outline"
-        [class.active]="isLibraryExpanded()"
-        (click)="toggleLibrary()"
-        title="Expandir/Recolher Regras"
-      >
-        <span class="material-symbols-rounded">rule</span>
-        <span>Regras</span>
-        <span class="lib-badge">{{ ruleTemplates().length }}</span>
-      </button>
+        @if (isSettingsMenuOpen()) {
+          <div class="settings-dropdown-menu" role="menu">
+            <button
+              type="button"
+              class="settings-menu-item"
+              role="menuitem"
+              (click)="toggleLibrary(); closeSettingsMenu()"
+            >
+              <span class="material-symbols-rounded">rule</span>
+              <span>{{ isLibraryExpanded() ? 'Ocultar regras' : 'Ver regras' }} ({{ ruleTemplates().length }})</span>
+            </button>
+            @if (currentRuleId()) {
+              <hr class="settings-menu-divider" />
+              <button
+                type="button"
+                class="settings-menu-item danger"
+                role="menuitem"
+                (click)="deleteWorkflow(); closeSettingsMenu()"
+              >
+                <span class="material-symbols-rounded">delete</span>
+                <span>Excluir fluxo</span>
+              </button>
+            }
+          </div>
+        }
+      </div>
 
       <button
         type="button"
@@ -98,7 +114,7 @@
         (click)="saveWorkflow()"
       >
         <span class="material-symbols-rounded">save</span>
-        <span>Salvar Fluxo</span>
+        <span>Salvar</span>
       </button>
     </div>
   </div>

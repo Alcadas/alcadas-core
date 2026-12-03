@@ -14,6 +14,9 @@
         <button type="button" class="nav-link-btn" (click)="scrollToSection('como-funciona')">
           Como Funciona
         </button>
+        <button type="button" class="nav-link-btn" (click)="scrollToSection('faq')">
+          Dúvidas (SAC)
+        </button>
         <button type="button" class="nav-link-btn" (click)="scrollToSection('sobre-projeto')">
           Sobre o Projeto
         </button>
@@ -177,17 +180,22 @@
       <div class="step-card">
         <div class="step-cube gray-step">1</div>
         <h3>Solicitação Padronizada</h3>
-        <p>O colaborador preenche valor, centro de custo, justificativa e anexa orçamentos via drag &amp; drop.</p>
+        <p>O colaborador informa valor, centro de custo, categoria e justificativa em um formulário guiado com prévia das aprovações.</p>
       </div>
       <div class="step-card">
         <div class="step-cube amber-step">2</div>
         <h3>Validação no Motor de Regras</h3>
-        <p>O fluxo verifica tetos por departamento e categoria. Pedidos fora do padrão voltam automaticamente para ajuste.</p>
+        <p>O sistema verifica tetos, fracionamento (30d) e duplicidade (7d). Pedidos fora do padrão voltam para ajuste automaticamente.</p>
       </div>
       <div class="step-card">
-        <div class="step-cube green-step">3</div>
-        <h3>Deliberação &amp; Assinatura</h3>
-        <p>Somente pedidos conformes chegam ao gestor ou diretor, que aprova com assinatura digital e hash SHA-256.</p>
+        <div class="step-cube indigo-step">3</div>
+        <h3>Fluxo por Alçada &amp; Quórum</h3>
+        <p>A solicitação segue exatamente pelos aprovadores configurados para o departamento e faixa de valor, com controle de SLA.</p>
+      </div>
+      <div class="step-card">
+        <div class="step-cube green-step">4</div>
+        <h3>Assinatura &amp; Trilha Imutável</h3>
+        <p>Cada deliberação registra assinatura digital e um elo encadeado com hash SHA-256 para auditoria completa.</p>
       </div>
     </div>
   </section>
@@ -212,7 +220,40 @@
     </div>
   </section>
 
-  <!-- 5. Sobre o Projeto & Propósito -->
+  <!-- 5. SAC & Perguntas Frequentes -->
+  <section id="faq" class="section-block faq-section" aria-labelledby="faq-heading">
+    <div class="section-header">
+      <span class="section-eyebrow">SAC · Central de Dúvidas</span>
+      <h2 id="faq-heading" class="section-title">Perguntas Frequentes</h2>
+      <p class="section-desc">
+        Respostas rápidas sobre configuração de fluxos, regras de risco, segregação de funções e auditoria.
+      </p>
+    </div>
+
+    <div class="faq-list">
+      @for (item of faqs; track item.question; let i = $index) {
+        @let isOpen = openFaqIndex() === i;
+        <div class="faq-item" [class.is-open]="isOpen">
+          <button
+            type="button"
+            class="faq-trigger"
+            [attr.aria-expanded]="isOpen"
+            (click)="toggleFaq(i)"
+          >
+            <span class="faq-question">{{ item.question }}</span>
+            <span class="material-symbols-rounded faq-chevron" aria-hidden="true">expand_more</span>
+          </button>
+          @if (isOpen) {
+            <div class="faq-answer">
+              <p>{{ item.answer }}</p>
+            </div>
+          }
+        </div>
+      }
+    </div>
+  </section>
+
+  <!-- 6. Sobre o Projeto & Propósito -->
   <section id="sobre-projeto" class="section-block about-section">
     <div class="about-card">
       <div class="about-text">
@@ -238,6 +279,44 @@
   </section>
 
   <footer class="landing-footer">
-    <span>Alçadas · Governança Corporativa, Fluxos &amp; Auditoria SHA-256</span>
+    <div class="footer-grid">
+      <div class="footer-brand-col">
+        <div class="footer-brand">
+          <img src="/alcadas.png" alt="Alçadas" class="footer-logo" />
+          <strong>Alçadas</strong>
+        </div>
+        <p class="footer-tagline">
+          Plataforma de governança corporativa para centralizar solicitações, automatizar aprovações e garantir auditoria criptográfica.
+        </p>
+      </div>
+
+      <div class="footer-col">
+        <h4>Navegação</h4>
+        <button type="button" class="footer-link" (click)="scrollToSection('como-funciona')">Como Funciona</button>
+        <button type="button" class="footer-link" (click)="scrollToSection('funcionalidades')">Funcionalidades</button>
+        <button type="button" class="footer-link" (click)="scrollToSection('faq')">Dúvidas (SAC)</button>
+        <button type="button" class="footer-link" (click)="scrollToSection('sobre-projeto')">Sobre o Projeto</button>
+      </div>
+
+      <div class="footer-col">
+        <h4>Governança</h4>
+        <span class="footer-item">Segregação de Funções (SoD)</span>
+        <span class="footer-item">Trilha Imutável SHA-256</span>
+        <span class="footer-item">Motor Anti-Fracionamento</span>
+        <span class="footer-item">Isolamento Multi-Tenant</span>
+      </div>
+
+      <div class="footer-col">
+        <h4>Acesso</h4>
+        <button type="button" class="footer-cta-btn" (click)="goToSystem()">
+          <span>Acessar Sistema</span>
+          <span class="material-symbols-rounded">arrow_forward</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="footer-bottom">
+      <span>© 2026 Alçadas · Governança Corporativa, Fluxos &amp; Auditoria SHA-256</span>
+    </div>
   </footer>
 </div>
