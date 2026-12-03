@@ -130,6 +130,7 @@ export function paraRequestItem(dto: SolicitacaoResponseDto, contexto: ContextoD
     slaExpiraEm: dto.slaExpiraEm ?? null,
     aprovadorEsperadoPapel: dto.aprovadorEsperadoPapel,
     aprovadorEsperadoNivel: dto.aprovadorEsperadoNivel,
+    aprovadoPorNome: resolverNomeAprovador(dto, contexto),
     fluxoDestinado: {
       ...fluxoDaAlcada(dto.valor, dto.status, contexto.tetos, {
         fluxoNome: dto.fluxoNome,
@@ -300,4 +301,21 @@ function formatarDataHora(iso: string): string | undefined {
 function textoDoPayload(payload: Record<string, unknown>, chave: string): string | undefined {
   const valor = payload[chave];
   return typeof valor === 'string' && valor.trim() ? valor : undefined;
+}
+
+function resolverNomeAprovador(
+  dto: SolicitacaoResponseDto,
+  contexto: ContextoDoMapeamento,
+): string | null {
+  if (dto.status !== 'APROVADA') return null;
+  const raw = dto as unknown as {
+    aprovadorNome?: string;
+    decididoPorId?: string;
+    aprovadorId?: string;
+  };
+  if (raw.aprovadorNome) return raw.aprovadorNome;
+  const id = raw.decididoPorId || raw.aprovadorId;
+  if (!id) return null;
+  if (id === contexto.usuarioAtualId) return contexto.usuarioAtualNome || 'Você';
+  return id;
 }

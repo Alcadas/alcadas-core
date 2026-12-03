@@ -1747,3 +1747,28 @@ $bg-page: #f8fafc;
     }
   }
 }
+
+.kcard-signed-pill,
+.signed-by-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  color: #059669;
+  font-size: 0.7rem;
+  font-weight: 700;
+
+  .material-symbols-rounded {
+    font-size: 14px;
+  }
+}
+
+.kcard-signed-pill {
+  background: #ecfdf5;
+  border: 1px solid #a7f3d0;
+  border-radius: 999px;
+  padding: 0.15rem 0.5rem;
+  max-width: 150px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

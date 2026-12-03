@@ -408,6 +408,53 @@
             </span>
           </div>
         </div>
+
+        <div class="settings-field-row">
+          <div class="field-meta">
+            <span class="field-label-title">Minha assinatura pessoal</span>
+            <p class="field-description">
+              Desenhe sua rubrica para reutilizá-la automaticamente ao aprovar solicitações. Se ficar em branco, você poderá assinar na hora de cada aprovação.
+            </p>
+          </div>
+          <div class="field-control">
+            <div class="profile-signature-box">
+              <canvas
+                #profileSignatureCanvas
+                width="440"
+                height="130"
+                class="profile-signature-canvas"
+                (mousedown)="startSignatureDraw($event)"
+                (mousemove)="drawSignature($event)"
+                (mouseup)="stopSignatureDraw()"
+                (mouseleave)="stopSignatureDraw()"
+                (touchstart)="startSignatureDraw($event)"
+                (touchmove)="drawSignature($event)"
+                (touchend)="stopSignatureDraw()"
+              ></canvas>
+              <div class="profile-signature-actions">
+                <button type="button" class="btn-sig-secondary" (click)="clearProfileSignature()">
+                  <span class="material-symbols-rounded">backspace</span>
+                  <span>Limpar</span>
+                </button>
+                <button
+                  type="button"
+                  class="btn-sig-primary"
+                  [disabled]="!hasProfileSignature()"
+                  (click)="saveProfileSignature()"
+                >
+                  <span class="material-symbols-rounded">save</span>
+                  <span>Salvar assinatura</span>
+                </button>
+              </div>
+            </div>
+            @if (signatureSavedMessage()) {
+              <span class="cert-status-note">
+                <span class="material-symbols-rounded">check_circle</span>
+                <span>{{ hasProfileSignature() ? 'Assinatura salva para suas próximas aprovações.' : 'Assinatura removida. O campo abrirá em branco.' }}</span>
+              </span>
+            }
+          </div>
+        </div>
       </section>
     }
 
