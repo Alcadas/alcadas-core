@@ -18,49 +18,6 @@ $bg-page: #f8fafc;
 }
 
 /* Ações Projetadas no PageHeader */
-.header-actions-group,
-.tier2-actions-group {
-  display: flex;
-  align-items: center;
-  gap: 0.65rem;
-}
-
-.view-mode-toggle {
-  display: inline-flex;
-  align-items: center;
-  background: #f1f5f9;
-  border-radius: 6px;
-  padding: 2px;
-  gap: 2px;
-}
-
-.toggle-view-btn {
-  width: 26px;
-  height: 26px;
-  border-radius: 4px;
-  border: none;
-  background: transparent;
-  color: #64748b;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  transition: all 0.15s ease;
-
-  .material-symbols-rounded {
-    font-size: 16px;
-  }
-
-  &:hover {
-    color: $text;
-  }
-
-  &.is-active {
-    background: #ffffff;
-    color: $text;
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
-  }
-}
 
 /* ========================================================================= */
 /* 3. CONTAINER DE CONTEÚDO (DIV DEBAIXO DO HEADER ONDE O DRAWER LATERAL FICA)*/
@@ -93,133 +50,6 @@ $bg-page: #f8fafc;
 /* ========================================================================= */
 /* 4. KPI CARDS (Padrão idêntico aos quick-cards do dashboard)               */
 /* ========================================================================= */
-.quick-cards-grid {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 0.85rem;
-
-  @media (max-width: 1100px) {
-    grid-template-columns: repeat(2, 1fr);
-  }
-
-  @media (max-width: 640px) {
-    grid-template-columns: 1fr;
-  }
-}
-
-.quick-card {
-  background: #ffffff;
-  border: 1px solid $border-light;
-  border-radius: 10px;
-  padding: 0.95rem 1.15rem;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.02);
-  display: flex;
-  flex-direction: column;
-  gap: 0.45rem;
-  transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
-
-  &:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 6px 16px rgba(0, 0, 0, 0.05);
-    border-color: $primary-light;
-  }
-
-  &.highlight-warning {
-    background: #fffdf5;
-    border-color: #fde68a;
-  }
-}
-
-.quick-card-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-
-.quick-card-tag {
-  font-size: 0.65rem;
-  font-weight: 700;
-  text-transform: uppercase;
-  padding: 0.15rem 0.5rem;
-  border-radius: 4px;
-  letter-spacing: 0.03em;
-
-  &.tag-primary { background: #ede9fe; color: $primary; }
-  &.tag-warning { background: #fef3c7; color: #b45309; }
-  &.tag-success { background: #dcfce7; color: #15803d; }
-  &.tag-adjust  { background: #ffedd5; color: #c2410c; }
-}
-
-.quick-card-icon {
-  font-size: 18px;
-  color: #94a3b8;
-
-  &.text-warning { color: #d97706; }
-  &.text-success { color: #16a34a; }
-  &.text-adjust  { color: #ea580c; }
-}
-
-.quick-card-value {
-  font-size: 1.45rem;
-  font-weight: 800;
-  color: $text;
-  letter-spacing: -0.02em;
-  line-height: 1;
-
-  &.text-warning { color: #b45309; }
-  &.text-success { color: #15803d; }
-  &.text-adjust  { color: #c2410c; }
-}
-
-.quick-card-progress {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  margin-top: 0.2rem;
-
-  .progress-bar {
-    flex: 1;
-    height: 5px;
-    background: #e2e8f0;
-    border-radius: 999px;
-    overflow: hidden;
-  }
-
-  .progress-fill {
-    height: 100%;
-    border-radius: 999px;
-    &.fill-primary { background: $primary; }
-    &.fill-success { background: #16a34a; }
-  }
-
-  .progress-meta {
-    font-size: 0.675rem;
-    color: $muted;
-    white-space: nowrap;
-  }
-}
-
-.quick-card-bottom-info {
-  display: flex;
-  align-items: baseline;
-  gap: 0.35rem;
-
-  .bottom-amount {
-    font-size: 0.775rem;
-    font-weight: 700;
-    color: $text;
-  }
-
-  .bottom-desc {
-    font-size: 0.65rem;
-    color: $muted;
-
-    &.text-adjust {
-      color: #c2410c;
-      font-weight: 600;
-    }
-  }
-}
 
 /* ========================================================================= */
 /* 5. TOOLBAR UNIFICADA (Visão, Status, Filtros por dropdown e Ações)        */
@@ -392,36 +222,6 @@ $bg-page: #f8fafc;
 /* ========================================================================= */
 /* 6. CARDS DE SOLICITAÇÃO (Padrão idêntico a Minhas Alçadas e Dashboard)    */
 /* ========================================================================= */
-.requests-cards-list {
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
-}
-
-.request-card {
-  background: #ffffff;
-  border: 1px solid $border;
-  border-left: 3.5px solid $primary; // Borda de destaque lateral
-  border-radius: 9px;
-  padding: 0.85rem 1.15rem;
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.02);
-  display: flex;
-  flex-direction: column;
-  gap: 0.55rem;
-  cursor: pointer;
-  transition: all 0.15s ease;
-
-  &:hover {
-    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.05);
-    border-color: #cbd5e1;
-    transform: translateY(-1px);
-
-    .btn-view-details {
-      background: #ede9fe;
-      color: $primary;
-    }
-  }
-}
 
 /* Linha 1 do Card: Título, Status, Solicitante e Valor */
 .card-header-row {
@@ -429,13 +229,6 @@ $bg-page: #f8fafc;
   align-items: center;
   justify-content: space-between;
   gap: 0.75rem;
-}
-
-.header-left {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  flex-wrap: wrap;
 }
 
 .card-title {
@@ -487,22 +280,6 @@ $bg-page: #f8fafc;
   }
 }
 
-.meta-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.25rem;
-  font-size: 0.65rem;
-  font-weight: 500;
-  color: #475569;
-  background: #f1f5f9;
-  padding: 0.12rem 0.45rem;
-  border-radius: 999px;
-
-  .pill-icon {
-    font-size: 13px;
-  }
-}
-
 .priority-pill {
   display: inline-flex;
   align-items: center;
@@ -518,13 +295,6 @@ $bg-page: #f8fafc;
   &.priority-low      { background: #f1f5f9; color: #475569; }
 }
 
-.header-right {
-  display: flex;
-  align-items: center;
-  gap: 0.65rem;
-  flex-shrink: 0;
-}
-
 .value-amount {
   font-size: 0.95rem;
   font-weight: 800;
@@ -532,170 +302,9 @@ $bg-page: #f8fafc;
   letter-spacing: -0.01em;
 }
 
-.created-date {
-  font-size: 0.675rem;
-  color: $muted;
-}
-
-.btn-view-details {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.2rem;
-  padding: 0.3rem 0.6rem;
-  border-radius: 6px;
-  border: 1px solid #cbd5e1;
-  background: #ffffff;
-  color: #334155;
-  font-size: 0.725rem;
-  font-weight: 600;
-  cursor: pointer;
-  transition: all 0.15s ease;
-
-  .material-symbols-rounded {
-    font-size: 15px;
-  }
-}
-
 /* Linha 2 do Card: Metadados Estruturais */
-.card-meta-row {
-  display: flex;
-  align-items: center;
-  gap: 0.6rem;
-  font-size: 0.7rem;
-  color: #475569;
-  flex-wrap: wrap;
-}
-
-.meta-text-item {
-  display: flex;
-  align-items: center;
-  gap: 0.25rem;
-
-  .meta-label {
-    color: $muted;
-    font-weight: 500;
-  }
-
-  .code-font {
-    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-    color: $text;
-    font-size: 0.725rem;
-  }
-}
-
-.meta-separator {
-  color: #cbd5e1;
-}
 
 /* Linha 3 do Card: Pipeline Stepper (Idêntico a Minhas Alçadas) */
-.pipeline-stepper-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
-  padding-top: 0.35rem;
-  border-top: 1px solid #f1f5f9;
-  flex-wrap: wrap;
-}
-
-.pipeline-stepper-track {
-  display: flex;
-  align-items: center;
-  gap: 0.35rem;
-  flex-wrap: wrap;
-}
-
-.stepper-step {
-  display: flex;
-  align-items: center;
-  gap: 0.3rem;
-
-  .step-circle {
-    width: 19px;
-    height: 19px;
-    border-radius: 50%;
-    background: #f1f5f9;
-    border: 1.5px solid #cbd5e1;
-    color: #64748b;
-    font-size: 0.65rem;
-    font-weight: 700;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-
-    .check-icon {
-      font-size: 13px;
-    }
-  }
-
-  .step-label {
-    font-size: 0.675rem;
-    font-weight: 500;
-    color: #64748b;
-    max-width: 140px;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-
-  &.is-done {
-    .step-circle {
-      background: #ecfdf5;
-      border-color: #10b981;
-      color: #059669;
-    }
-    .step-label {
-      color: #0f172a;
-      font-weight: 600;
-    }
-  }
-
-  &.is-active {
-    .step-circle {
-      background: #ede9fe;
-      border-color: $primary;
-      color: $primary;
-      box-shadow: 0 0 0 2px rgba($primary, 0.2);
-    }
-    .step-label {
-      color: $primary;
-      font-weight: 700;
-    }
-  }
-
-  &.is-reject {
-    .step-circle {
-      background: #fee2e2;
-      border-color: #ef4444;
-      color: #dc2626;
-    }
-  }
-}
-
-.stepper-connector {
-  width: 16px;
-  height: 2px;
-  background: #e2e8f0;
-
-  &.is-done {
-    background: #10b981;
-  }
-}
-
-.pipeline-current-summary {
-  display: flex;
-  align-items: center;
-  gap: 0.35rem;
-  font-size: 0.675rem;
-
-  .current-label {
-    color: $muted;
-  }
-
-  .current-stage-name {
-    color: $primary;
-  }
-}
 
 /* ========================================================================= */
 /* 7. VISUALIZAÇÃO EM TABELA                                                 */
@@ -831,40 +440,6 @@ $bg-page: #f8fafc;
   font-size: 0.7rem;
   color: $muted;
   white-space: nowrap;
-}
-
-.table-records-counter {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
-  font-size: 0.75rem;
-  color: #64748b;
-
-  .count-icon {
-    font-size: 16px;
-    color: #94a3b8;
-  }
-}
-
-.action-icon-btn {
-  width: 28px;
-  height: 28px;
-  border-radius: 6px;
-  border: 1px solid transparent;
-  background: transparent;
-  color: $muted;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  transition: all 0.15s ease;
-
-  .material-symbols-rounded { font-size: 17px; }
-
-  &:hover {
-    background: #ede9fe;
-    color: $primary;
-  }
 }
 
 .requester-cell {
@@ -1125,22 +700,6 @@ $bg-page: #f8fafc;
 /* ========================================================================= */
 /* 9. FORMULÁRIO DE CRIAÇÃO NO DRAWER                                        */
 /* ========================================================================= */
-.create-form {
-  display: flex;
-  flex-direction: column;
-  gap: 1.15rem;
-}
-
-.form-section {
-  border: 1px solid $border;
-  border-radius: 8px;
-  padding: 0.85rem 1rem;
-  margin: 0;
-  background: #ffffff;
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
-}
 
 .section-title {
   display: inline-flex;
@@ -1183,46 +742,6 @@ $bg-page: #f8fafc;
   .required { color: #dc2626; }
 }
 
-.label-with-counter {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-
-.char-counter {
-  font-size: 0.65rem;
-  color: #94a3b8;
-
-  &.is-valid {
-    color: #16a34a;
-    font-weight: 600;
-  }
-}
-
-.form-control {
-  width: 100%;
-  height: 34px;
-  padding: 0 0.65rem;
-  border-radius: 6px;
-  border: 1px solid #cbd5e1;
-  font-size: 0.775rem;
-  color: $text;
-  background: #ffffff;
-  box-sizing: border-box;
-  transition: all 0.15s ease;
-
-  &:focus {
-    outline: none;
-    border-color: $primary;
-    box-shadow: 0 0 0 3px rgba($primary, 0.12);
-  }
-
-  &.has-error {
-    border-color: #ef4444;
-    background: #fef2f2;
-  }
-}
-
 .form-textarea {
   height: auto;
   min-height: 80px;
@@ -1231,168 +750,10 @@ $bg-page: #f8fafc;
   line-height: 1.4;
 }
 
-.input-money-prefix {
-  position: relative;
-  display: flex;
-  align-items: center;
-
-  .money-symbol {
-    position: absolute;
-    left: 0.65rem;
-    font-size: 0.75rem;
-    font-weight: 700;
-    color: $muted;
-    pointer-events: none;
-  }
-
-  .form-control {
-    padding-left: 2.2rem;
-    font-weight: 700;
-  }
-}
-
 .error-msg {
   font-size: 0.65rem;
   color: #dc2626;
   font-weight: 500;
-}
-
-.input-hint {
-  font-size: 0.65rem;
-  color: $muted;
-}
-
-.workflow-preview-callout {
-  background: linear-gradient(135deg, #f5f3ff 0%, #ede9fe 100%);
-  border: 1px solid #ddd6fe;
-  border-radius: 8px;
-  padding: 0.75rem 0.85rem;
-  display: flex;
-  flex-direction: column;
-  gap: 0.4rem;
-
-  .callout-header {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-
-    .callout-icon { font-size: 20px; color: $primary; }
-    .callout-titles {
-      display: flex;
-      flex-direction: column;
-      .callout-lead { font-size: 0.625rem; font-weight: 700; text-transform: uppercase; color: $primary; }
-      .callout-workflow-name { font-size: 0.8rem; font-weight: 700; color: $text; }
-    }
-  }
-
-  .callout-desc {
-    margin: 0;
-    font-size: 0.7rem;
-    color: #475569;
-  }
-
-  .preview-stepper-steps {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    padding-top: 0.25rem;
-    flex-wrap: wrap;
-  }
-
-  .preview-step-item {
-    display: flex;
-    align-items: center;
-    gap: 0.35rem;
-    background: #ffffff;
-    padding: 0.25rem 0.5rem;
-    border-radius: 6px;
-    border: 1px solid $border;
-
-    .step-num {
-      width: 17px;
-      height: 17px;
-      border-radius: 50%;
-      background: #ede9fe;
-      color: $primary;
-      font-size: 0.625rem;
-      font-weight: 700;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-    }
-
-    .step-info {
-      display: flex;
-      flex-direction: column;
-      .step-name { font-size: 0.65rem; font-weight: 600; color: $text; }
-      .step-role { font-size: 0.6rem; color: $muted; }
-    }
-  }
-}
-
-.dropzone-area {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 0.3rem;
-  padding: 1.15rem 1rem;
-  border: 2px dashed #cbd5e1;
-  border-radius: 8px;
-  background: #f8fafc;
-  cursor: pointer;
-  transition: all 0.15s ease;
-  width: 100%;
-
-  &:hover {
-    border-color: $primary;
-    background: #f5f3ff;
-  }
-
-  .dropzone-icon { font-size: 26px; color: $primary; }
-  .dropzone-text {
-    display: flex;
-    flex-direction: column;
-    text-align: center;
-    gap: 0.1rem;
-    strong { font-size: 0.75rem; color: $text; }
-    span { font-size: 0.65rem; color: $muted; }
-  }
-}
-
-.attachments-list {
-  display: flex;
-  flex-direction: column;
-  gap: 0.35rem;
-}
-
-.attachment-item {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  padding: 0.35rem 0.65rem;
-  background: #f8fafc;
-  border: 1px solid $border;
-  border-radius: 6px;
-
-  .file-icon { font-size: 18px; color: $primary; }
-  .attachment-details {
-    flex: 1;
-    display: flex;
-    flex-direction: column;
-    min-width: 0;
-    .file-name { font-size: 0.725rem; font-weight: 600; color: $text; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .file-size { font-size: 0.625rem; color: $muted; }
-  }
-
-  .remove-att-btn {
-    background: transparent;
-    border: none;
-    color: #94a3b8;
-    cursor: pointer;
-    padding: 0;
-    &:hover { color: #dc2626; }
-  }
 }
 
 /* ========================================================================= */
@@ -1419,29 +780,6 @@ $bg-page: #f8fafc;
   transition: all 0.15s ease;
 
   &:hover { background: #f8fafc; }
-}
-
-.btn-drawer-submit {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
-  padding: 0.45rem 0.95rem;
-  border-radius: 7px;
-  border: 1px solid $primary-dark;
-  background: $primary;
-  color: #ffffff;
-  font-size: 0.775rem;
-  font-weight: 600;
-  cursor: pointer;
-  box-shadow: 0 2px 6px rgba($primary, 0.25);
-  transition: all 0.15s ease;
-
-  .material-symbols-rounded { font-size: 16px; }
-
-  &:hover:not(:disabled) {
-    background: $primary-dark;
-  }
-  &:disabled { opacity: 0.6; cursor: not-allowed; }
 }
 
 .btn-drawer-danger {
@@ -3017,45 +2355,6 @@ $bg-page: #f8fafc;
 /* ========================================================================= */
 /* VIEW SWITCHER (KANBAN / TABELA)                                           */
 /* ========================================================================= */
-.view-switcher-tabs {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.25rem;
-  background: #f1f5f9;
-  padding: 0.2rem;
-  border-radius: 9px;
-  border: 1px solid #e2e8f0;
-
-  .view-tab-btn {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.35rem;
-    padding: 0.35rem 0.75rem;
-    border-radius: 7px;
-    border: none;
-    background: transparent;
-    color: #64748b;
-    font-size: 0.78rem;
-    font-weight: 600;
-    cursor: pointer;
-    transition: all 0.15s ease;
-
-    .material-symbols-rounded {
-      font-size: 16px;
-    }
-
-    &:hover:not(.is-active) {
-      color: #0f172a;
-      background: rgba(255, 255, 255, 0.55);
-    }
-
-    &.is-active {
-      background: #ffffff;
-      color: $primary;
-      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
-    }
-  }
-}
 
 .state-card-standalone {
   padding: 2rem;
@@ -3623,6 +2922,89 @@ $bg-page: #f8fafc;
     &:disabled {
       opacity: 0.6;
       cursor: not-allowed;
+    }
+  }
+}
+
+/* ========================================================================= */
+/* CELULAR (até 640 px): modal de criação em tela cheia, sem corte à direita  */
+/* (#178 · CA-26.2)                                                           */
+/* ========================================================================= */
+@media (max-width: 640px) {
+  .modal-overlay:has(.modal-card-create) {
+    padding: 0;
+    align-items: stretch;
+  }
+
+  .modal-card-create {
+    max-width: none;
+    height: 100dvh;
+    max-height: 100dvh;
+    border-radius: 0;
+
+    .modal-create-header {
+      padding: 1rem;
+    }
+
+    .modal-create-body {
+      flex: 1;
+      min-height: 0;
+      max-height: none;
+      padding: 1rem;
+    }
+
+    .create-columns-wrap {
+      gap: 1rem;
+    }
+
+    // Itens de grid têm largura mínima do conteúdo: sem isto o campo passa da borda.
+    .column-fields,
+    .column-preview,
+    .column-fields .form-group {
+      min-width: 0;
+    }
+
+    .column-fields .form-row-2col {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .column-fields .form-group {
+      .form-input,
+      .form-select,
+      .form-textarea {
+        max-width: 100%;
+        // 16 px evita o zoom automático do navegador do celular ao focar o campo.
+        font-size: 1rem;
+      }
+    }
+
+    .modal-create-footer {
+      padding: 0.75rem 1rem;
+
+      .btn-cancel,
+      .btn-submit {
+        flex: 1;
+        justify-content: center;
+      }
+    }
+  }
+}
+
+@media (max-width: 640px) {
+  // Os filtros ocupam a largura toda e encolhem, em vez de passar da borda (#178).
+  .filter-dropdowns {
+    width: 100%;
+
+    .select-wrapper {
+      flex: 1 1 100%;
+      min-width: 0;
+      max-width: 100%;
+    }
+
+    .custom-select {
+      flex: 1;
+      min-width: 0;
+      text-overflow: ellipsis;
     }
   }
 }

@@ -170,6 +170,9 @@ export class SidebarComponent {
       const url = this.currentUrl();
       if (url.includes('/alcadas/editor') || url.includes('/alcadas/novo')) {
         this.sidebarService.collapse();
+      } else if (this.sidebarService.ehTelaEstreita()) {
+        // No celular, depois de escolher uma tela o menu volta a ficar recolhido (CA-26.2).
+        this.sidebarService.collapse();
       }
     });
   }
