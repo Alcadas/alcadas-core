@@ -15,6 +15,8 @@ import {
   aplicarFluxo,
   mapearPapelRegraParaSistema,
   resolverFluxoPorCategoria,
+  etapasDaRegra,
+  totalEtapasDaRegraSemNos,
 } from '@alcadas-core/models';
 import { garantirCentroDeCustoAtivo } from './centro-de-custo';
 
@@ -101,13 +103,7 @@ export class SolicitacoesService {
             const totalEtapas =
               etapasMapeadas.length > 0
                 ? etapasMapeadas.length
-                : Array.isArray(ativo['steps']) && ativo['steps'].length > 1
-                  ? ativo['steps'].length
-                  : dto.valor > 5000
-                    ? 3
-                    : dto.valor > 1000
-                      ? 2
-                      : 1;
+                : totalEtapasDaRegraSemNos(dto.valor, etapasDaRegra(ativo));
 
             return {
               fluxoId: String(ativo['id'] ?? 'wf-custom'),
@@ -131,9 +127,7 @@ export class SolicitacoesService {
             ? ativo['ceilingAmount']
             : Infinity;
           const violouTeto = dto.valor > ceiling;
-          const totalEtapas = Array.isArray(ativo['steps']) && ativo['steps'].length > 1
-            ? ativo['steps'].length
-            : dto.valor > 5000 ? 3 : dto.valor > 1000 ? 2 : 1;
+          const totalEtapas = totalEtapasDaRegraSemNos(dto.valor, etapasDaRegra(ativo));
           return {
             fluxoId: String(ativo['id'] ?? 'wf-custom'),
             fluxoNome: String(ativo['title'] ?? 'Fluxo Customizado de Alçada'),

@@ -13,9 +13,10 @@ describe('montarPreviaDeAprovacao (#179, CA-02.2)', () => {
     expect(montarPreviaDeAprovacao(valor, padrao)?.aprovadores).toEqual(aprovadores);
   });
 
-  it('regra da categoria com vários passos define o total, limitado a 3 aprovações', () => {
+  it('CA-02.2 (#194): regra da categoria com vários passos não anula a faixa de valor', () => {
     const regra = { ...padrao, etapasDaRegra: 4 };
-    expect(montarPreviaDeAprovacao(200, regra)?.aprovadores).toHaveLength(3);
+    expect(montarPreviaDeAprovacao(200, regra)?.aprovadores).toEqual(['Coordenação']);
+    expect(montarPreviaDeAprovacao(9000, regra)?.aprovadores).toHaveLength(3);
   });
 
   it('sem valor informado não mostra prévia', () => {
