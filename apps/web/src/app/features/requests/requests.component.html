@@ -990,6 +990,17 @@
               <span>Editar Solicitação</span>
             </button>
           }
+          @if (canRepeatSelected()) {
+            <button
+              type="button"
+              class="btn-drawer-edit"
+              data-testid="btn-pedir-novamente"
+              (click)="pedirNovamente(req)"
+            >
+              <span class="material-symbols-rounded" aria-hidden="true">replay</span>
+              <span>Pedir novamente</span>
+            </button>
+          }
         }
         <button type="button" class="btn-drawer-cancel" (click)="closeDetailDrawer()">
           Fechar
@@ -1169,8 +1180,15 @@
             <span class="material-symbols-rounded">post_add</span>
           </div>
           <div>
-            <h3 id="modal-create-title">Nova solicitação</h3>
-            <p class="create-sub">Preencha os dados e envie. O pedido segue para aprovação.</p>
+            @if (pedidoDeOrigem(); as origem) {
+              <h3 id="modal-create-title">Pedir novamente</h3>
+              <p class="create-sub" data-testid="origem-pedido">
+                Com base no pedido {{ origem.codigoAnterior }}. Informe o valor e a justificativa desta vez.
+              </p>
+            } @else {
+              <h3 id="modal-create-title">Nova solicitação</h3>
+              <p class="create-sub">Preencha os dados e envie. O pedido segue para aprovação.</p>
+            }
           </div>
         </div>
         <button type="button" class="btn-close-sm" (click)="closeCreateModal()" aria-label="Fechar">
@@ -1282,6 +1300,27 @@
                 } @else {
                   <span class="field-hint">Registrada junto com o pedido, para os aprovadores lerem.</span>
                 }
+              }
+              @if (pedidoDeOrigem()?.justificativaAnterior; as anterior) {
+                <div class="approval-preview" data-testid="justificativa-anterior">
+                  <span class="material-symbols-rounded" aria-hidden="true">history</span>
+                  <div>
+                    <strong>Justificativa do pedido anterior</strong>
+                    <p>{{ anterior }}</p>
+                  </div>
+                </div>
+              }
+              @if (janelaDoPedido(); as janela) {
+                <div class="approval-preview is-warning" data-testid="aviso-fracionamento" role="status">
+                  <span class="material-symbols-rounded" aria-hidden="true">calendar_month</span>
+                  <div>
+                    <strong>
+                      {{ janela.quantidade }} {{ janela.quantidade === 1 ? 'pedido' : 'pedidos' }} neste centro e
+                      categoria nos últimos 30 dias, somando {{ janela.soma | currency }}
+                    </strong>
+                    <p>Se a soma com este pedido passar do limite, ele sobe para um nível acima. A conferência é feita ao enviar.</p>
+                  </div>
+                </div>
               }
             </div>
           </div>

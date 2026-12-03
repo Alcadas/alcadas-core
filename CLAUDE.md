@@ -69,6 +69,7 @@ O CI (`.github/workflows/ci.yml`) roda estas etapas, e todas precisam passar:
 - **Andamento das aprovações:** o `ProgressoAprovacaoComponent` (`shared/components/progresso-aprovacao/`) é o mesmo nas telas do solicitante e do aprovador. A Submissão é o ponto de partida e não conta: use `montarProgresso()` para o texto "Aprovação 1 de 3", nunca `etapaAtualNumero`/`totalEtapas`, que incluem a Submissão (`#198`).
 - **Telas públicas:** `/` é a landing, e só as rotas internas levam ao `/login`. O botão do login se chama "Entrar"; nos testes, use `getByRole('button', { name: 'Entrar', exact: true })`, porque existe "Entrar como Desenvolvedor" (`#170`). No primeiro login aparece o boas-vindas, que fecha em "Explorar sozinho".
 - **Moeda e números:** o app registra o locale `pt-BR` (`LOCALE_ID` e `DEFAULT_CURRENCY_CODE = 'BRL'`), e o Jest transforma `@angular/common/locales/` (`#165`). Use os pipes `currency`/`number` em vez de formatar à mão.
+- **"Pedir novamente":** a API não tem título; o formulário grava "Título — justificativa". O `montarPedidoRepetido()` (`features/requests/pedir-novamente.ts`) separa os dois e não copia valor nem justificativa. O aviso de 30 dias (`janelaDeFracionamento()`) repete a soma do `RiscosService` (mesmo centro e categoria, sem rejeitados, de qualquer autor). Se a regra mudar na API, mude os dois (`#202`).
 - **`api-e2e` local:**
     - o `global-teardown` chama `killPort(3000)`, então a API que você deixou rodando morre no fim da suíte;
     - num emulador antigo, a janela de fracionamento de `cc-startop-01` acumula pedidos de várias execuções, e o N1 passa a receber `403`;
@@ -106,3 +107,9 @@ O CI (`.github/workflows/ci.yml`) roda estas etapas, e todas precisam passar:
     - formulário sem anexo fictício e sem prioridade, com contador condicional, valor por extenso e pré-aviso de aprovações (`#179`);
     - motivo do ajuste no topo do detalhe e linguagem simples (`#180`).
     - O checklist da segunda leva e o BUG-016 (`#184`) estão no `alcadas-docs` (`docs/visao-produto/segunda-leva-simplificacao.md`).
+- **03/12/2026, segunda leva da simplificação:** decisões do checklist aplicadas, sem mudança na API:
+    - faixa por valor dentro da regra de categoria (`#194`);
+    - Editor de Fluxo sem "Unidade", lembrando o último modo (`#196`);
+    - andamento das aprovações num componente único (`#198`);
+    - painel inicial do solicitante (`#200`);
+    - "Pedir novamente" com aviso da janela de 30 dias (`#202`). A rota de simulação ficou numa ADR proposta no `alcadas-docs`.
