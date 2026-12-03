@@ -58,6 +58,17 @@ describe('requests.mapper', () => {
     expect(fluxoDaAlcada(3200, 'EM_AJUSTE', []).nome).toContain('tetos não configurados');
   });
 
+  it.each([
+    ['PENDENTE', 1],
+    ['EM_AJUSTE', 1],
+    ['APROVADA', 2],
+    ['REJEITADA', 2],
+  ] as const)('#173: no fluxo de 2 etapas, %s fica na etapa %i', (status, etapa) => {
+    const fluxo = fluxoDaAlcada(3200, status, tetos);
+    expect(fluxo.etapaAtualNumero).toBe(etapa);
+    expect(fluxo.totalEtapas).toBe(2);
+  });
+
   it('US-07: converte os elos da trilha em etapas ordenadas, com o motivo como comentário', () => {
     const etapas = etapasDaTrilha([
       eloDaApi({ sequencia: 2, tipoEvento: 'REJEICAO', authorId: 'carlos', authorRole: 'APROVADOR_N2', payload: { motivo: 'Fora do orçamento' } }),

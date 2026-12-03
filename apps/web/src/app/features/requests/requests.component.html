@@ -713,7 +713,7 @@
             <div class="wf-title-wrap">
               <span class="material-symbols-rounded wf-icon">account_tree</span>
               <div>
-                <span class="wf-eyebrow">Fluxo em Andamento</span>
+                <span class="wf-eyebrow">{{ req.status === 'APROVADA' || req.status === 'REJEITADA' ? 'Fluxo Encerrado' : 'Fluxo em Andamento' }}</span>
                 <strong class="wf-name">{{ req.fluxoDestinado.nome }}</strong>
               </div>
             </div>
