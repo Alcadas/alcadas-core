@@ -15,6 +15,8 @@ import { RequestsService } from '../requests/services/requests.service';
 import { RequestItem, RequestPriority, RequestStatus } from '../requests/requests.models';
 import { AuthService } from '../../core/auth/auth.service';
 import { SettingsService } from '../settings/services/settings.service';
+import { ProgressoAprovacaoComponent } from '../../shared/components/progresso-aprovacao/progresso-aprovacao.component';
+import { montarProgresso } from '../../shared/components/progresso-aprovacao/progresso-aprovacao';
 
 export type ApprovalsTab = 'pendentes' | 'ajustes' | 'aprovadas' | 'todas';
 
@@ -64,6 +66,7 @@ export const APPROVAL_STATUS_GROUPS: ApprovalStatusGroupConfig[] = [
     CommonModule,
     FormsModule,
     PageHeaderComponent,
+    ProgressoAprovacaoComponent,
     RightDrawerComponent,
     DigitalSignatureModalComponent,
   ],
@@ -621,6 +624,11 @@ export class ApprovalsComponent implements OnInit, OnDestroy {
     const parts = (name || 'US').trim().split(/\s+/);
     if (parts.length === 1) return parts[0].substring(0, 2).toUpperCase();
     return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+  }
+
+  /** "Aprovação 1 de 3", sem contar a Submissão como etapa (#198). */
+  resumoDoAndamento(req: RequestItem): string {
+    return montarProgresso(req.fluxoDestinado, req.status).resumo;
   }
 
   getWorkflowProgress(req: RequestItem): number {

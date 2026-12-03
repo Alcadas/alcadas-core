@@ -158,4 +158,52 @@ test.describe('#180 — Pedido devolvido para ajuste (US-11)', () => {
     await banner.getByRole('button', { name: 'Corrigir pedido' }).click();
     await expect(page.getByRole('dialog', { name: new RegExp(`Editar Solicitação #${id}`, 'i') })).toBeVisible();
   });
+
+  test('CA-03.3: o andamento mostra a aprovação atual aguardando ajuste e as seguintes pendentes', async ({
+    page,
+    request,
+  }) => {
+    const marcador = `E2E-AND-${Date.now()}`;
+    const { id } = await criarSolicitacao(request, marcador, true);
+    await entrar(page);
+
+    const modal = await abrirDetalhes(page, marcador, id);
+    const progresso = modal.getByTestId('progresso-aprovacao');
+    await progresso.scrollIntoViewIfNeeded();
+
+    // A Submissão é o ponto de partida: a contagem começa na primeira aprovação.
+    await expect(progresso.getByTestId('progresso-resumo')).toHaveText(/^Aprovação 1 de \d+$/);
+    await expect(modal.getByTestId('resumo-andamento')).toHaveText(/^Aprovação 1 de \d+$/);
+
+    const estados = await progresso.getByTestId('progresso-estado').allTextContents();
+    expect(estados[0]).toBe('Enviado');
+    expect(estados[1]).toBe('Aguardando ajuste');
+    expect(estados.slice(2).every((e) => e === 'Pendente')).toBe(true);
+
+    const atual = progresso.locator('[aria-current="step"]');
+    await expect(atual).toHaveCount(1);
+    await expect(atual).toContainText('Aguardando ajuste');
+    await expect(atual.getByTestId('progresso-parado')).toContainText('Parado há');
+  });
+
+  test('CA-03.3: em 360 px as etapas ficam empilhadas, sem rolagem horizontal', async ({ page, request }) => {
+    await page.setViewportSize({ width: 360, height: 780 });
+    const marcador = `E2E-AND360-${Date.now()}`;
+    const { id } = await criarSolicitacao(request, marcador, true);
+    await entrar(page);
+
+    const modal = await abrirDetalhes(page, marcador, id);
+    const progresso = modal.getByTestId('progresso-aprovacao');
+    await progresso.scrollIntoViewIfNeeded();
+
+    const passos = progresso.getByTestId('progresso-etapa');
+    const primeira = await passos.nth(0).boundingBox();
+    const segunda = await passos.nth(1).boundingBox();
+    expect(primeira && segunda).toBeTruthy();
+    if (!primeira || !segunda) return;
+    expect(segunda.y).toBeGreaterThan(primeira.y + primeira.height - 1);
+
+    const transborda = await progresso.evaluate((el) => el.scrollWidth > el.clientWidth + 1);
+    expect(transborda).toBe(false);
+  });
 });

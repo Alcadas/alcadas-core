@@ -799,18 +799,9 @@
             </div>
 
             <div class="wf-detail-item">
-              <span class="wf-detail-label">Etapa Atual</span>
-              <strong class="wf-detail-value">
-                Etapa {{ req.fluxoDestinado.etapaAtualNumero }} de {{ req.fluxoDestinado.totalEtapas }}
-              </strong>
+              <span class="wf-detail-label">Andamento</span>
+              <strong class="wf-detail-value" data-testid="resumo-andamento">{{ resumoDoAndamento(req) }}</strong>
             </div>
-          </div>
-
-          <div class="wf-progress-track">
-            <div
-              class="wf-progress-fill"
-              [style.width.%]="getWorkflowProgress(req)"
-            ></div>
           </div>
 
           @if (canOpenWorkflowEditor(req) || canAccessAudit()) {
@@ -840,6 +831,9 @@
             </div>
           }
         </div>
+
+        <!-- Andamento das aprovações (#198): o mesmo componente da tela do aprovador -->
+        <app-progresso-aprovacao [fluxo]="req.fluxoDestinado" [status]="req.status" [desde]="req.dataAtualizacao" />
 
         <!-- Trilha de Aprovação das Etapas do Fluxo -->
         <div class="workflow-timeline-section">

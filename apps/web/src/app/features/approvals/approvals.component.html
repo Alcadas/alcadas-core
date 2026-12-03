@@ -535,10 +535,8 @@
             </div>
 
             <div class="wf-detail-item">
-              <span class="wf-detail-label">Etapa Atual</span>
-              <strong class="wf-detail-value">
-                Etapa {{ req.fluxoDestinado.etapaAtualNumero }} de {{ req.fluxoDestinado.totalEtapas }}
-              </strong>
+              <span class="wf-detail-label">Andamento</span>
+              <strong class="wf-detail-value" data-testid="resumo-andamento">{{ resumoDoAndamento(req) }}</strong>
             </div>
           </div>
         </div>
@@ -586,87 +584,8 @@
           </div>
         </div>
 
-        <!-- Trilha de Aprovação das Etapas do Fluxo com Assinatura SHA-256 -->
-        <div class="workflow-timeline-section">
-          <div class="timeline-header">
-            <div class="timeline-title-row">
-              <span class="material-symbols-rounded timeline-header-icon">account_tree</span>
-              <div>
-                <h3 class="timeline-heading">Trilha do Fluxo de Alçada</h3>
-                <p class="timeline-subheading">{{ req.fluxoDestinado.nome }} ({{ req.fluxoDestinado.totalEtapas }} etapas)</p>
-              </div>
-            </div>
-          </div>
-
-          <div class="timeline-stepper-vertical">
-            @for (step of req.fluxoDestinado.etapas; track step.numero) {
-              <div
-                class="timeline-step-item"
-                [class.is-done]="step.status === 'CONCLUIDA'"
-                [class.is-current]="step.status === 'EM_ANALISE' || step.status === 'AJUSTE'"
-                [class.is-reject]="step.status === 'REJEITADA'"
-              >
-                <div class="step-marker-col">
-                  <div class="step-marker-circle">
-                    @if (step.status === 'CONCLUIDA') {
-                      <span class="material-symbols-rounded step-marker-icon">check</span>
-                    } @else if (step.status === 'REJEITADA') {
-                      <span class="material-symbols-rounded step-marker-icon">close</span>
-                    } @else if (step.status === 'AJUSTE') {
-                      <span class="material-symbols-rounded step-marker-icon">edit_note</span>
-                    } @else {
-                      <span class="step-num">{{ step.numero }}</span>
-                    }
-                  </div>
-                  @if (step.numero < req.fluxoDestinado.etapas.length) {
-                    <div class="step-connector-line"></div>
-                  }
-                </div>
-
-                <div class="step-details-col">
-                  <div class="step-header">
-                    <span class="step-name">{{ step.nome }}</span>
-                    <span class="step-role-badge">{{ step.papel }}</span>
-                  </div>
-
-                  @if (step.responsavelNome) {
-                    <span class="step-assignee">Responsável: <strong>{{ step.responsavelNome }}</strong></span>
-                  }
-
-                  @if (step.dataHora) {
-                    <span class="step-timestamp">{{ step.dataHora }}</span>
-                  }
-
-                  @if (step.comentario) {
-                    <div class="step-comment-bubble">
-                      <span class="material-symbols-rounded comment-icon">chat</span>
-                      <p class="comment-text">{{ step.comentario }}</p>
-                    </div>
-                  }
-
-                  <!-- Card de Assinatura Digital Auditada SHA-256 -->
-                  @if (step.assinatura) {
-                    <div class="signature-audit-stamp">
-                      <div class="stamp-top">
-                        <span class="material-symbols-rounded stamp-icon">verified</span>
-                        <strong>Assinatura Digital Auditada</strong>
-                      </div>
-                      @if (step.assinatura.assinaturaImg) {
-                        <div class="signature-canvas-preview">
-                          <img [src]="step.assinatura.assinaturaImg" alt="Rubrica do Signatário" class="signature-preview-img" />
-                        </div>
-                      }
-                      <div class="stamp-footer">
-                        <span>Signatário: <strong>{{ step.assinatura.signatario }}</strong> ({{ step.assinatura.cargo }})</span>
-                        <span class="hash-label">Hash SHA-256: <code>{{ step.assinatura.hashSha256 }}</code></span>
-                      </div>
-                    </div>
-                  }
-                </div>
-              </div>
-            }
-          </div>
-        </div>
+        <!-- Andamento das aprovações (#198): o mesmo componente da tela do solicitante -->
+        <app-progresso-aprovacao [fluxo]="req.fluxoDestinado" [status]="req.status" [desde]="req.dataAtualizacao" />
 
         <!-- Ações no Rodapé do Drawer se Pendente -->
         @if (req.status === 'PENDENTE') {
