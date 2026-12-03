@@ -1,8 +1,8 @@
 import { CommonModule } from '@angular/common';
-import { Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, OnDestroy, OnInit, computed, effect, inject, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Subscription } from 'rxjs';
-import { JUSTIFICATIVA_MINIMA_ACIMA_DA_BASE, justificativaSuficiente } from '@alcadas-core/models';
+import { EloAuditoriaDto, JUSTIFICATIVA_MINIMA_ACIMA_DA_BASE, justificativaSuficiente } from '@alcadas-core/models';
 import { AuthService } from '../../core/auth/auth.service';
 import { podeDecidir } from '../../core/auth/roles';
 import { SettingsService } from '../settings/services/settings.service';
@@ -11,7 +11,13 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { TourService } from '../../core/services/tour.service';
 import { DialogModalComponent } from '../../shared/components/dialog-modal/dialog-modal.component';
 import { PageHeaderComponent, PageHeaderTab } from '../../shared/components/page-header/page-header.component';
-import { fluxoDaAlcada } from './requests.mapper';
+import {
+  janelaDeFracionamento,
+  montarPedidoRepetido,
+  PedidoRepetido,
+  podePedirNovamente,
+} from './pedir-novamente';
+import { etapasDaTrilha, fluxoDaAlcada } from './requests.mapper';
 import {
   ApprovalStep,
   CostCenterOption,
@@ -24,6 +30,9 @@ import {
 } from './requests.models';
 import { RequestsService } from './services/requests.service';
 import { valorPorExtenso } from './valor-por-extenso';
+import { ProgressoAprovacaoComponent } from '../../shared/components/progresso-aprovacao/progresso-aprovacao.component';
+import { montarProgresso } from '../../shared/components/progresso-aprovacao/progresso-aprovacao';
+import { AuditTrailGraphComponent } from '../../shared/components/audit-trail-graph/audit-trail-graph.component';
 
 export type RequestTab = 'todas' | 'pendentes' | 'aprovadas' | 'ajustes' | 'rejeitadas';
 export type RequestSort = 'recentes' | 'maior_valor' | 'menor_valor';
@@ -87,7 +96,14 @@ const MENSAGEM_DE_SUCESSO: Record<DecisionAction, string> = {
 @Component({
   selector: 'app-requests',
   standalone: true,
-  imports: [CommonModule, FormsModule, DialogModalComponent, PageHeaderComponent],
+  imports: [
+    CommonModule,
+    FormsModule,
+    DialogModalComponent,
+    PageHeaderComponent,
+    ProgressoAprovacaoComponent,
+    AuditTrailGraphComponent,
+  ],
   templateUrl: './requests.component.html',
   styleUrl: './requests.component.scss',
 })
@@ -107,7 +123,20 @@ export class RequestsComponent implements OnInit, OnDestroy {
     this.openCreateModal();
   }
 
+  /** Pedido pedido em `?abrir=<id>`, aberto assim que a lista o trouxer (#200). */
+  private readonly pedidoParaAbrir = signal<string | null>(null);
+
   constructor() {
+    effect(() => {
+      const id = this.pedidoParaAbrir();
+      if (!id) return;
+      const pedido = this.requestsService.requests().find((r) => r.id === id);
+      if (!pedido) return;
+      untracked(() => {
+        this.pedidoParaAbrir.set(null);
+        this.openDetailDrawer(pedido);
+      });
+    });
     const params = this.route.snapshot.queryParams;
     if (params && (params['nova'] === 'true' || params['criar'] === 'true')) {
       setTimeout(() => this.openCreateModal(), 150);
@@ -323,6 +352,7 @@ export class RequestsComponent implements OnInit, OnDestroy {
   );
 
   // Detalhe: trilha (US-07) e decisão do aprovador (US-03)
+  readonly trailRawBlocks = signal<EloAuditoriaDto[]>([]);
   readonly trailSteps = signal<ApprovalStep[]>([]);
   readonly trailState = signal<LoadState>('carregando');
   readonly decisionMotivo = signal<string>('');
@@ -355,6 +385,25 @@ export class RequestsComponent implements OnInit, OnDestroy {
       !!usuario?.id &&
       solicitacao.solicitante.id === usuario.id
     );
+  });
+
+  /** "Pedir novamente" no detalhe de um pedido aprovado ou rejeitado, só para o autor (#202). */
+  readonly canRepeatSelected = computed(() =>
+    podePedirNovamente(this.selectedRequest(), this.authService.currentUser()?.id),
+  );
+
+  /** Pedido de origem quando o formulário foi aberto por "Pedir novamente" (#202). */
+  readonly pedidoDeOrigem = signal<PedidoRepetido | null>(null);
+
+  /** Aviso de fracionamento: o que já entrou no mesmo centro e categoria em 30 dias (RF05). */
+  readonly janelaDoPedido = computed(() => {
+    if (!this.pedidoDeOrigem()) return null;
+    const janela = janelaDeFracionamento(
+      this.requestsService.requests(),
+      this.formCentroCustoId(),
+      this.formCategoria(),
+    );
+    return janela.quantidade > 0 ? janela : null;
   });
 
   // Cancelamento pelo autor (T06 / #120)
@@ -432,12 +481,15 @@ export class RequestsComponent implements OnInit, OnDestroy {
   }
 
   /**
-   * Permite editar se a solicitação for do usuário logado e estiver em status PENDENTE ou EM_AJUSTE.
+   * Editar só o próprio pedido, PENDENTE ou EM_AJUSTE: o T05 recusa quem não é o autor (#154).
+   * Não usa `isRequestOwnedByCurrentUser`, que libera gestores para a lista mostrar a empresa
+   * inteira e por isso mostrava o botão a aprovadores (BUG-016, #184).
    */
   canEditRequest(r: RequestItem | null): boolean {
     if (!r) return false;
     if (r.status !== 'PENDENTE' && r.status !== 'EM_AJUSTE') return false;
-    return this.isRequestOwnedByCurrentUser(r);
+    const usuario = this.authService.currentUser();
+    return !!usuario?.id && r.solicitante?.id === usuario.id;
   }
 
   readonly filteredRequests = computed<RequestItem[]>(() => {
@@ -654,6 +706,11 @@ export class RequestsComponent implements OnInit, OnDestroy {
     return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
   }
 
+  /** "Aprovação 1 de 3", sem contar a Submissão como etapa (#198). */
+  resumoDoAndamento(req: RequestItem): string {
+    return montarProgresso(req.fluxoDestinado, req.status).resumo;
+  }
+
   getWorkflowProgress(req: RequestItem): number {
     if (req.status === 'APROVADA') return 100;
     const total = Math.max(1, req.fluxoDestinado?.totalEtapas || 1);
@@ -682,6 +739,11 @@ export class RequestsComponent implements OnInit, OnDestroy {
       if (mapaAba[status]) {
         this.currentTab.set(mapaAba[status]);
         this.currentPage.set(1);
+      }
+      // `?abrir=<id>`: o painel do solicitante abre o detalhe de um pedido (#200).
+      const abrir = params['abrir'];
+      if (typeof abrir === 'string' && abrir.trim()) {
+        this.pedidoParaAbrir.set(abrir.trim());
       }
     };
 
@@ -824,6 +886,21 @@ export class RequestsComponent implements OnInit, OnDestroy {
   closeCreateModal(): void {
     this.isCreateModalOpen.set(false);
     this.isCreateDrawerOpen.set(false);
+    this.pedidoDeOrigem.set(null);
+  }
+
+  /**
+   * Abre o formulário com título, centro e categoria do pedido anterior. Valor e justificativa
+   * ficam em branco e passam pelas mesmas validações de um pedido novo (CA-02.1, #202).
+   */
+  pedirNovamente(pedido: RequestItem): void {
+    const repetido = montarPedidoRepetido(pedido);
+    this.closeDetailDrawer();
+    this.openCreateModal();
+    this.formTitulo.set(repetido.titulo);
+    this.formCentroCustoId.set(repetido.centroCustoId);
+    this.formCategoria.set(repetido.categoria);
+    this.pedidoDeOrigem.set(repetido);
   }
 
   openCreateDrawer(): void {
@@ -965,9 +1042,10 @@ export class RequestsComponent implements OnInit, OnDestroy {
 
   loadTrail(id: string): void {
     this.trailState.set('carregando');
-    this.requestsService.loadTrail(id).subscribe({
-      next: (etapas) => {
-        this.trailSteps.set(etapas);
+    this.requestsService.loadRawTrail(id).subscribe({
+      next: (elos) => {
+        this.trailRawBlocks.set(elos);
+        this.trailSteps.set(etapasDaTrilha(elos));
         this.trailState.set('pronto');
       },
       error: () => this.trailState.set('erro'),
@@ -1208,6 +1286,7 @@ export class RequestsComponent implements OnInit, OnDestroy {
     this.formValor.set(null);
     this.formJustificativa.set('');
     this.formErrors.set({});
+    this.pedidoDeOrigem.set(null);
   }
 
   private validarFormulario(): Record<string, string> {

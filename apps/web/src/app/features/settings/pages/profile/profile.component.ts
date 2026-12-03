@@ -1,4 +1,4 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { AfterViewInit, Component, ElementRef, ViewChild, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import {
   FormBuilder,
@@ -20,7 +20,8 @@ export type ProfileTabType = 'details' | 'contacts' | 'authority' | 'history';
   templateUrl: './profile.component.html',
   styleUrl: './profile.component.scss',
 })
-export class ProfileComponent {
+export class ProfileComponent implements AfterViewInit {
+  @ViewChild('profileSignatureCanvas') signatureCanvasRef?: ElementRef<HTMLCanvasElement>;
   private readonly fb = inject(FormBuilder);
   readonly settingsService = inject(SettingsService);
 
@@ -33,6 +34,11 @@ export class ProfileComponent {
   readonly savedFeedback = signal(false);
   readonly newContactEmail = signal('');
   readonly emailError = signal('');
+  readonly hasProfileSignature = signal(false);
+  readonly signatureSavedMessage = signal(false);
+
+  private isDrawingSignature = false;
+  private sigCtx: CanvasRenderingContext2D | null = null;
 
   readonly avatarColors = [
     '#0f172a',
@@ -167,5 +173,82 @@ export class ProfileComponent {
       style: 'currency',
       currency: 'BRL',
     }).format(value);
+  }
+
+  ngAfterViewInit(): void {
+    if (!this.isAuthorityPage || !this.signatureCanvasRef) return;
+    const canvas = this.signatureCanvasRef.nativeElement;
+    this.sigCtx = canvas.getContext('2d');
+    if (!this.sigCtx) return;
+
+    this.sigCtx.lineWidth = 2.4;
+    this.sigCtx.lineCap = 'round';
+    this.sigCtx.lineJoin = 'round';
+    this.sigCtx.strokeStyle = '#0f172a';
+
+    const saved = this.user().savedSignatureDataUrl;
+    if (saved && typeof Image !== 'undefined') {
+      const img = new Image();
+      img.onload = () => {
+        if (!this.sigCtx) return;
+        this.sigCtx.clearRect(0, 0, canvas.width, canvas.height);
+        this.sigCtx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        this.hasProfileSignature.set(true);
+      };
+      img.src = saved;
+    }
+  }
+
+  startSignatureDraw(event: MouseEvent | TouchEvent): void {
+    if (!this.sigCtx || !this.signatureCanvasRef) return;
+    this.isDrawingSignature = true;
+    const pos = this.getSignatureCoords(event);
+    this.sigCtx.beginPath();
+    this.sigCtx.moveTo(pos.x, pos.y);
+  }
+
+  drawSignature(event: MouseEvent | TouchEvent): void {
+    if (!this.isDrawingSignature || !this.sigCtx) return;
+    event.preventDefault();
+    const pos = this.getSignatureCoords(event);
+    this.sigCtx.lineTo(pos.x, pos.y);
+    this.sigCtx.stroke();
+    this.hasProfileSignature.set(true);
+    this.signatureSavedMessage.set(false);
+  }
+
+  stopSignatureDraw(): void {
+    if (this.isDrawingSignature && this.sigCtx) {
+      this.sigCtx.closePath();
+    }
+    this.isDrawingSignature = false;
+  }
+
+  clearProfileSignature(): void {
+    if (this.sigCtx && this.signatureCanvasRef) {
+      const canvas = this.signatureCanvasRef.nativeElement;
+      this.sigCtx.clearRect(0, 0, canvas.width, canvas.height);
+    }
+    this.hasProfileSignature.set(false);
+    this.settingsService.updateUserProfile({ savedSignatureDataUrl: null });
+    this.signatureSavedMessage.set(true);
+  }
+
+  saveProfileSignature(): void {
+    if (!this.signatureCanvasRef || !this.hasProfileSignature()) return;
+    const dataUrl = this.signatureCanvasRef.nativeElement.toDataURL('image/png');
+    this.settingsService.updateUserProfile({ savedSignatureDataUrl: dataUrl });
+    this.signatureSavedMessage.set(true);
+  }
+
+  private getSignatureCoords(event: MouseEvent | TouchEvent): { x: number; y: number } {
+    const canvas = this.signatureCanvasRef!.nativeElement;
+    const rect = canvas.getBoundingClientRect();
+    const clientX = 'touches' in event ? event.touches[0].clientX : event.clientX;
+    const clientY = 'touches' in event ? event.touches[0].clientY : event.clientY;
+    return {
+      x: ((clientX - rect.left) * canvas.width) / rect.width,
+      y: ((clientY - rect.top) * canvas.height) / rect.height,
+    };
   }
 }

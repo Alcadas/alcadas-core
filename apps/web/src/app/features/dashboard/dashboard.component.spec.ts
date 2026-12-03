@@ -90,6 +90,23 @@ describe('DashboardComponent', () => {
       entrarComo('AUDITOR');
       expect(botoes()).toEqual([]);
     });
+
+    const el = () => fixture.nativeElement as HTMLElement;
+
+    it('CA-02.4 (#200): solicitante vê o painel dos próprios pedidos, sem orçamento nem auditoria', () => {
+      entrarComo('SOLICITANTE');
+      expect(el().querySelector('[data-testid="painel-solicitante"]')).not.toBeNull();
+      expect(el().querySelector('.dashboard-kpis-grid')).toBeNull();
+      expect(el().textContent).not.toContain('Orçamento');
+    });
+
+    it('#200: quem aprova (e o auditor) continua no painel de gestão', () => {
+      for (const papel of ['APROVADOR_N2', 'AUDITOR']) {
+        entrarComo(papel);
+        expect(el().querySelector('[data-testid="painel-solicitante"]')).toBeNull();
+        expect(el().querySelector('.dashboard-kpis-grid')).not.toBeNull();
+      }
+    });
   });
 
   it('should toggle period filter', () => {

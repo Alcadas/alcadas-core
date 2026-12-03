@@ -13,35 +13,30 @@
       }
     </button>
 
-    @if (!isCollapsed()) {
-      <button
-        type="button"
-        class="btn-toggle-collapse"
-        aria-label="Recolher menu lateral"
-        title="Recolher menu lateral"
-        (click)="toggleCollapse()"
-      >
-        <span class="material-symbols-rounded collapse-icon">
-          dock_to_left
-        </span>
-      </button>
-    }
+    <button
+      type="button"
+      class="btn-toggle-collapse"
+      [attr.aria-label]="isCollapsed() ? 'Expandir menu lateral' : 'Recolher menu lateral'"
+      [title]="isCollapsed() ? 'Expandir menu lateral' : 'Recolher menu lateral'"
+      (click)="toggleCollapse()"
+    >
+      <span class="material-symbols-rounded collapse-icon">
+        {{ isCollapsed() ? 'dock_to_right' : 'dock_to_left' }}
+      </span>
+    </button>
   </div>
 
   <!-- 2. Workspace Switcher Card (Cartão branco arredondado) -->
-  <div class="sidebar-header" [class.has-dropdown-open]="isTenantDropdownOpen()">
-    <button
-      type="button"
-      class="workspace-info"
-      data-tour="sidebar-workspace"
-      [class.cursor-pointer]="isDev() || isCollapsed()"
-      (click)="toggleTenantDropdown($event)"
-      [title]="isCollapsed() ? 'Clique para expandir menu' : (isDev() ? 'Trocar empresa gerenciada' : settingsService.organization().tradeName)"
-    >
-      <div class="workspace-logo-wrap">
-        <span class="material-symbols-rounded workspace-layers-icon">layers</span>
-      </div>
-      @if (!isCollapsed()) {
+  @if (!isCollapsed()) {
+    <div class="sidebar-header" [class.has-dropdown-open]="isTenantDropdownOpen()">
+      <button
+        type="button"
+        class="workspace-info"
+        data-tour="sidebar-workspace"
+        [class.cursor-pointer]="isDev()"
+        (click)="toggleTenantDropdown($event)"
+        [title]="isDev() ? 'Trocar empresa gerenciada' : settingsService.organization().tradeName"
+      >
         <div class="workspace-details">
           <span class="workspace-name">{{ settingsService.organization().tradeName }}</span>
           <span class="workspace-sub">
@@ -56,11 +51,10 @@
             unfold_more
           </span>
         }
-      }
-    </button>
+      </button>
 
-    <!-- Dropdown de Troca de Empresa para Desenvolvedor / Super Admin -->
-    @if (!isCollapsed() && isTenantDropdownOpen()) {
+      <!-- Dropdown de Troca de Empresa para Desenvolvedor / Super Admin -->
+      @if (isTenantDropdownOpen()) {
       <div class="tenant-dropdown-menu">
         <div class="dropdown-header">
           <span class="dropdown-title">Empresas Cadastradas</span>
@@ -101,7 +95,8 @@
         </div>
       </div>
     }
-  </div>
+    </div>
+  }
 
   <!-- 2. Navigation Menu -->
   <div class="sidebar-scrollable">

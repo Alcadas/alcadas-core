@@ -10,6 +10,8 @@ import {
 import { RequestsService } from '../requests/services/requests.service';
 import { SettingsService } from '../settings/services/settings.service';
 import { LimitsService } from '../limits/services/limits.service';
+import { PainelSolicitanteComponent } from './components/painel-solicitante/painel-solicitante.component';
+import { montarPainel } from './components/painel-solicitante/painel-solicitante';
 
 export interface QuickActionCard {
   id: string;
@@ -48,7 +50,7 @@ export interface ApprovalRequest {
 @Component({
   selector: 'app-dashboard',
   standalone: true,
-  imports: [CommonModule, PageHeaderComponent, RequestBarChartComponent],
+  imports: [CommonModule, PageHeaderComponent, RequestBarChartComponent, PainelSolicitanteComponent],
   templateUrl: './dashboard.component.html',
   styleUrl: './dashboard.component.scss',
 })
@@ -77,9 +79,25 @@ export class DashboardComponent {
     this.settingsService.canCurrentUserAccessUrl('/solicitacoes'),
   );
 
+  /** Quem só solicita (não aprova) vê o painel dos próprios pedidos, sem gestão (#200). */
+  readonly mostrarPainelDoSolicitante = computed(
+    () => this.podeCriarSolicitacao() && !this.podeVerAprovacoes(),
+  );
+
   readonly podeVerFluxos = computed(() =>
     this.settingsService.canCurrentUserAccessUrl('/alcadas/minhas-alcadas'),
   );
+
+  /**
+   * Os pedidos da própria pessoa: o `GET /solicitacoes` devolve todos os do tenant, então o
+   * banner de quem só solicita não pode contar pelos indicadores gerais (#200).
+   */
+  readonly meusPedidos = computed(() => {
+    const usuario =
+      typeof this.authService.currentUser === 'function' ? this.authService.currentUser() : null;
+    const painel = montarPainel(this.requestsService.requests(), usuario?.id);
+    return { ajustes: painel.precisaDeVoce.length, pendentes: painel.emAnalise.length };
+  });
 
   readonly welcomeSubtitle = computed(() => {
     const stats = this.requestsService.stats();
@@ -92,12 +110,15 @@ export class DashboardComponent {
       return 'Todas as solicitações da fila estão em dia. Nenhuma pendência aguardando deliberação agora.';
     }
 
-    if (stats.ajustes > 0) {
-      const ped = stats.ajustes === 1 ? 'pedido precisa' : 'pedidos precisam';
-      return `${stats.ajustes} ${ped} de ajuste seu para voltar para análise.`;
+    const meus = this.meusPedidos();
+    if (meus.ajustes > 0) {
+      const ped = meus.ajustes === 1 ? 'pedido precisa' : 'pedidos precisam';
+      return `${meus.ajustes} ${ped} de ajuste seu para voltar para análise.`;
     }
-    if (stats.pendentes > 0) {
-      return `Você acompanha ${stats.pendentes} solicitação(ões) em análise no momento.`;
+    if (meus.pendentes > 0) {
+      return meus.pendentes === 1
+        ? 'Você acompanha 1 pedido em análise no momento.'
+        : `Você acompanha ${meus.pendentes} pedidos em análise no momento.`;
     }
     return 'Tudo em dia! Você pode enviar uma nova solicitação quando precisar.';
   });

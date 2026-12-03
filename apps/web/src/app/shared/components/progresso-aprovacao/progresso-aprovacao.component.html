@@ -1,0 +1,72 @@
+@let p = progresso();
+<section class="progresso" data-testid="progresso-aprovacao" aria-labelledby="progresso-titulo">
+  <header class="progresso-cabecalho">
+    <span class="material-symbols-rounded progresso-icone" aria-hidden="true">account_tree</span>
+    <div>
+      <h3 id="progresso-titulo" class="progresso-titulo">Andamento das aprovações</h3>
+      <p class="progresso-sub">
+        {{ fluxo().nome }} ·
+        <strong data-testid="progresso-resumo">{{ p.resumo }}</strong>
+      </p>
+    </div>
+  </header>
+
+  <ol class="trilho">
+    @for (etapa of p.etapas; track etapa.chave) {
+      <li
+        class="passo"
+        [class]="'is-' + etapa.estado"
+        [class.is-current]="etapa.atual"
+        [attr.aria-current]="etapa.atual ? 'step' : null"
+        data-testid="progresso-etapa"
+      >
+        <span class="marcador" aria-hidden="true">
+          @switch (etapa.estado) {
+            @case ('concluida') {
+              <span class="material-symbols-rounded">check</span>
+            }
+            @case ('rejeitada') {
+              <span class="material-symbols-rounded">close</span>
+            }
+            @default {
+              {{ etapa.numero ?? '' }}
+            }
+          }
+        </span>
+        <span class="passo-texto">
+          <strong class="passo-titulo">{{ etapa.titulo }}</strong>
+          <span class="selo selo-papel">{{ etapa.papel }}</span>
+          <span class="selo selo-estado" data-testid="progresso-estado">{{ etapa.rotuloDoEstado }}</span>
+          @if (etapa.atual && parado()) {
+            <span class="passo-tempo" data-testid="progresso-parado">Parado {{ parado() }}</span>
+          }
+        </span>
+      </li>
+    }
+  </ol>
+
+  @if (registros().length > 0) {
+    <ul class="registros">
+      @for (etapa of registros(); track etapa.chave) {
+        <li class="registro">
+          <strong>{{ etapa.titulo }}</strong>
+          @if (etapa.responsavelNome) {
+            <span>Responsável: {{ etapa.responsavelNome }}</span>
+          }
+          @if (etapa.dataHora) {
+            <span class="registro-data">{{ etapa.dataHora }}</span>
+          }
+          @if (etapa.comentario) {
+            <p class="registro-comentario">{{ etapa.comentario }}</p>
+          }
+          @if (etapa.assinatura) {
+            <span class="registro-assinatura">
+              <span class="material-symbols-rounded" aria-hidden="true">verified</span>
+              Assinado por {{ etapa.assinatura.signatario }} ({{ etapa.assinatura.cargo }})
+            </span>
+          }
+        </li>
+      }
+    </ul>
+  }
+</section>

@@ -799,18 +799,9 @@
             </div>
 
             <div class="wf-detail-item">
-              <span class="wf-detail-label">Etapa Atual</span>
-              <strong class="wf-detail-value">
-                Etapa {{ req.fluxoDestinado.etapaAtualNumero }} de {{ req.fluxoDestinado.totalEtapas }}
-              </strong>
+              <span class="wf-detail-label">Andamento</span>
+              <strong class="wf-detail-value" data-testid="resumo-andamento">{{ resumoDoAndamento(req) }}</strong>
             </div>
-          </div>
-
-          <div class="wf-progress-track">
-            <div
-              class="wf-progress-fill"
-              [style.width.%]="getWorkflowProgress(req)"
-            ></div>
           </div>
 
           @if (canOpenWorkflowEditor(req) || canAccessAudit()) {
@@ -841,6 +832,9 @@
           }
         </div>
 
+        <!-- Andamento das aprovações (#198): o mesmo componente da tela do aprovador -->
+        <app-progresso-aprovacao [fluxo]="req.fluxoDestinado" [status]="req.status" [desde]="req.dataAtualizacao" />
+
         <!-- Trilha de Aprovação das Etapas do Fluxo -->
         <div class="workflow-timeline-section">
           <div class="timeline-header">
@@ -863,56 +857,15 @@
               <p class="timeline-subheading">Não foi possível carregar a trilha.</p>
               <button type="button" class="btn-header-outline" (click)="loadTrail(req.id)">Tentar novamente</button>
             </div>
-          } @else if (trailSteps().length === 0) {
+          } @else if (trailRawBlocks().length === 0) {
             <p class="timeline-subheading">Nenhum evento registrado na trilha.</p>
+          } @else {
+            <app-audit-trail-graph
+              [elos]="trailRawBlocks()"
+              mode="compact"
+              [showHeader]="false"
+            />
           }
-          <div class="timeline-stepper-vertical">
-            @for (step of trailSteps(); track step.numero) {
-              <div
-                class="timeline-step-item"
-                [class.is-done]="step.status === 'CONCLUIDA'"
-                [class.is-current]="step.status === 'EM_ANALISE' || step.status === 'AJUSTE'"
-                [class.is-reject]="step.status === 'REJEITADA'"
-              >
-                <div class="step-indicator-wrapper">
-                  <div class="step-indicator-badge">
-                    <span class="material-symbols-rounded indicator-icon">{{ getStepStatusIcon(step) }}</span>
-                  </div>
-                  @if (!$last) {
-                    <div class="step-connector-line"></div>
-                  }
-                </div>
-
-                <div class="step-card-content">
-                  <div class="step-card-header">
-                    <div class="step-title-group">
-                      <span class="step-stage-badge">Etapa {{ step.numero }}</span>
-                      <strong class="step-stage-name">{{ step.nome }}</strong>
-                    </div>
-                    @if (step.dataHora) {
-                      <span class="step-timestamp">{{ step.dataHora }}</span>
-                    }
-                  </div>
-
-                  <div class="step-role-row">
-                    <span class="material-symbols-rounded role-icon">person</span>
-                    <span class="role-text">{{ step.papel }}</span>
-                    @if (step.responsavelNome) {
-                      <span class="role-separator">·</span>
-                      <strong class="role-assignee">{{ step.responsavelNome }}</strong>
-                    }
-                  </div>
-
-                  @if (step.comentario) {
-                    <div class="step-comment-box" [class.comment-adjust]="step.status === 'AJUSTE'">
-                      <span class="material-symbols-rounded comment-quote-icon">format_quote</span>
-                      <p class="comment-text">{{ step.comentario }}</p>
-                    </div>
-                  }
-                </div>
-              </div>
-            }
-          </div>
         </div>
 
         <!-- Justificativa da Solicitação -->
@@ -994,6 +947,17 @@
             <button type="button" class="btn-drawer-edit" (click)="openEditModal(req)">
               <span class="material-symbols-rounded">edit</span>
               <span>Editar Solicitação</span>
+            </button>
+          }
+          @if (canRepeatSelected()) {
+            <button
+              type="button"
+              class="btn-drawer-edit"
+              data-testid="btn-pedir-novamente"
+              (click)="pedirNovamente(req)"
+            >
+              <span class="material-symbols-rounded" aria-hidden="true">replay</span>
+              <span>Pedir novamente</span>
             </button>
           }
         }
@@ -1175,8 +1139,15 @@
             <span class="material-symbols-rounded">post_add</span>
           </div>
           <div>
-            <h3 id="modal-create-title">Nova solicitação</h3>
-            <p class="create-sub">Preencha os dados e envie. O pedido segue para aprovação.</p>
+            @if (pedidoDeOrigem(); as origem) {
+              <h3 id="modal-create-title">Pedir novamente</h3>
+              <p class="create-sub" data-testid="origem-pedido">
+                Com base no pedido {{ origem.codigoAnterior }}. Informe o valor e a justificativa desta vez.
+              </p>
+            } @else {
+              <h3 id="modal-create-title">Nova solicitação</h3>
+              <p class="create-sub">Preencha os dados e envie. O pedido segue para aprovação.</p>
+            }
           </div>
         </div>
         <button type="button" class="btn-close-sm" (click)="closeCreateModal()" aria-label="Fechar">
@@ -1288,6 +1259,27 @@
                 } @else {
                   <span class="field-hint">Registrada junto com o pedido, para os aprovadores lerem.</span>
                 }
+              }
+              @if (pedidoDeOrigem()?.justificativaAnterior; as anterior) {
+                <div class="approval-preview" data-testid="justificativa-anterior">
+                  <span class="material-symbols-rounded" aria-hidden="true">history</span>
+                  <div>
+                    <strong>Justificativa do pedido anterior</strong>
+                    <p>{{ anterior }}</p>
+                  </div>
+                </div>
+              }
+              @if (janelaDoPedido(); as janela) {
+                <div class="approval-preview is-warning" data-testid="aviso-fracionamento" role="status">
+                  <span class="material-symbols-rounded" aria-hidden="true">calendar_month</span>
+                  <div>
+                    <strong>
+                      {{ janela.quantidade }} {{ janela.quantidade === 1 ? 'pedido' : 'pedidos' }} neste centro e
+                      categoria nos últimos 30 dias, somando {{ janela.soma | currency }}
+                    </strong>
+                    <p>Se a soma com este pedido passar do limite, ele sobe para um nível acima. A conferência é feita ao enviar.</p>
+                  </div>
+                </div>
               }
             </div>
           </div>

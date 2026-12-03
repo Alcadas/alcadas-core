@@ -2,10 +2,12 @@ import { Component, OnDestroy, OnInit, computed, inject, signal } from '@angular
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Subscription } from 'rxjs';
+import { EloAuditoriaDto } from '@alcadas-core/models';
 import {
   PageHeaderComponent,
   PageHeaderTab,
 } from '../../shared/components/page-header/page-header.component';
+import { AuditTrailGraphComponent } from '../../shared/components/audit-trail-graph/audit-trail-graph.component';
 import { RightDrawerComponent } from '../../shared/components/right-drawer/right-drawer.component';
 import {
   DigitalSignatureModalComponent,
@@ -15,6 +17,8 @@ import { RequestsService } from '../requests/services/requests.service';
 import { RequestItem, RequestPriority, RequestStatus } from '../requests/requests.models';
 import { AuthService } from '../../core/auth/auth.service';
 import { SettingsService } from '../settings/services/settings.service';
+import { ProgressoAprovacaoComponent } from '../../shared/components/progresso-aprovacao/progresso-aprovacao.component';
+import { montarProgresso } from '../../shared/components/progresso-aprovacao/progresso-aprovacao';
 
 export type ApprovalsTab = 'pendentes' | 'ajustes' | 'aprovadas' | 'todas';
 
@@ -64,6 +68,8 @@ export const APPROVAL_STATUS_GROUPS: ApprovalStatusGroupConfig[] = [
     CommonModule,
     FormsModule,
     PageHeaderComponent,
+    ProgressoAprovacaoComponent,
+    AuditTrailGraphComponent,
     RightDrawerComponent,
     DigitalSignatureModalComponent,
   ],
@@ -623,6 +629,23 @@ export class ApprovalsComponent implements OnInit, OnDestroy {
     return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
   }
 
+  getSignerName(req: RequestItem): string | null {
+    if (req.status !== 'APROVADA') return null;
+    const etapas = req.fluxoDestinado?.etapas ?? [];
+    for (let i = etapas.length - 1; i >= 0; i--) {
+      if (etapas[i].assinatura?.signatario) return etapas[i].assinatura!.signatario;
+      if (etapas[i].status === 'CONCLUIDA' && etapas[i].responsavelNome) {
+        return etapas[i].responsavelNome!;
+      }
+    }
+    return req.aprovadoPorNome || null;
+  }
+
+  /** "Aprovação 1 de 3", sem contar a Submissão como etapa (#198). */
+  resumoDoAndamento(req: RequestItem): string {
+    return montarProgresso(req.fluxoDestinado, req.status).resumo;
+  }
+
   getWorkflowProgress(req: RequestItem): number {
     if (req.status === 'APROVADA') return 100;
     const total = Math.max(1, req.fluxoDestinado?.totalEtapas || 1);
@@ -747,9 +770,32 @@ export class ApprovalsComponent implements OnInit, OnDestroy {
   }
 
   // Visualização no Drawer
+  readonly detailTrailBlocks = signal<EloAuditoriaDto[]>([]);
+  readonly detailTrailState = signal<'carregando' | 'pronto' | 'erro'>('pronto');
+
   openDetailDrawer(req: RequestItem): void {
     this.selectedRequest.set(req);
     this.isDetailDrawerOpen.set(true);
+    this.loadDetailTrail(req.id);
+  }
+
+  loadDetailTrail(id: string): void {
+    if (typeof this.requestsService.loadRawTrail !== 'function') {
+      this.detailTrailBlocks.set([]);
+      this.detailTrailState.set('pronto');
+      return;
+    }
+    this.detailTrailState.set('carregando');
+    this.requestsService.loadRawTrail(id).subscribe({
+      next: (elos) => {
+        this.detailTrailBlocks.set(elos);
+        this.detailTrailState.set('pronto');
+      },
+      error: () => {
+        this.detailTrailBlocks.set([]);
+        this.detailTrailState.set('erro');
+      },
+    });
   }
 
   closeDetailDrawer(): void {

@@ -216,6 +216,30 @@ describe('SolicitacoesService', () => {
       expect(result.origemFluxo).toBe('CATEGORIA');
     });
 
+    it.each([50, 2500, 20000])(
+      'CA-02.2 (#194): regra sem nós com 4 etapas segue a faixa de valor (R$ %s), igual à prévia',
+      async (valor) => {
+        fluxos.push({
+          id: 'ALC-LEGADO',
+          title: 'Material legado',
+          status: 'ACTIVE',
+          category: 'MATERIAL_ESCRITORIO',
+          steps: [{}, {}, {}, {}],
+        } as (typeof fluxos)[number]);
+        try {
+          const dto = { centroCustoId: 'CC-01', valor, categoria: 'MATERIAL_ESCRITORIO' } as CriarSolicitacaoDto;
+
+          const result = await comFluxos.criarSolicitacao(dto, 'tenant-123', 'user-456');
+
+          expect(result.fluxoId).toBe('ALC-LEGADO');
+          expect(result.totalEtapas).toBe(valor > 5000 ? 3 : valor > 1000 ? 2 : 1);
+          expect(previaDeAprovadores(valor, 4)).toHaveLength(result.totalEtapas);
+        } finally {
+          fluxos.pop();
+        }
+      },
+    );
+
     it('com dois fluxos na categoria, vale o do centro de custo da solicitação', async () => {
       const dto = { centroCustoId: 'CC-RH-103', valor: 1500, categoria: 'EQUIPAMENTOS' } as CriarSolicitacaoDto;
 

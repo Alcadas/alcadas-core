@@ -627,7 +627,32 @@ export class RequestsService {
       .pipe(
         map((resposta) => paraRequestItem(resposta, this.contexto())),
         tap((atualizada) => {
-          this._requests.update((lista) => lista.map((item) => (item.id === atualizada.id ? atualizada : item)));
+          this._requests.update((lista) =>
+            lista.map((item) => {
+              if (item.id !== atualizada.id) return item;
+              if (acao !== 'aprovar') return atualizada;
+              // Preserva rubrica/signatário capturados no modal de assinatura antes do retorno da API.
+              const etapasPreservadas = atualizada.fluxoDestinado.etapas.map((etapa, idx) => {
+                const anterior = item.fluxoDestinado.etapas[idx];
+                return anterior?.assinatura
+                  ? {
+                      ...etapa,
+                      responsavelNome: anterior.responsavelNome ?? etapa.responsavelNome,
+                      assinatura: anterior.assinatura,
+                      comentario: anterior.comentario ?? etapa.comentario,
+                    }
+                  : etapa;
+              });
+              return {
+                ...atualizada,
+                aprovadoPorNome: item.aprovadoPorNome ?? atualizada.aprovadoPorNome,
+                fluxoDestinado: {
+                  ...atualizada.fluxoDestinado,
+                  etapas: etapasPreservadas,
+                },
+              };
+            }),
+          );
           salvarRequestsNoStorage(this._requests());
         }),
       );
@@ -1186,6 +1211,7 @@ export class RequestsService {
           status: 'APROVADA' as const,
           statusLabel: 'Aprovada',
           statusIcon: 'check_circle',
+          aprovadoPorNome: signatario,
           versao: req.versao + 1,
           dataAtualizacao: nowIso,
           fluxoDestinado: {
