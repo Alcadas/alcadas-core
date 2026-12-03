@@ -24,6 +24,8 @@ import {
 } from './requests.models';
 import { RequestsService } from './services/requests.service';
 import { valorPorExtenso } from './valor-por-extenso';
+import { ProgressoAprovacaoComponent } from '../../shared/components/progresso-aprovacao/progresso-aprovacao.component';
+import { montarProgresso } from '../../shared/components/progresso-aprovacao/progresso-aprovacao';
 
 export type RequestTab = 'todas' | 'pendentes' | 'aprovadas' | 'ajustes' | 'rejeitadas';
 export type RequestSort = 'recentes' | 'maior_valor' | 'menor_valor';
@@ -87,7 +89,13 @@ const MENSAGEM_DE_SUCESSO: Record<DecisionAction, string> = {
 @Component({
   selector: 'app-requests',
   standalone: true,
-  imports: [CommonModule, FormsModule, DialogModalComponent, PageHeaderComponent],
+  imports: [
+    CommonModule,
+    FormsModule,
+    DialogModalComponent,
+    PageHeaderComponent,
+    ProgressoAprovacaoComponent,
+  ],
   templateUrl: './requests.component.html',
   styleUrl: './requests.component.scss',
 })
@@ -652,6 +660,11 @@ export class RequestsComponent implements OnInit, OnDestroy {
     const parts = (name || 'US').trim().split(/\s+/);
     if (parts.length === 1) return parts[0].substring(0, 2).toUpperCase();
     return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+  }
+
+  /** "Aprovação 1 de 3", sem contar a Submissão como etapa (#198). */
+  resumoDoAndamento(req: RequestItem): string {
+    return montarProgresso(req.fluxoDestinado, req.status).resumo;
   }
 
   getWorkflowProgress(req: RequestItem): number {
