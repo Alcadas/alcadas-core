@@ -66,181 +66,186 @@
       </div>
     </section>
 
-    <!-- 1. Indicadores Principais (KPIs Suaves e Diretos) -->
-    <section class="dashboard-kpis-grid" aria-label="Indicadores principais">
-      <!-- KPI 1: Comprometido -->
-      <article class="dash-kpi-card">
-        <div class="kpi-top">
-          <span class="kpi-tag tag-primary">Orçamento</span>
-          <span class="material-symbols-rounded kpi-icon text-primary">payments</span>
-        </div>
-        <div class="kpi-body">
-          <strong class="kpi-value">R$ {{ (usedBudget() / 1000) | number:'1.1-1' }}k</strong>
-          <span class="kpi-sub">{{ budgetPercentage() }}% da dotação autorizada</span>
-        </div>
-        <div class="kpi-progress">
-          <div class="progress-bar">
-            <div class="progress-fill fill-primary" [style.width.%]="budgetPercentage()"></div>
+    @if (!mostrarPainelDoSolicitante()) {
+      <!-- 1. Indicadores Principais (KPIs Suaves e Diretos) -->
+      <section class="dashboard-kpis-grid" aria-label="Indicadores principais">
+        <!-- KPI 1: Comprometido -->
+        <article class="dash-kpi-card">
+          <div class="kpi-top">
+            <span class="kpi-tag tag-primary">Orçamento</span>
+            <span class="material-symbols-rounded kpi-icon text-primary">payments</span>
           </div>
-        </div>
-      </article>
-
-      <!-- KPI 2: Aguardando Deliberação (clicável) -->
-      <article
-        class="dash-kpi-card is-clickable"
-        data-testid="kpi-pendentes"
-        role="button"
-        tabindex="0"
-        [class.highlight-alert]="requestsService.stats().pendentes > 0"
-        (click)="goToPendingFromKpi()"
-        (keydown.enter)="goToPendingFromKpi()"
-        (keydown.space)="goToPendingFromKpi()"
-      >
-        <div class="kpi-top">
-          <span class="kpi-tag" [ngClass]="requestsService.stats().pendentes > 0 ? 'tag-warning' : 'tag-neutral'">
-            {{ requestsService.stats().pendentes > 0 ? 'Pendente' : 'Em Dia' }}
-          </span>
-          <span class="material-symbols-rounded kpi-icon" [class.text-warning]="requestsService.stats().pendentes > 0">
-            hourglass_top
-          </span>
-        </div>
-        <div class="kpi-body">
-          <strong class="kpi-value" [class.text-warning]="requestsService.stats().pendentes > 0">
-            {{ requestsService.stats().pendentes }}
-          </strong>
-          <span class="kpi-sub">
-            {{ requestsService.stats().pendentes > 0 ? 'aguardando decisão na fila' : 'Nenhuma pendência ativa' }}
-          </span>
-        </div>
-        <div class="kpi-meta-badge">
-          <span>{{ requestsService.stats().ajustes }} em ajuste</span>
-        </div>
-      </article>
-
-      <!-- KPI 3: Total de Pedidos Processados (clicável) -->
-      <article
-        class="dash-kpi-card is-clickable"
-        data-testid="kpi-processadas"
-        role="button"
-        tabindex="0"
-        (click)="goToRequests('APROVADA')"
-        (keydown.enter)="goToRequests('APROVADA')"
-        (keydown.space)="goToRequests('APROVADA')"
-      >
-        <div class="kpi-top">
-          <span class="kpi-tag tag-success">Processadas</span>
-          <span class="material-symbols-rounded kpi-icon text-success">verified</span>
-        </div>
-        <div class="kpi-body">
-          <strong class="kpi-value">{{ requestsService.stats().total }}</strong>
-          <span class="kpi-sub">{{ requestsService.stats().aprovadas }} solicitações aprovadas</span>
-        </div>
-        <div class="kpi-meta-badge">
-          <span class="text-success">{{ requestsService.stats().rejeitadas }} recusadas</span>
-        </div>
-      </article>
-
-      <!-- KPI 4: Governança e Integridade (clicável se autorizado) -->
-      <article
-        class="dash-kpi-card"
-        [class.is-clickable]="podeVerFluxos()"
-        [attr.role]="podeVerFluxos() ? 'button' : null"
-        [attr.tabindex]="podeVerFluxos() ? 0 : null"
-        (click)="goToGovernanceFromKpi()"
-        (keydown.enter)="goToGovernanceFromKpi()"
-        (keydown.space)="goToGovernanceFromKpi()"
-      >
-        <div class="kpi-top">
-          <span class="kpi-tag tag-purple">Governança</span>
-          <span class="material-symbols-rounded kpi-icon text-purple">security</span>
-        </div>
-        <div class="kpi-body">
-          <strong class="kpi-value">100%</strong>
-          <span class="kpi-sub">Registros verificados e íntegros</span>
-        </div>
-        <div class="kpi-meta-badge">
-          <span>{{ limitsService.filteredRules().length }} fluxos configurados</span>
-        </div>
-      </article>
-    </section>
-
-    <!-- 2. Visão Analítica Dividida: Gráfico de Solicitações (2fr) + Consumo por Departamento (1fr) -->
-    <section class="bottom-split-grid">
-      <!-- Coluna Esquerda: Gráfico de Barras Shadcn UI com Linha na Média Aceita -->
-      <div class="chart-main-column">
-        <app-request-bar-chart
-          [data]="chartRequests()"
-          [acceptedAverage]="45000"
-        ></app-request-bar-chart>
-      </div>
-
-      <!-- Coluna Direita: Consumo Orçamentário Segmentado por Departamento -->
-      <section class="usage-card">
-        <div class="usage-header">
-          <div class="usage-title-wrap">
-            <span class="plan-badge">Consumo por Centro</span>
-            <h2 class="usage-title">Departamentos</h2>
-            <p class="usage-subtitle">
-              <strong>R$ {{ usedBudget() | number:'1.0-0' }}</strong> de R$ {{ totalBudget() | number:'1.0-0' }}
-            </p>
+          <div class="kpi-body">
+            <strong class="kpi-value">R$ {{ (usedBudget() / 1000) | number:'1.1-1' }}k</strong>
+            <span class="kpi-sub">{{ budgetPercentage() }}% da dotação autorizada</span>
           </div>
-
-          <div class="period-toggle">
-            <button
-              type="button"
-              class="toggle-btn"
-              [class.active]="selectedPeriod() === 'dia'"
-              (click)="setPeriod('dia')"
-            >
-              Dia
-            </button>
-            <button
-              type="button"
-              class="toggle-btn"
-              [class.active]="selectedPeriod() === 'semana'"
-              (click)="setPeriod('semana')"
-            >
-              Sem
-            </button>
-            <button
-              type="button"
-              class="toggle-btn"
-              [class.active]="selectedPeriod() === 'mes'"
-              (click)="setPeriod('mes')"
-            >
-              Mês
-            </button>
-          </div>
-        </div>
-
-        <!-- Barra Multicor Segmentada -->
-        <div class="segmented-progress-bar">
-          @for (segment of budgetSegments(); track segment.name) {
-            <div
-              class="segment-bar"
-              [style.width.%]="segment.percentage"
-              [style.background-color]="segment.color"
-              [title]="segment.name + ': ' + segment.valueFormatted + ' (' + segment.percentage + '%)'"
-            ></div>
-          }
-        </div>
-
-        <!-- Lista Limpa e Suave dos Departamentos -->
-        <div class="dept-budget-list">
-          @for (segment of budgetSegments(); track segment.name) {
-            <div class="dept-budget-row">
-              <div class="dept-row-left">
-                <span class="legend-dot" [style.background-color]="segment.color"></span>
-                <span class="dept-row-name">{{ segment.name }}</span>
-              </div>
-              <div class="dept-row-right">
-                <strong class="dept-row-val">{{ segment.valueFormatted }}</strong>
-                <span class="dept-row-pct">({{ segment.percentage }}%)</span>
-              </div>
+          <div class="kpi-progress">
+            <div class="progress-bar">
+              <div class="progress-fill fill-primary" [style.width.%]="budgetPercentage()"></div>
             </div>
-          }
-        </div>
+          </div>
+        </article>
+
+        <!-- KPI 2: Aguardando Deliberação (clicável) -->
+        <article
+          class="dash-kpi-card is-clickable"
+          data-testid="kpi-pendentes"
+          role="button"
+          tabindex="0"
+          [class.highlight-alert]="requestsService.stats().pendentes > 0"
+          (click)="goToPendingFromKpi()"
+          (keydown.enter)="goToPendingFromKpi()"
+          (keydown.space)="goToPendingFromKpi()"
+        >
+          <div class="kpi-top">
+            <span class="kpi-tag" [ngClass]="requestsService.stats().pendentes > 0 ? 'tag-warning' : 'tag-neutral'">
+              {{ requestsService.stats().pendentes > 0 ? 'Pendente' : 'Em Dia' }}
+            </span>
+            <span class="material-symbols-rounded kpi-icon" [class.text-warning]="requestsService.stats().pendentes > 0">
+              hourglass_top
+            </span>
+          </div>
+          <div class="kpi-body">
+            <strong class="kpi-value" [class.text-warning]="requestsService.stats().pendentes > 0">
+              {{ requestsService.stats().pendentes }}
+            </strong>
+            <span class="kpi-sub">
+              {{ requestsService.stats().pendentes > 0 ? 'aguardando decisão na fila' : 'Nenhuma pendência ativa' }}
+            </span>
+          </div>
+          <div class="kpi-meta-badge">
+            <span>{{ requestsService.stats().ajustes }} em ajuste</span>
+          </div>
+        </article>
+
+        <!-- KPI 3: Total de Pedidos Processados (clicável) -->
+        <article
+          class="dash-kpi-card is-clickable"
+          data-testid="kpi-processadas"
+          role="button"
+          tabindex="0"
+          (click)="goToRequests('APROVADA')"
+          (keydown.enter)="goToRequests('APROVADA')"
+          (keydown.space)="goToRequests('APROVADA')"
+        >
+          <div class="kpi-top">
+            <span class="kpi-tag tag-success">Processadas</span>
+            <span class="material-symbols-rounded kpi-icon text-success">verified</span>
+          </div>
+          <div class="kpi-body">
+            <strong class="kpi-value">{{ requestsService.stats().total }}</strong>
+            <span class="kpi-sub">{{ requestsService.stats().aprovadas }} solicitações aprovadas</span>
+          </div>
+          <div class="kpi-meta-badge">
+            <span class="text-success">{{ requestsService.stats().rejeitadas }} recusadas</span>
+          </div>
+        </article>
+
+        <!-- KPI 4: Governança e Integridade (clicável se autorizado) -->
+        <article
+          class="dash-kpi-card"
+          [class.is-clickable]="podeVerFluxos()"
+          [attr.role]="podeVerFluxos() ? 'button' : null"
+          [attr.tabindex]="podeVerFluxos() ? 0 : null"
+          (click)="goToGovernanceFromKpi()"
+          (keydown.enter)="goToGovernanceFromKpi()"
+          (keydown.space)="goToGovernanceFromKpi()"
+        >
+          <div class="kpi-top">
+            <span class="kpi-tag tag-purple">Governança</span>
+            <span class="material-symbols-rounded kpi-icon text-purple">security</span>
+          </div>
+          <div class="kpi-body">
+            <strong class="kpi-value">100%</strong>
+            <span class="kpi-sub">Registros verificados e íntegros</span>
+          </div>
+          <div class="kpi-meta-badge">
+            <span>{{ limitsService.filteredRules().length }} fluxos configurados</span>
+          </div>
+        </article>
       </section>
-    </section>
+
+      <!-- 2. Visão Analítica Dividida: Gráfico de Solicitações (2fr) + Consumo por Departamento (1fr) -->
+      <section class="bottom-split-grid">
+        <!-- Coluna Esquerda: Gráfico de Barras Shadcn UI com Linha na Média Aceita -->
+        <div class="chart-main-column">
+          <app-request-bar-chart
+            [data]="chartRequests()"
+            [acceptedAverage]="45000"
+          ></app-request-bar-chart>
+        </div>
+
+        <!-- Coluna Direita: Consumo Orçamentário Segmentado por Departamento -->
+        <section class="usage-card">
+          <div class="usage-header">
+            <div class="usage-title-wrap">
+              <span class="plan-badge">Consumo por Centro</span>
+              <h2 class="usage-title">Departamentos</h2>
+              <p class="usage-subtitle">
+                <strong>R$ {{ usedBudget() | number:'1.0-0' }}</strong> de R$ {{ totalBudget() | number:'1.0-0' }}
+              </p>
+            </div>
+
+            <div class="period-toggle">
+              <button
+                type="button"
+                class="toggle-btn"
+                [class.active]="selectedPeriod() === 'dia'"
+                (click)="setPeriod('dia')"
+              >
+                Dia
+              </button>
+              <button
+                type="button"
+                class="toggle-btn"
+                [class.active]="selectedPeriod() === 'semana'"
+                (click)="setPeriod('semana')"
+              >
+                Sem
+              </button>
+              <button
+                type="button"
+                class="toggle-btn"
+                [class.active]="selectedPeriod() === 'mes'"
+                (click)="setPeriod('mes')"
+              >
+                Mês
+              </button>
+            </div>
+          </div>
+
+          <!-- Barra Multicor Segmentada -->
+          <div class="segmented-progress-bar">
+            @for (segment of budgetSegments(); track segment.name) {
+              <div
+                class="segment-bar"
+                [style.width.%]="segment.percentage"
+                [style.background-color]="segment.color"
+                [title]="segment.name + ': ' + segment.valueFormatted + ' (' + segment.percentage + '%)'"
+              ></div>
+            }
+          </div>
+
+          <!-- Lista Limpa e Suave dos Departamentos -->
+          <div class="dept-budget-list">
+            @for (segment of budgetSegments(); track segment.name) {
+              <div class="dept-budget-row">
+                <div class="dept-row-left">
+                  <span class="legend-dot" [style.background-color]="segment.color"></span>
+                  <span class="dept-row-name">{{ segment.name }}</span>
+                </div>
+                <div class="dept-row-right">
+                  <strong class="dept-row-val">{{ segment.valueFormatted }}</strong>
+                  <span class="dept-row-pct">({{ segment.percentage }}%)</span>
+                </div>
+              </div>
+            }
+          </div>
+        </section>
+      </section>
+    } @else {
+      <!-- Quem só solicita vê os próprios pedidos, sem orçamento nem auditoria (#200) -->
+      <app-painel-solicitante />
+    }
   </div>
 }

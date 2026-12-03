@@ -10,6 +10,7 @@ import {
 import { RequestsService } from '../requests/services/requests.service';
 import { SettingsService } from '../settings/services/settings.service';
 import { LimitsService } from '../limits/services/limits.service';
+import { PainelSolicitanteComponent } from './components/painel-solicitante/painel-solicitante.component';
 
 export interface QuickActionCard {
   id: string;
@@ -48,7 +49,7 @@ export interface ApprovalRequest {
 @Component({
   selector: 'app-dashboard',
   standalone: true,
-  imports: [CommonModule, PageHeaderComponent, RequestBarChartComponent],
+  imports: [CommonModule, PageHeaderComponent, RequestBarChartComponent, PainelSolicitanteComponent],
   templateUrl: './dashboard.component.html',
   styleUrl: './dashboard.component.scss',
 })
@@ -75,6 +76,11 @@ export class DashboardComponent {
   );
   readonly podeCriarSolicitacao = computed(() =>
     this.settingsService.canCurrentUserAccessUrl('/solicitacoes'),
+  );
+
+  /** Quem só solicita (não aprova) vê o painel dos próprios pedidos, sem gestão (#200). */
+  readonly mostrarPainelDoSolicitante = computed(
+    () => this.podeCriarSolicitacao() && !this.podeVerAprovacoes(),
   );
 
   readonly podeVerFluxos = computed(() =>

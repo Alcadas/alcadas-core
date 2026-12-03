@@ -1,0 +1,159 @@
+// Painel do solicitante (#200): três blocos lado a lado; empilhados em telas estreitas.
+:host {
+  display: block;
+}
+
+.painel-estado {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 2.5rem 1rem;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  background: #fff;
+  color: #475569;
+  text-align: center;
+
+  p {
+    margin: 0;
+  }
+}
+
+.blocos {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+  gap: 1rem;
+}
+
+.bloco {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  background: #fff;
+  padding: 1rem;
+  min-width: 0;
+}
+
+.bloco-acao {
+  border-color: #fcd34d;
+  background: #fffbeb;
+}
+
+.bloco-titulo {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0 0 0.25rem;
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: #0f172a;
+
+  .material-symbols-rounded {
+    font-size: 20px;
+    color: var(--color-primary, #644ef3);
+  }
+}
+
+.bloco-contagem {
+  margin-left: auto;
+  min-width: 1.5rem;
+  padding: 0.05rem 0.45rem;
+  border-radius: 999px;
+  background: #f1f5f9;
+  font-size: 0.75rem;
+  text-align: center;
+}
+
+.bloco-vazio {
+  margin: 0;
+  font-size: 0.82rem;
+  color: #94a3b8;
+}
+
+.pedido {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  padding: 0.65rem 0.75rem;
+  border-radius: 10px;
+  border: 1px solid #e2e8f0;
+  background: #fff;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+  width: 100%;
+}
+
+.pedido-link {
+  cursor: pointer;
+
+  &:hover,
+  &:focus-visible {
+    border-color: var(--color-primary, #644ef3);
+  }
+}
+
+.pedido-linha {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.pedido-titulo {
+  font-size: 0.85rem;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pedido-valor {
+  font-size: 0.82rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.pedido-meta {
+  font-size: 0.75rem;
+  color: #64748b;
+}
+
+.pedido-motivo {
+  margin: 0;
+  padding: 0.4rem 0.55rem;
+  border-radius: 8px;
+  background: #fef3c7;
+  color: #78350f;
+  font-size: 0.8rem;
+}
+
+.btn-corrigir {
+  border: 0;
+  border-radius: 8px;
+  padding: 0.35rem 0.7rem;
+  background: #f59e0b;
+  color: #fff;
+  font-weight: 600;
+  font-size: 0.78rem;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.selo {
+  font-size: 0.7rem;
+  font-weight: 600;
+  border-radius: 999px;
+  padding: 0.1rem 0.5rem;
+  background: #fee2e2;
+  color: #991b1b;
+  white-space: nowrap;
+}
+
+.selo-ok {
+  background: #dcfce7;
+  color: #166534;
+}
