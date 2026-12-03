@@ -59,6 +59,13 @@ O CI (`.github/workflows/ci.yml`) roda estas etapas, e todas precisam passar:
 - **Status:** só a `MaquinaEstadosService` muda o `status` de uma solicitação (ADR-005). Toda transição grava um elo na trilha SHA-256.
 - **Firestore sem emulador:** fora do emulador, o `FirestoreService` usa um store em memória e registra o fallback em DEBUG. Os unitários dependem disso.
 - **Orçamento de estilo:** o `anyComponentStyle` avisa em 36 kB e falha em 64 kB. O `rules-catalog.component.scss` está perto de 58 kB.
+- **Centro de custo:** `POST /solicitacoes` e a troca de centro no T05 exigem um documento em `tenants/{tenantId}/cost_centers` que não esteja inativo (`#169`). Nos testes e2e, não invente IDs. Use `criarCentroDeCustoIsolado()` (`apps/api-e2e/src/support/centros-de-custo.ts`) quando precisar de uma janela de risco só sua.
+- **Telas públicas:** `/` é a landing, e só as rotas internas levam ao `/login`. O botão do login se chama "Entrar"; nos testes, use `getByRole('button', { name: 'Entrar', exact: true })`, porque existe "Entrar como Desenvolvedor" (`#170`). No primeiro login aparece o boas-vindas, que fecha em "Explorar sozinho".
+- **Moeda e números:** o app registra o locale `pt-BR` (`LOCALE_ID` e `DEFAULT_CURRENCY_CODE = 'BRL'`), e o Jest transforma `@angular/common/locales/` (`#165`). Use os pipes `currency`/`number` em vez de formatar à mão.
+- **`api-e2e` local:**
+    - o `global-teardown` chama `killPort(3000)`, então a API que você deixou rodando morre no fim da suíte;
+    - num emulador antigo, a janela de fracionamento de `cc-startop-01` acumula pedidos de várias execuções, e o N1 passa a receber `403`;
+    - para conferir, rode como o CI, com `emulators:exec` e emuladores novos.
 
 ## Mapa rápido
 
@@ -79,3 +86,11 @@ O CI (`.github/workflows/ci.yml`) roda estas etapas, e todas precisam passar:
     - RBAC dos fluxos (`#152`) e domínios de produção (`#153`).
     - T05 só pelo autor (`#154`).
     - Contrato OpenAPI v0.4.0 no `alcadas-docs`.
+    - Conferência com o app rodando (emuladores, seed, API e web), que corrigiu:
+        - `GET /saas/tenants` chamado só pelo `SUPER_USER` (`#163`);
+        - locale `pt-BR` (`#165`);
+        - atalhos do dashboard por papel (`#167`);
+        - centro de custo inexistente recusado (`#169`);
+        - `web-e2e` acompanhando a landing e o novo login (`#170`);
+        - etapa de solicitação finalizada (`#173`).
+    - O registro de bugs fica no `alcadas-docs` (`docs/testes/registro-bugs.md`, BUG-010 a BUG-015), com o contrato v0.4.1.
