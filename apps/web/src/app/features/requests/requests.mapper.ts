@@ -259,7 +259,7 @@ export function fluxoDaAlcada(
       {
         numero: 2,
         nome: nivel ? `Decisão ${nivel.level}` : 'Decisão',
-        papel: nivel?.roleTitle || nivel?.approverRole || 'Aprovador',
+        papel: nivel?.roleTitle || (nivel?.approverRole ? rotuloDoPapel(nivel.approverRole) : 'Aprovador'),
         status: decisao.status,
       },
     ],
