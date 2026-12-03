@@ -18,12 +18,21 @@ describe('requests.mapper', () => {
       titulo: 'Manutenção do aparelho de raio-x da unidade Centro',
       categoriaLabel: 'Serviços de Terceiros',
       centroCustoNome: 'Clínica Centro',
-      departamento: 'CC-CENTRO',
+      departamento: '',
       status: 'PENDENTE',
       statusLabel: 'Em análise',
       versao: 1,
       solicitante: { id: 'ana', nome: 'Você' },
     });
+  });
+
+  it('#180: mostra o departamento do centro de custo, nunca o código', () => {
+    const comDepartamento = {
+      ...contexto,
+      centrosDeCusto: [{ id: 'cc-clinica-centro', code: 'CC-CENTRO', nome: 'Clínica Centro', departamento: 'Operações' }],
+    };
+    expect(paraRequestItem(solicitacaoDaApi(), comDepartamento).departamento).toBe('Operações');
+    expect(paraRequestItem(solicitacaoDaApi(), contexto).departamento).not.toBe('CC-CENTRO');
   });
 
   it('#120: não inventa anexos que a API não enviou', () => {
@@ -76,8 +85,10 @@ describe('requests.mapper', () => {
     ]);
 
     expect(etapas.map((e) => e.nome)).toEqual(['Solicitação criada', 'Rejeição']);
-    expect(etapas[1]).toMatchObject({ status: 'REJEITADA', papel: 'APROVADOR_N2', responsavelNome: 'carlos', comentario: 'Fora do orçamento' });
+    expect(etapas[1]).toMatchObject({ status: 'REJEITADA', papel: 'Gerência', responsavelNome: 'carlos', comentario: 'Fora do orçamento' });
     expect(etapas[0].dataHora).toBeTruthy();
+    // #180: papel pelo nome; a criação sem papel no elo aparece como do solicitante.
+    expect(etapas[0].papel).toBe('Solicitante');
   });
 
   it('usa o catálogo de categorias compartilhado com a API', () => {

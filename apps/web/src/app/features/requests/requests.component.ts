@@ -316,6 +316,33 @@ export class RequestsComponent implements OnInit, OnDestroy {
   readonly isDeciding = signal<boolean>(false);
   readonly motivoMinimo = MOTIVO_MINIMO_DA_DECISAO;
 
+  /**
+   * O que o aprovador pediu para corrigir: o motivo do último pedido de ajuste na trilha. Quando
+   * o próprio motor de regras devolveu o pedido (teto excedido), usa o alerta gravado pela API (#180).
+   */
+  readonly motivoDoAjuste = computed<{ texto: string; autor: string | null } | null>(() => {
+    const solicitacao = this.selectedRequest();
+    if (!solicitacao || solicitacao.status !== 'EM_AJUSTE') return null;
+    const pedido = [...this.trailSteps()]
+      .reverse()
+      .find((etapa) => etapa.status === 'AJUSTE' && etapa.comentario);
+    if (pedido?.comentario) return { texto: pedido.comentario, autor: pedido.papel };
+    if (solicitacao.alertaRisco) return { texto: solicitacao.alertaRisco, autor: null };
+    return null;
+  });
+
+  /** "Corrigir pedido" só para o autor, como a API confere no T05 (#154). */
+  readonly canFixSelected = computed(() => {
+    const solicitacao = this.selectedRequest();
+    const usuario = this.authService.currentUser();
+    return (
+      solicitacao !== null &&
+      solicitacao.status === 'EM_AJUSTE' &&
+      !!usuario?.id &&
+      solicitacao.solicitante.id === usuario.id
+    );
+  });
+
   // Cancelamento pelo autor (T06 / #120)
   readonly isCancelConfirmOpen = signal<boolean>(false);
   readonly cancelMotivo = signal<string>('');

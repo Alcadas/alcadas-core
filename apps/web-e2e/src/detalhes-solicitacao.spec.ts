@@ -87,8 +87,8 @@ test.describe('#120 — Tela de detalhes da solicitação (modal)', () => {
 
     await expect(modal).toContainText(`#${id.toUpperCase()}`);
     await expect(modal.getByRole('button', { name: /Copiar código/ })).toBeVisible();
-    // Rótulos do modal reorganizado no #151: card do fluxo e trilha de auditoria.
-    for (const rotulo of ['Valor', 'Solicitante', 'Categoria', 'Fluxo em Andamento', 'Trilha de Auditoria']) {
+    // Rótulos do modal reorganizado no #151 (card do fluxo) e em linguagem simples no #180 (histórico).
+    for (const rotulo of ['Valor', 'Solicitante', 'Categoria', 'Fluxo em Andamento', 'Histórico do pedido']) {
       await expect(modal).toContainText(rotulo);
     }
     await expect(modal).toContainText(marcador);
@@ -133,5 +133,29 @@ test.describe('#120 — Tela de detalhes da solicitação (modal)', () => {
       tipoEvento: 'REJEICAO',
       payload: { transicao: 'T06', desistencia: true },
     });
+  });
+});
+
+test.describe('#180 — Pedido devolvido para ajuste (US-11)', () => {
+  test('CA-12.3: o autor vê o motivo do aprovador no topo e "Corrigir pedido" abre a edição', async ({
+    page,
+    request,
+  }) => {
+    const marcador = `E2E-AJ-${Date.now()}`;
+    const { id } = await criarSolicitacao(request, marcador, true);
+    await entrar(page);
+
+    const modal = await abrirDetalhes(page, marcador, id);
+
+    const banner = modal.getByTestId('banner-ajuste');
+    await expect(banner).toContainText('O que precisa ser corrigido');
+    await expect(banner).toContainText('Anexar os três orçamentos comparativos');
+    // O papel aparece pelo nome, não pelo código da API (DIRETOR_CFO).
+    await expect(banner).toContainText('Pedido por Diretoria / CFO');
+    await expect(modal).not.toContainText('DIRETOR_CFO');
+    await expect(modal).not.toContainText('SHA-256');
+
+    await banner.getByRole('button', { name: 'Corrigir pedido' }).click();
+    await expect(page.getByRole('dialog', { name: new RegExp(`Editar Solicitação #${id}`, 'i') })).toBeVisible();
   });
 });

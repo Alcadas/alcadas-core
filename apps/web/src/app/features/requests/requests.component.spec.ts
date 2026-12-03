@@ -750,6 +750,80 @@ describe('RequestsComponent', () => {
     });
   });
 
+  describe('pedido devolvido para ajuste (#180, US-11)', () => {
+    function abrirComTrilha(id: string, elos: ReturnType<typeof eloDaApi>[]): void {
+      const item = TestBed.inject(RequestsService).getRequestById(id)!;
+      component.openDetailDrawer(item);
+      http.expectOne(`/api/solicitacoes/${id}/trilha`).flush(elos);
+      fixture.detectChanges();
+    }
+
+    function banner(): HTMLElement | null {
+      return fixture.nativeElement.querySelector('[data-testid="banner-ajuste"]');
+    }
+
+    const pedidoDeAjuste = eloDaApi({
+      sequencia: 2,
+      tipoEvento: 'PEDIDO_AJUSTE',
+      authorId: 'carlos',
+      authorRole: 'APROVADOR_N2',
+      payload: { motivo: 'Anexar os três orçamentos comparativos' },
+    });
+
+    it('CA-12.3: o autor vê o motivo do aprovador no topo e "Corrigir pedido" abre a edição', () => {
+      usuario = { id: 'ana', email: 'ana@startop.test', role: 'SOLICITANTE', tenantId: 'startop' };
+      iniciar();
+      responderCarga();
+      abrirComTrilha('sol-003', [eloDaApi({ sequencia: 1 }), pedidoDeAjuste]);
+
+      expect(banner()?.textContent).toContain('O que precisa ser corrigido');
+      expect(banner()?.textContent).toContain('Anexar os três orçamentos comparativos');
+      expect(banner()?.textContent).toContain('Pedido por Gerência');
+      expect(texto()).not.toContain('APROVADOR_N2');
+
+      banner()!.querySelector<HTMLButtonElement>('.btn-adjust-fix')!.click();
+      fixture.detectChanges();
+      expect(component.isEditModalOpen()).toBe(true);
+      expect(component.editingRequest()?.id).toBe('sol-003');
+    });
+
+    it('CA-12.3: quem não é o autor vê o motivo, mas não o botão de corrigir', () => {
+      iniciar();
+      responderCarga();
+      abrirComTrilha('sol-003', [eloDaApi({ sequencia: 1 }), pedidoDeAjuste]);
+
+      expect(banner()?.textContent).toContain('Anexar os três orçamentos comparativos');
+      expect(banner()?.querySelector('.btn-adjust-fix')).toBeNull();
+    });
+
+    it('sem pedido de ajuste na trilha, usa o alerta gravado pela API (teto excedido)', () => {
+      usuario = { id: 'ana', email: 'ana@startop.test', role: 'SOLICITANTE', tenantId: 'startop' };
+      iniciar();
+      responderCarga([
+        solicitacaoDaApi({
+          id: 'sol-teto',
+          solicitanteId: 'ana',
+          status: 'EM_AJUSTE',
+          alertaRisco: 'Teto de alçada excedido para o fluxo X.',
+        }),
+      ]);
+      abrirComTrilha('sol-teto', [eloDaApi({ sequencia: 1 })]);
+
+      expect(banner()?.textContent).toContain('Teto de alçada excedido para o fluxo X.');
+      expect(banner()?.textContent).not.toContain('Pedido por');
+    });
+
+    it('pedido que não está em ajuste não mostra o banner, e o histórico fala sem jargão', () => {
+      iniciar();
+      responderCarga();
+      abrirComTrilha('sol-001', [eloDaApi({ sequencia: 1 })]);
+
+      expect(banner()).toBeNull();
+      expect(texto()).toContain('Histórico do pedido');
+      expect(texto()).not.toContain('SHA-256');
+    });
+  });
+
   describe('cancelamento pelo autor (T06 / #120)', () => {
     function abrirPorId(id: string): RequestItem {
       const item = TestBed.inject(RequestsService).getRequestById(id)!;

@@ -58,7 +58,11 @@ O CI (`.github/workflows/ci.yml`) roda estas etapas, e todas precisam passar:
 - **Autoria:** ações do solicitante (T05 `PUT /solicitacoes/:id`, T06 `POST /solicitacoes/:id/cancelar`) conferem `solicitacao.solicitanteId === user.userId` no caso de uso, porque o papel sozinho não basta (`#154`).
 - **Status:** só a `MaquinaEstadosService` muda o `status` de uma solicitação (ADR-005). Toda transição grava um elo na trilha SHA-256.
 - **Firestore sem emulador:** fora do emulador, o `FirestoreService` usa um store em memória e registra o fallback em DEBUG. Os unitários dependem disso.
-- **Orçamento de estilo:** o `anyComponentStyle` avisa em 36 kB e falha em 64 kB. O `rules-catalog.component.scss` está perto de 58 kB.
+- **Orçamento de estilo:** o `anyComponentStyle` avisa em 36 kB e falha em 64 kB. O `rules-catalog.component.scss` está perto de 58 kB, e o `requests.component.scss`, perto de 62 kB. Antes de acrescentar estilo, reaproveite classes existentes ou tire regras sem uso.
+- **Regras de alçada no `localStorage`:** o `LimitsService` grava as regras no `localStorage`. Num spec que apaga ou altera regras, limpe o `localStorage` no `beforeEach` e no `afterEach`, senão o teste seguinte herda as regras do anterior.
+- **Animação dos modais:** os modais abrem com `scaleIn` (0,96 → 1). No Playwright, meça largura e posição com `expect.poll`.
+- **Linguagem da tela:** os códigos da API (`APROVADOR_N2`, `CC-TI-01`, `SHA-256`) não aparecem nos rótulos. Use `rotuloDoPapel()` (`core/auth/roles.ts`) e o nome do centro de custo (`#180`).
+- **Pré-aviso de aprovações:** `previaDeAprovadores()` (`libs/shared`) espelha o `totalEtapas` que a API grava. Se mudar a regra na API, mude a lib: o teste de paridade em `solicitacoes.service.spec.ts` falha se as duas se separarem (`#179`).
 - **Centro de custo:** `POST /solicitacoes` e a troca de centro no T05 exigem um documento em `tenants/{tenantId}/cost_centers` que não esteja inativo (`#169`). Nos testes e2e, não invente IDs. Use `criarCentroDeCustoIsolado()` (`apps/api-e2e/src/support/centros-de-custo.ts`) quando precisar de uma janela de risco só sua.
 - **Telas públicas:** `/` é a landing, e só as rotas internas levam ao `/login`. O botão do login se chama "Entrar"; nos testes, use `getByRole('button', { name: 'Entrar', exact: true })`, porque existe "Entrar como Desenvolvedor" (`#170`). No primeiro login aparece o boas-vindas, que fecha em "Explorar sozinho".
 - **Moeda e números:** o app registra o locale `pt-BR` (`LOCALE_ID` e `DEFAULT_CURRENCY_CODE = 'BRL'`), e o Jest transforma `@angular/common/locales/` (`#165`). Use os pipes `currency`/`number` em vez de formatar à mão.
@@ -94,3 +98,8 @@ O CI (`.github/workflows/ci.yml`) roda estas etapas, e todas precisam passar:
         - `web-e2e` acompanhando a landing e o novo login (`#170`);
         - etapa de solicitação finalizada (`#173`).
     - O registro de bugs fica no `alcadas-docs` (`docs/testes/registro-bugs.md`, BUG-010 a BUG-015), com o contrato v0.4.1.
+- **03/12/2026:** primeira leva da simplificação da criação e do acompanhamento, sem mudança na API:
+    - layout de 360 px (`#178`);
+    - formulário sem anexo fictício e sem prioridade, com contador condicional, valor por extenso e pré-aviso de aprovações (`#179`);
+    - motivo do ajuste no topo do detalhe e linguagem simples (`#180`).
+    - O checklist da segunda leva e o BUG-016 (`#184`) estão no `alcadas-docs` (`docs/visao-produto/segunda-leva-simplificacao.md`).
