@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, OnDestroy, OnInit, computed, effect, inject, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Subscription } from 'rxjs';
 import { JUSTIFICATIVA_MINIMA_ACIMA_DA_BASE, justificativaSuficiente } from '@alcadas-core/models';
@@ -121,7 +121,20 @@ export class RequestsComponent implements OnInit, OnDestroy {
     this.openCreateModal();
   }
 
+  /** Pedido pedido em `?abrir=<id>`, aberto assim que a lista o trouxer (#200). */
+  private readonly pedidoParaAbrir = signal<string | null>(null);
+
   constructor() {
+    effect(() => {
+      const id = this.pedidoParaAbrir();
+      if (!id) return;
+      const pedido = this.requestsService.requests().find((r) => r.id === id);
+      if (!pedido) return;
+      untracked(() => {
+        this.pedidoParaAbrir.set(null);
+        this.openDetailDrawer(pedido);
+      });
+    });
     const params = this.route.snapshot.queryParams;
     if (params && (params['nova'] === 'true' || params['criar'] === 'true')) {
       setTimeout(() => this.openCreateModal(), 150);
@@ -723,6 +736,11 @@ export class RequestsComponent implements OnInit, OnDestroy {
       if (mapaAba[status]) {
         this.currentTab.set(mapaAba[status]);
         this.currentPage.set(1);
+      }
+      // `?abrir=<id>`: o painel do solicitante abre o detalhe de um pedido (#200).
+      const abrir = params['abrir'];
+      if (typeof abrir === 'string' && abrir.trim()) {
+        this.pedidoParaAbrir.set(abrir.trim());
       }
     };
 
