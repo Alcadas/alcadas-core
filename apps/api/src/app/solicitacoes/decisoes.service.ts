@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   Injectable,
   UnprocessableEntityException,
@@ -86,10 +87,36 @@ export class DecisoesService {
         alcada = await this.assertApproverWithinCeiling(user, solicitacao);
         this.assertCurrentStageApprover(user, solicitacao);
         await this.assertApproverDepartment(user, solicitacao);
+        if (
+          solicitacao.quorumFluxo === 'DUPLO' &&
+          Array.isArray(solicitacao.aprovacoesEtapaAtual) &&
+          solicitacao.aprovacoesEtapaAtual.includes(user.userId)
+        ) {
+          throw new ConflictException(
+            'Quórum Duplo: você já assinou esta etapa. Aguardando assinatura de um segundo aprovador distinto.',
+          );
+        }
       },
       alteracoes: (solicitacao) => {
         const etapaAtual = solicitacao.etapaAtual ?? 1;
         const totalEtapas = solicitacao.totalEtapas ?? 1;
+        const assinaturasPrevias = Array.isArray(solicitacao.aprovacoesEtapaAtual)
+          ? solicitacao.aprovacoesEtapaAtual
+          : [];
+        const assinaturasAtualizadas = [...assinaturasPrevias, user.userId];
+        const aguardandoSegundoAprovador =
+          solicitacao.quorumFluxo === 'DUPLO' && assinaturasAtualizadas.length < 2;
+
+        if (aguardandoSegundoAprovador) {
+          return {
+            aprovadorId: user.userId,
+            decididoPorId: user.userId,
+            aprovacoesEtapaAtual: assinaturasAtualizadas,
+            status: 'PENDENTE',
+            ...(observacao ? { observacaoDecisao: observacao } : {}),
+          };
+        }
+
         const ehAprovadorNivelFinal =
           user.role === 'DIRETOR_CFO' || user.role === 'SUPER_USER' || alcada?.level === 'N3';
         const isAvanco = etapaAtual < totalEtapas && !ehAprovadorNivelFinal;
@@ -113,6 +140,7 @@ export class DecisoesService {
             etapaAtual: proximaEtapa,
             aprovadorEsperadoPapel: proximoPapel,
             aprovadorEsperadoNivel: proximoNivel,
+            ...(solicitacao.quorumFluxo === 'DUPLO' ? { aprovacoesEtapaAtual: [] } : {}),
             status: 'PENDENTE',
             ...(observacao ? { observacaoDecisao: observacao } : {}),
           };
@@ -122,6 +150,7 @@ export class DecisoesService {
           aprovadorId: user.userId,
           decididoPorId: user.userId,
           ...(solicitacao.totalEtapas ? { etapaAtual: totalEtapas } : {}),
+          ...(solicitacao.quorumFluxo === 'DUPLO' ? { aprovacoesEtapaAtual: [] } : {}),
           status: 'APROVADA',
           ...(observacao ? { observacaoDecisao: observacao } : {}),
         };
@@ -129,6 +158,27 @@ export class DecisoesService {
       payload: (solicitacao) => {
         const etapaAtual = solicitacao.etapaAtual ?? 1;
         const totalEtapas = solicitacao.totalEtapas ?? 1;
+        const assinaturasPrevias = Array.isArray(solicitacao.aprovacoesEtapaAtual)
+          ? solicitacao.aprovacoesEtapaAtual
+          : [];
+        const assinaturasAtualizadas = [...assinaturasPrevias, user.userId];
+        const aguardandoSegundoAprovador =
+          solicitacao.quorumFluxo === 'DUPLO' && assinaturasAtualizadas.length < 2;
+
+        if (aguardandoSegundoAprovador) {
+          return {
+            solicitacaoId: solicitacao.id,
+            aprovadorId: user.userId,
+            cargo: user.role,
+            nivelAlcada: alcada?.level ?? null,
+            etapaAprovada: etapaAtual,
+            quorumParcial: '1/2',
+            aguardandoSegundoAprovador: true,
+            valor: solicitacao.valor,
+            observacao: observacao ?? null,
+          };
+        }
+
         const ehAprovadorNivelFinal =
           user.role === 'DIRETOR_CFO' || user.role === 'SUPER_USER' || alcada?.level === 'N3';
         const isAvanco = etapaAtual < totalEtapas && !ehAprovadorNivelFinal;
@@ -466,6 +516,13 @@ export class DecisoesService {
       alertaRisco,
       status: 'PENDENTE',
       etapaAtual: 1,
+      aprovacoesEtapaAtual: [],
+      ...(() => {
+        const slaH = camposFluxoAtualizado?.slaHoras ?? solicitacao.slaHoras;
+        return typeof slaH === 'number' && slaH > 0
+          ? { slaExpiraEm: new Date(Date.parse(agora) + slaH * 3600_000).toISOString() }
+          : { slaExpiraEm: null };
+      })(),
       aprovadorEsperadoPapel:
         camposFluxoAtualizado?.aprovadorEsperadoPapel ??
         (Array.isArray(solicitacao.etapasFluxo) && solicitacao.etapasFluxo[0]

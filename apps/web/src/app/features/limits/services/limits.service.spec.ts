@@ -115,6 +115,59 @@ describe('LimitsService', () => {
     expect(saved.nodes?.length).toBe(2);
   });
 
+  it('propaga edição de regra reutilizável (via regraCatalogoId) para fluxos vinculados e recalcula o teto', () => {
+    service.addRuleTemplate({
+      id: 'regra-teto-ti',
+      type: 'CONDITION_VALUE',
+      title: 'Teto TI 25k',
+      description: 'Teto inicial',
+      icon: 'calculate',
+      badge: 'Até R$ 25.000',
+      badgeColor: '#644EF3',
+      category: 'CUSTOM',
+      defaultConfig: { operator: '<=', valueMin: 0, valueMax: 25000, currency: 'BRL' },
+    });
+
+    const wf = service.createFlowFromQuestionnaire(
+      {
+        nome: 'Equipamentos TI Propagado',
+        departamento: 'Tecnologia & Infraestrutura',
+        categoria: 'EQUIPAMENTOS',
+        temTeto: true,
+        valorTeto: 25000,
+        regraTetoId: 'regra-teto-ti',
+        aprovadorAteTeto: 'GERENTE',
+        temFaixaAcima: false,
+        duplaAprovacao: false,
+        parecerTecnico: false,
+        temSla: true,
+        slaHoras: 24,
+        antiFracionamento: true,
+        regrasExtrasIds: [],
+      },
+      true,
+    );
+
+    expect(service.countFlowsUsingRule('Teto TI 25k', 'regra-teto-ti')).toBe(1);
+
+    const { updatedFlowsCount } = service.updateRuleTemplate('Teto TI 25k', {
+      id: 'regra-teto-ti',
+      type: 'CONDITION_VALUE',
+      title: 'Teto TI 40k',
+      description: 'Teto atualizado',
+      icon: 'calculate',
+      badge: 'Até R$ 40.000',
+      badgeColor: '#644EF3',
+      category: 'CUSTOM',
+      defaultConfig: { operator: '<=', valueMin: 0, valueMax: 40000, currency: 'BRL' },
+    });
+
+    expect(updatedFlowsCount).toBe(1);
+    const atualizado = service.getRuleById(wf.id);
+    expect(atualizado?.ceilingAmount).toBe(40000);
+    expect(atualizado?.nodes?.some((n) => n.config.valueMax === 40000)).toBe(true);
+  });
+
   describe('Consulta de departamentos por unidade e isolamento por tenant (Issue #110 / RNF07)', () => {
     it('retorna apenas os departamentos realmente associados à Filial Rio de Janeiro', () => {
       const deptsRio = service.getDepartmentsByUnit('Filial Rio de Janeiro').map((d) => d.name);

@@ -172,6 +172,10 @@ export interface ResultadoAvaliacaoFluxo {
   regraViolada?: string;
   /** Total de passos da regra que atendeu o pedido; é o que a API usa para contar as etapas (#179). */
   etapasDaRegra?: number;
+  /** Aprovadores reais resolvidos pelos nós do fluxo para o valor informado. */
+  aprovadoresNomes?: string[];
+  quorum?: 'UNICO' | 'DUPLO' | 'UNANIME';
+  slaHoras?: number | null;
   etapaAtualNumero: number;
   etapaAtualNome: string;
   etapas: {
@@ -260,15 +264,18 @@ export function avaliarSolicitacaoNoFluxo(
   }
 
   // Identifica o(s) aprovador(es) conforme a faixa do valor
-  const papelAprovador =
+  const aprovadoresNomes =
     aplicado && aplicado.aprovadores.length > 0
-      ? aplicado.aprovadores.map((p) => rotuloPapelAprovador(p)).join(' → ')
-      : (() => {
-          const approverNode = fluxo?.nodes?.find((n) => n.type === 'APPROVER');
-          return approverNode
-            ? approverNode.title.replace('Aprovação: ', '').trim()
-            : fluxo?.assignedTo || 'Gerente Responsável';
-        })();
+      ? aplicado.aprovadores.map((p) => rotuloPapelAprovador(p))
+      : undefined;
+  const papelAprovador = aprovadoresNomes
+    ? aprovadoresNomes.join(' → ')
+    : (() => {
+        const approverNode = fluxo?.nodes?.find((n) => n.type === 'APPROVER');
+        return approverNode
+          ? approverNode.title.replace('Aprovação: ', '').trim()
+          : fluxo?.assignedTo || 'Gerente Responsável';
+      })();
 
   // 3. Validação das Regras Automáticas
   const violouTeto = Boolean(aplicado?.violouTeto) || (typeof tetoMaximo === 'number' && valor > tetoMaximo);
@@ -291,6 +298,9 @@ export function avaliarSolicitacaoNoFluxo(
       tetoMaximo,
       regraViolada: regraNome,
       etapasDaRegra: fluxo?.steps?.length,
+      aprovadoresNomes,
+      quorum: aplicado?.quorum,
+      slaHoras: aplicado?.slaHoras ?? null,
       etapaAtualNumero: 2,
       etapaAtualNome: 'Aguardando ajuste do solicitante',
       etapas: [
@@ -335,6 +345,9 @@ export function avaliarSolicitacaoNoFluxo(
     alertaRisco: null,
     tetoMaximo,
     etapasDaRegra: fluxo?.steps?.length,
+    aprovadoresNomes,
+    quorum: aplicado?.quorum,
+    slaHoras: aplicado?.slaHoras ?? null,
     etapaAtualNumero: 3,
     etapaAtualNome: 'Aguardando aprovador',
     etapas: [

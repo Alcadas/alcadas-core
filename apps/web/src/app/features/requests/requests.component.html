@@ -765,6 +765,18 @@
                 {{ req.fluxoDestinado.origemLabel }}
               </span>
             }
+            @if (req.quorumFluxo === 'DUPLO') {
+              <span class="meta-origin" data-testid="detail-quorum-badge" [style.--origin-color]="'#644ef3'">
+                <span class="material-symbols-rounded" aria-hidden="true">group</span>
+                Quórum duplo ({{ (req.aprovacoesEtapaAtual?.length ?? 0) }}/2 assinaturas)
+              </span>
+            }
+            @if (req.slaHoras) {
+              <span class="meta-origin" data-testid="detail-sla-badge" [style.--origin-color]="'#d97706'">
+                <span class="material-symbols-rounded" aria-hidden="true">schedule</span>
+                SLA {{ req.slaHoras }}h
+              </span>
+            }
           </div>
 
           <div class="wf-details-grid">

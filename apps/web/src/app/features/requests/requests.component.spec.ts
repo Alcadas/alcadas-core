@@ -498,13 +498,14 @@ describe('RequestsComponent', () => {
       expect(aviso?.classList).not.toContain('is-warning');
     });
 
-    it('com regra na categoria, o total vem dos passos da regra, como na API', () => {
+    it('com regra na categoria com nós, exibe os aprovadores reais da faixa, como na API', () => {
       const modal = abrirModal();
       component.formCategoria.set('MATERIAL_ESCRITORIO');
       digitarValor('5000'); // R$ 50,00
 
       const aviso = modal.querySelector('[data-testid="pre-aviso-aprovacao"]');
-      expect(aviso?.textContent).toContain('3 aprovações');
+      expect(aviso?.textContent).toContain('1 aprovação');
+      expect(aviso?.textContent).toContain('Gerência');
     });
 
     it('acima do teto da regra, avisa que o pedido volta para ajuste', () => {

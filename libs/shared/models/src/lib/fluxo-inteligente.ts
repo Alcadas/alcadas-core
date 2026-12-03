@@ -35,6 +35,8 @@ export interface ConfigNoFluxo {
   checkSplit?: boolean;
   costCenter?: string;
   category?: string;
+  /** Vínculo vivo com a regra reutilizável do catálogo. */
+  regraCatalogoId?: string;
 }
 
 export interface NoFluxo {
@@ -85,6 +87,12 @@ export interface ErroQuestionario {
   mensagem: string;
 }
 
+export interface ConfigRiscoFluxo {
+  janelaDias: number;
+  verificarFracionamento: boolean;
+  verificarDuplicidade: boolean;
+}
+
 export interface AplicacaoDoFluxo {
   teto: number | null;
   violouTeto: boolean;
@@ -92,6 +100,7 @@ export interface AplicacaoDoFluxo {
   aprovadores: PapelAprovadorRegra[];
   quorum: 'UNICO' | 'DUPLO' | 'UNANIME';
   slaHoras: number | null;
+  configRisco?: ConfigRiscoFluxo | null;
 }
 
 export interface OpcoesConstrucaoNos {
@@ -104,6 +113,7 @@ export interface OpcoesConstrucaoNos {
   initialIsNew?: boolean;
   faixas?: readonly FaixaRegraAlcada[];
   tituloRegraTeto?: string;
+  regraTetoCatalogoId?: string;
 }
 
 const PAPEIS_VALIDOS = new Set<PapelAprovadorRegra>([
@@ -270,6 +280,9 @@ export function construirNosDeFaixas(
         valueMin: minVal,
         valueMax: hasMax ? maxVal : undefined,
         currency: 'BRL',
+        ...(idx === 1 && options?.regraTetoCatalogoId
+          ? { regraCatalogoId: options.regraTetoCatalogoId }
+          : {}),
       },
     });
 
@@ -500,6 +513,7 @@ export function gerarNosDoQuestionario(
     slaHours: r.temSla ? (r.slaHoras ?? 24) : null,
     includeRiskCheck: r.antiFracionamento,
     tituloRegraTeto: regraTeto?.title,
+    regraTetoCatalogoId: regraTeto ? regraTeto.id || regraTeto.title : undefined,
   });
 
   // Insere regras personalizadas extras selecionadas do catálogo antes do nó TERMINAL
@@ -521,7 +535,10 @@ export function gerarNosDoQuestionario(
         tag: regra.badge,
         tagColor: regra.badgeColor,
         icon: regra.icon,
-        config: { ...regra.defaultConfig },
+        config: {
+          ...regra.defaultConfig,
+          regraCatalogoId: regra.id || regra.title,
+        },
       });
     });
 
@@ -558,6 +575,7 @@ export function aplicarFluxo(
   }
 
   let slaHoras: number | null = null;
+  let configRisco: ConfigRiscoFluxo | null = null;
   let quorum: 'UNICO' | 'DUPLO' | 'UNANIME' = 'UNICO';
   const prioridadeQuorum: Record<'UNICO' | 'DUPLO' | 'UNANIME', number> = {
     UNICO: 1,
@@ -579,6 +597,20 @@ export function aplicarFluxo(
 
   for (const no of nos) {
     const config = (no.config ?? {}) as ConfigNoFluxo;
+
+    if (no.type === 'RISK_CHECK' && configRisco === null) {
+      configRisco = {
+        janelaDias:
+          typeof config.riskWindowDays === 'number' &&
+          Number.isFinite(config.riskWindowDays) &&
+          config.riskWindowDays > 0
+            ? config.riskWindowDays
+            : 30,
+        verificarFracionamento: config.checkSplit !== false,
+        verificarDuplicidade: config.checkDuplicate !== false,
+      };
+      continue;
+    }
 
     if (no.type === 'SLA_TIMER') {
       if (
@@ -667,5 +699,6 @@ export function aplicarFluxo(
     aprovadores,
     quorum,
     slaHoras,
+    ...(configRisco ? { configRisco } : {}),
   };
 }
