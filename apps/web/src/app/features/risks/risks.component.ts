@@ -143,8 +143,21 @@ export type RiskFilterType = 'TODOS' | 'FRACIONAMENTO' | 'DUPLICIDADE';
                 </div>
 
                 <div class="risk-actions">
-                  <button type="button" class="btn-inspect" (click)="abrirSolicitacoes()">
-                    Inspecionar solicitação e trilha
+                  <button
+                    type="button"
+                    class="btn-inspect-secondary"
+                    data-testid="btn-risk-trilha"
+                    (click)="abrirTrilha(item)"
+                  >
+                    Ver trilha SHA-256
+                  </button>
+                  <button
+                    type="button"
+                    class="btn-inspect"
+                    data-testid="btn-risk-solicitacao"
+                    (click)="abrirSolicitacoes(item)"
+                  >
+                    Inspecionar solicitação
                   </button>
                 </div>
               </article>
@@ -202,9 +215,13 @@ export type RiskFilterType = 'TODOS' | 'FRACIONAMENTO' | 'DUPLICIDADE';
     .risk-title { margin: 0; font-size: 0.95rem; color: #0f172a; font-weight: 600; }
     .risk-message { margin: 0; font-size: 0.82rem; color: #475569; line-height: 1.45; }
     .risk-meta { display: flex; flex-wrap: wrap; gap: 0.75rem; font-size: 0.78rem; color: #64748b; }
-    .risk-actions { display: flex; justify-content: flex-end; margin-top: 0.25rem; }
+    .risk-actions { display: flex; justify-content: flex-end; gap: 0.5rem; flex-wrap: wrap; margin-top: 0.25rem; }
     .btn-inspect, .btn-retry {
       background: #4f46e5; color: #ffffff; border: none; border-radius: 8px;
+      padding: 0.45rem 0.85rem; font-size: 0.8rem; font-weight: 600; cursor: pointer;
+    }
+    .btn-inspect-secondary {
+      background: #ffffff; color: #475569; border: 1px solid #cbd5e1; border-radius: 8px;
       padding: 0.45rem 0.85rem; font-size: 0.8rem; font-weight: 600; cursor: pointer;
     }
 
@@ -265,7 +282,15 @@ export class RisksComponent implements OnInit {
     this.requestsService.load();
   }
 
-  abrirSolicitacoes(): void {
-    void this.router.navigate(['/solicitacoes']);
+  abrirSolicitacoes(item?: RequestItem): void {
+    void this.router.navigate(['/solicitacoes'], {
+      queryParams: item?.codigo ? { q: item.codigo } : undefined,
+    });
+  }
+
+  abrirTrilha(item: RequestItem): void {
+    void this.router.navigate(['/auditoria'], {
+      queryParams: { solicitacaoId: item.id },
+    });
   }
 }

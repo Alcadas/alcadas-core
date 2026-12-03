@@ -897,4 +897,38 @@ describe('RequestsComponent', () => {
       expect(component.selectedRequest()?.status).toBe('EM_AJUSTE');
     });
   });
+
+  describe('Exportação CSV real e links cruzados', () => {
+    it('gera download CSV com BOM UTF-8 das solicitações filtradas e exibe toast de sucesso', () => {
+      iniciar();
+      responderCarga();
+
+      const origCreate = URL.createObjectURL;
+      const origRevoke = URL.revokeObjectURL;
+      const createSpy = jest.fn().mockReturnValue('blob:csv-mock');
+      const revokeSpy = jest.fn();
+      URL.createObjectURL = createSpy;
+      URL.revokeObjectURL = revokeSpy;
+      const clickSpy = jest.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
+
+      try {
+        component.exportarCsv();
+        expect(createSpy).toHaveBeenCalledTimes(1);
+        expect(clickSpy).toHaveBeenCalledTimes(1);
+        expect(revokeSpy).toHaveBeenCalledWith('blob:csv-mock');
+        expect(component.toastMessage()).toContain('exportada');
+      } finally {
+        URL.createObjectURL = origCreate;
+        URL.revokeObjectURL = origRevoke;
+        clickSpy.mockRestore();
+      }
+    });
+
+    it('exibe aviso quando não há solicitações visíveis para exportar', () => {
+      iniciar();
+      responderCarga([]);
+      component.exportarCsv();
+      expect(component.toastMessage()).toContain('Nenhuma solicitação visível');
+    });
+  });
 });

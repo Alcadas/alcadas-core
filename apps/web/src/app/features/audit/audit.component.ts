@@ -1,57 +1,549 @@
-import { Component, inject } from '@angular/core';
+import { Component, computed, effect, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { FormsModule } from '@angular/forms';
+import { ActivatedRoute } from '@angular/router';
+import { EloAuditoriaDto } from '@alcadas-core/models';
+import { rotuloDoPapel } from '../../core/auth/roles';
+import { mensagemDeErroDaApi } from '../../core/http/api-error';
 import { PageHeaderComponent } from '../../shared/components/page-header/page-header.component';
+import { RequestItem } from '../requests/requests.models';
 import { RequestsService } from '../requests/services/requests.service';
+
+export interface VerificacaoUiResultado {
+  status: 'INTEGRA' | 'INCONSISTENTE';
+  totalElos: number;
+  tempoProcessamentoMs: number;
+  eloInconsistente: number | null;
+  mensagem: string;
+}
 
 @Component({
   selector: 'app-audit',
   standalone: true,
-  imports: [CommonModule, PageHeaderComponent],
+  imports: [CommonModule, FormsModule, PageHeaderComponent],
   template: `
     <app-page-header
-      breadcrumbRoot="Governança"
-      breadcrumbCurrent="Trilha de Auditoria"
-      searchPlaceholder="Buscar registros de hash..."
-      contextIcon="link"
-      contextTitle="Trilha Criptográfica de Auditoria"
-      contextSubtitle="Cadeia imutável de elos encadeados por hashes SHA-256 à prova de adulteração"
-    >
-      <div header-actions class="header-actions-group">
-        <span class="status-pill status-success">
-          <span class="status-dot"></span>
-          <span>{{ requestsService.stats().total }} Elo(s) Íntegro(s)</span>
-        </span>
-      </div>
-    </app-page-header>
-    <div class="page-content">
-      <div class="empty-state-card">
-        <span class="material-symbols-rounded empty-icon">link</span>
-        <h3>Rastreabilidade e Cadeia de Hashes</h3>
-        <p>Validação determinística contínua em tempo real com recálculo em menos de 1 segundo.</p>
-      </div>
+      breadcrumbRoot="Início"
+      breadcrumbRootRoute="/dashboard"
+      breadcrumbCurrent="Auditoria"
+      searchPlaceholder="Buscar solicitação por código ou descrição..."
+      [searchQuery]="searchQuery()"
+      (searchQueryChange)="searchQuery.set($event)"
+      [showTier2]="false"
+    />
+
+    <div class="audit-page">
+      <!-- Coluna Esquerda: Lista de Solicitações -->
+      <aside class="audit-list-pane" aria-label="Solicitações auditáveis">
+        <div class="pane-header">
+          <div class="search-box">
+            <span class="material-symbols-rounded">search</span>
+            <input
+              type="text"
+              placeholder="Filtrar por código ou título..."
+              [ngModel]="searchQuery()"
+              (ngModelChange)="searchQuery.set($event)"
+            />
+          </div>
+          <span class="pane-count">{{ filteredRequests().length }} registro(s)</span>
+        </div>
+
+        @if (requestsService.loadState() === 'carregando') {
+          <div class="pane-state" data-testid="audit-loading">Carregando solicitações…</div>
+        } @else if (requestsService.loadState() === 'erro') {
+          <div class="pane-state error" data-testid="audit-error">
+            <p>Não foi possível carregar as solicitações.</p>
+            <button type="button" class="btn-outline" (click)="retryLoad()">Tentar novamente</button>
+          </div>
+        } @else if (filteredRequests().length === 0) {
+          <div class="pane-state" data-testid="audit-empty">
+            Nenhuma solicitação encontrada para auditar.
+          </div>
+        } @else {
+          <div class="req-list">
+            @for (req of filteredRequests(); track req.id) {
+              <button
+                type="button"
+                class="req-item"
+                data-testid="audit-req-item"
+                [class.selected]="selectedId() === req.id"
+                (click)="selectRequest(req)"
+              >
+                <div class="req-item-top">
+                  <strong>{{ req.codigo }}</strong>
+                  <span class="req-status">{{ req.statusLabel }}</span>
+                </div>
+                <span class="req-title">{{ req.titulo }}</span>
+                <span class="req-meta">{{ req.valor | currency: 'BRL' }} · {{ req.categoriaLabel }}</span>
+              </button>
+            }
+          </div>
+        }
+      </aside>
+
+      <!-- Coluna Direita: Elos, Verificação e Exportação -->
+      <main class="audit-detail-pane">
+        @if (!selectedRequest(); as _) {
+          <div class="empty-detail">
+            <span class="material-symbols-rounded empty-icon">verified_user</span>
+            <h3>Selecione uma solicitação</h3>
+            <p>Escolha um pedido à esquerda para inspecionar a trilha imutável, verificar integridade e exportar em JSON ou CSV.</p>
+          </div>
+        } @else {
+          @if (selectedRequest(); as req) {
+            <header class="detail-header">
+              <div>
+                <span class="detail-code">{{ req.codigo }} · {{ req.statusLabel }}</span>
+                <h2>{{ req.titulo }}</h2>
+                <p>{{ req.categoriaLabel }} · {{ req.valor | currency: 'BRL' }}</p>
+              </div>
+
+              <div class="detail-actions">
+                <button
+                  type="button"
+                  class="btn-primary"
+                  data-testid="btn-verify-trail"
+                  [disabled]="verifying()"
+                  (click)="verifyCurrentTrail()"
+                >
+                  <span class="material-symbols-rounded">verified_user</span>
+                  <span>{{ verifying() ? 'Verificando…' : 'Verificar integridade' }}</span>
+                </button>
+                <button
+                  type="button"
+                  class="btn-outline"
+                  data-testid="btn-export-json"
+                  (click)="exportCurrentTrail('json')"
+                >
+                  <span class="material-symbols-rounded">data_object</span>
+                  <span>JSON</span>
+                </button>
+                <button
+                  type="button"
+                  class="btn-outline"
+                  data-testid="btn-export-csv"
+                  (click)="exportCurrentTrail('csv')"
+                >
+                  <span class="material-symbols-rounded">table_view</span>
+                  <span>CSV</span>
+                </button>
+              </div>
+            </header>
+
+            @if (verification(); as v) {
+              <div
+                class="verification-banner"
+                data-testid="verification-result"
+                [class.is-ok]="v.status === 'INTEGRA'"
+                [class.is-bad]="v.status === 'INCONSISTENTE'"
+                role="status"
+              >
+                <span class="material-symbols-rounded">
+                  {{ v.status === 'INTEGRA' ? 'check_circle' : 'gpp_bad' }}
+                </span>
+                <div>
+                  <strong>
+                    {{ v.status === 'INTEGRA' ? 'Trilha íntegra' : 'Inconsistência detectada' }}
+                  </strong>
+                  <span>
+                    · {{ v.totalElos }} elo(s) validados em {{ v.tempoProcessamentoMs }} ms — {{ v.mensagem }}
+                  </span>
+                </div>
+              </div>
+            }
+
+            @if (trailError(); as err) {
+              <div class="pane-state error" role="alert">
+                <p>{{ err }}</p>
+                <button type="button" class="btn-outline" (click)="loadTrailFor(req.id)">
+                  Tentar novamente
+                </button>
+              </div>
+            } @else if (loadingTrail()) {
+              <div class="pane-state">Carregando elos da trilha…</div>
+            } @else if (trailBlocks().length === 0) {
+              <div class="pane-state">Nenhum elo registrado para esta solicitação.</div>
+            } @else {
+              <ol class="trail-timeline" data-testid="audit-trail-list">
+                @for (elo of trailBlocks(); track elo.sequencia) {
+                  <li class="trail-card" data-testid="audit-trail-block">
+                    <div class="trail-card-top">
+                      <span class="seq-badge">#{{ elo.sequencia }}</span>
+                      <strong>{{ elo.tipoEvento }}</strong>
+                      <span class="role-badge">{{ rotuloPapel(elo.authorRole) }}</span>
+                      <span class="trail-date">{{ elo.timestampUtc | date: 'dd/MM/yyyy HH:mm:ss' }}</span>
+                    </div>
+                    <div class="trail-hashes">
+                      <span><strong>Hash:</strong> <code>{{ elo.hashAtual }}</code></span>
+                      <span><strong>Anterior:</strong> <code>{{ elo.hashAnterior }}</code></span>
+                    </div>
+                  </li>
+                }
+              </ol>
+            }
+          }
+        }
+      </main>
     </div>
   `,
-  styles: [`
-    :host { display: flex; flex-direction: column; height: 100%; width: 100%; min-width: 0; overflow: hidden; }
-    .header-actions-group {
-      display: flex;
-      align-items: center;
-      gap: 0.5rem;
-    }
-    .page-content { flex: 1; padding: 2rem; overflow-y: auto; }
-    .empty-state-card {
-      background: #ffffff; border: 1px solid #eef2f6; border-radius: 16px; padding: 3rem 2rem; text-align: center;
-      max-width: 600px; margin: 2rem auto; box-shadow: 0 4px 16px rgba(0,0,0,0.02);
-    }
-    .empty-icon { font-size: 48px; color: #10B981; margin-bottom: 1rem; }
-    h3 { margin: 0 0 0.5rem; color: #0f172a; font-size: 1.15rem; font-weight: 700; }
-    p { margin: 0; color: #64748b; font-size: 0.85rem; }
-  `]
+  styles: [
+    `
+      :host {
+        display: flex;
+        flex-direction: column;
+        height: 100%;
+        width: 100%;
+        min-width: 0;
+        overflow: hidden;
+        background: #f8fafc;
+      }
+      .audit-page {
+        flex: 1;
+        display: grid;
+        grid-template-columns: 320px 1fr;
+        min-height: 0;
+        overflow: hidden;
+      }
+      @media (max-width: 860px) {
+        .audit-page {
+          grid-template-columns: 1fr;
+          overflow-y: auto;
+        }
+      }
+      .audit-list-pane {
+        border-right: 1px solid #e2e8f0;
+        background: #ffffff;
+        display: flex;
+        flex-direction: column;
+        min-height: 0;
+      }
+      .pane-header {
+        padding: 0.85rem;
+        border-bottom: 1px solid #e2e8f0;
+        display: flex;
+        flex-direction: column;
+        gap: 0.45rem;
+      }
+      .search-box {
+        display: flex;
+        align-items: center;
+        gap: 0.45rem;
+        border: 1px solid #cbd5e1;
+        border-radius: 8px;
+        padding: 0 0.65rem;
+        height: 36px;
+        input {
+          border: none;
+          outline: none;
+          width: 100%;
+          font-size: 0.84rem;
+        }
+      }
+      .pane-count {
+        font-size: 0.74rem;
+        color: #64748b;
+        font-weight: 600;
+      }
+      .req-list {
+        overflow-y: auto;
+        padding: 0.5rem;
+        display: flex;
+        flex-direction: column;
+        gap: 0.4rem;
+      }
+      .req-item {
+        text-align: left;
+        border: 1px solid #e2e8f0;
+        background: #ffffff;
+        border-radius: 10px;
+        padding: 0.65rem 0.75rem;
+        cursor: pointer;
+        display: flex;
+        flex-direction: column;
+        gap: 0.2rem;
+        &.selected {
+          border-color: #644ef3;
+          background: #eef2ff;
+        }
+      }
+      .req-item-top {
+        display: flex;
+        justify-content: space-between;
+        font-size: 0.78rem;
+      }
+      .req-status {
+        color: #4f46e5;
+        font-weight: 600;
+      }
+      .req-title {
+        font-size: 0.84rem;
+        color: #0f172a;
+        font-weight: 600;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .req-meta {
+        font-size: 0.75rem;
+        color: #64748b;
+      }
+      .audit-detail-pane {
+        padding: 1.25rem 1.5rem;
+        overflow-y: auto;
+        display: flex;
+        flex-direction: column;
+        gap: 1rem;
+      }
+      .detail-header {
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 12px;
+        padding: 1rem 1.25rem;
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+        gap: 1rem;
+        flex-wrap: wrap;
+        h2 {
+          margin: 0.2rem 0;
+          font-size: 1.08rem;
+          color: #0f172a;
+        }
+        p {
+          margin: 0;
+          font-size: 0.82rem;
+          color: #64748b;
+        }
+      }
+      .detail-code {
+        font-size: 0.75rem;
+        font-weight: 700;
+        color: #4f46e5;
+      }
+      .detail-actions {
+        display: flex;
+        gap: 0.5rem;
+        flex-wrap: wrap;
+      }
+      .btn-primary,
+      .btn-outline {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.35rem;
+        height: 36px;
+        padding: 0 0.85rem;
+        border-radius: 8px;
+        font-size: 0.82rem;
+        font-weight: 600;
+        cursor: pointer;
+        border: 1px solid transparent;
+      }
+      .btn-primary {
+        background: #644ef3;
+        color: #ffffff;
+      }
+      .btn-outline {
+        background: #ffffff;
+        border-color: #cbd5e1;
+        color: #1e293b;
+      }
+      .verification-banner {
+        display: flex;
+        align-items: center;
+        gap: 0.55rem;
+        padding: 0.75rem 1rem;
+        border-radius: 10px;
+        font-size: 0.84rem;
+        &.is-ok {
+          background: #ecfdf5;
+          border: 1px solid #a7f3d0;
+          color: #065f46;
+        }
+        &.is-bad {
+          background: #fef2f2;
+          border: 1px solid #fecaca;
+          color: #991b1b;
+        }
+      }
+      .trail-timeline {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 0.65rem;
+      }
+      .trail-card {
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 10px;
+        padding: 0.8rem 1rem;
+        display: flex;
+        flex-direction: column;
+        gap: 0.45rem;
+      }
+      .trail-card-top {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        flex-wrap: wrap;
+        font-size: 0.84rem;
+      }
+      .seq-badge {
+        background: #eef2ff;
+        color: #4f46e5;
+        font-weight: 700;
+        padding: 0.1rem 0.45rem;
+        border-radius: 999px;
+        font-size: 0.75rem;
+      }
+      .role-badge {
+        background: #f1f5f9;
+        color: #334155;
+        padding: 0.1rem 0.5rem;
+        border-radius: 999px;
+        font-size: 0.74rem;
+      }
+      .trail-date {
+        margin-left: auto;
+        font-size: 0.75rem;
+        color: #64748b;
+      }
+      .trail-hashes {
+        display: flex;
+        flex-direction: column;
+        gap: 0.2rem;
+        font-size: 0.74rem;
+        color: #475569;
+        code {
+          font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+          word-break: break-all;
+        }
+      }
+      .pane-state,
+      .empty-detail {
+        padding: 2rem 1.25rem;
+        text-align: center;
+        color: #64748b;
+        font-size: 0.85rem;
+      }
+      .pane-state.error {
+        color: #b91c1c;
+      }
+      .empty-icon {
+        font-size: 44px;
+        color: #10b981;
+      }
+    `,
+  ],
 })
 export class AuditComponent {
   protected readonly requestsService = inject(RequestsService);
+  private readonly route = inject(ActivatedRoute);
+
+  readonly searchQuery = signal('');
+  readonly selectedId = signal<string | null>(null);
+  readonly trailBlocks = signal<EloAuditoriaDto[]>([]);
+  readonly loadingTrail = signal(false);
+  readonly trailError = signal<string | null>(null);
+  readonly verifying = signal(false);
+  readonly verification = signal<VerificacaoUiResultado | null>(null);
+  readonly rotuloPapel = rotuloDoPapel;
+
+  readonly filteredRequests = computed(() => {
+    const q = this.searchQuery().trim().toLowerCase();
+    const list = this.requestsService.requests();
+    if (!q) return list;
+    return list.filter(
+      (r) =>
+        r.codigo.toLowerCase().includes(q) ||
+        r.id.toLowerCase().includes(q) ||
+        r.titulo.toLowerCase().includes(q) ||
+        r.categoriaLabel.toLowerCase().includes(q),
+    );
+  });
+
+  readonly selectedRequest = computed<RequestItem | null>(() => {
+    const id = this.selectedId();
+    if (!id) return null;
+    return this.requestsService.requests().find((r) => r.id === id) ?? null;
+  });
 
   constructor() {
     this.requestsService.ensureLoaded();
+    const queryId = this.route.snapshot.queryParamMap.get('solicitacaoId');
+    if (queryId) {
+      this.selectedId.set(queryId);
+      this.loadTrailFor(queryId);
+    }
+
+    effect(() => {
+      const list = this.filteredRequests();
+      if (!this.selectedId() && list.length > 0) {
+        this.selectRequest(list[0]);
+      }
+    });
+  }
+
+  retryLoad(): void {
+    this.requestsService.load();
+  }
+
+  selectRequest(req: RequestItem): void {
+    this.selectedId.set(req.id);
+    this.verification.set(null);
+    this.loadTrailFor(req.id);
+  }
+
+  loadTrailFor(id: string): void {
+    this.loadingTrail.set(true);
+    this.trailError.set(null);
+    this.requestsService.loadRawTrail(id).subscribe({
+      next: (elos) => {
+        this.trailBlocks.set([...elos].sort((a, b) => a.sequencia - b.sequencia));
+        this.loadingTrail.set(false);
+      },
+      error: (err) => {
+        this.trailBlocks.set([]);
+        this.trailError.set(mensagemDeErroDaApi(err));
+        this.loadingTrail.set(false);
+      },
+    });
+  }
+
+  verifyCurrentTrail(): void {
+    const id = this.selectedId();
+    if (!id) return;
+    this.verifying.set(true);
+    this.requestsService.verifyTrail(id).subscribe({
+      next: (res) => {
+        this.verification.set(res);
+        this.verifying.set(false);
+      },
+      error: (err) => {
+        this.trailError.set(mensagemDeErroDaApi(err));
+        this.verifying.set(false);
+      },
+    });
+  }
+
+  exportCurrentTrail(formato: 'json' | 'csv'): void {
+    const id = this.selectedId();
+    if (!id) return;
+    this.requestsService.exportTrail(id, formato).subscribe({
+      next: (conteudo) => {
+        const mime = formato === 'json' ? 'application/json;charset=utf-8' : 'text/csv;charset=utf-8';
+        const blob = new Blob([conteudo], { type: mime });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = `trilha-${id}.${formato}`;
+        link.click();
+        URL.revokeObjectURL(url);
+      },
+      error: (err) => {
+        this.trailError.set(mensagemDeErroDaApi(err));
+      },
+    });
   }
 }

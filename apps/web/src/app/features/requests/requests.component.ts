@@ -100,6 +100,7 @@ export class RequestsComponent implements OnInit, OnDestroy {
   private readonly tourService = inject(TourService);
 
   private pollingSub: Subscription | null = null;
+  private queryParamsSub: Subscription | null = null;
   private visibilityListener: (() => void) | null = null;
 
   goToCreatePage(): void {
@@ -651,6 +652,29 @@ export class RequestsComponent implements OnInit, OnDestroy {
     this.requestsService.load();
     this.requestsService.startPolling(8000);
 
+    const aplicarQueryParams = (params: Record<string, unknown> | undefined) => {
+      if (!params) return;
+      const busca = params['q'];
+      if (typeof busca === 'string' && busca.trim()) {
+        this.searchQuery.set(busca.trim());
+        this.currentPage.set(1);
+      }
+      const status = typeof params['status'] === 'string' ? params['status'].toUpperCase() : '';
+      const mapaAba: Record<string, RequestTab> = {
+        PENDENTE: 'pendentes',
+        EM_AJUSTE: 'ajustes',
+        APROVADA: 'aprovadas',
+        REJEITADA: 'rejeitadas',
+      };
+      if (mapaAba[status]) {
+        this.currentTab.set(mapaAba[status]);
+        this.currentPage.set(1);
+      }
+    };
+
+    aplicarQueryParams(this.route.snapshot?.queryParams);
+    this.queryParamsSub = this.route.queryParams?.subscribe((params) => aplicarQueryParams(params)) ?? null;
+
     this.pollingSub = this.requestsService.statusEvents$.subscribe((event) => {
       if (!this.isRequestOwnedByCurrentUser(event.request)) {
         return;
@@ -692,6 +716,8 @@ export class RequestsComponent implements OnInit, OnDestroy {
     this.requestsService.stopPolling();
     this.pollingSub?.unsubscribe();
     this.pollingSub = null;
+    this.queryParamsSub?.unsubscribe();
+    this.queryParamsSub = null;
     if (this.visibilityListener && typeof document !== 'undefined') {
       document.removeEventListener('visibilitychange', this.visibilityListener);
       window.removeEventListener('focus', this.visibilityListener);
@@ -1068,6 +1094,81 @@ export class RequestsComponent implements OnInit, OnDestroy {
     this.showKpis.update((visivel) => !visivel);
   }
 
+  canAccessAudit(): boolean {
+    return this.settingsService.canCurrentUserAccessUrl('/auditoria');
+  }
+
+  canOpenWorkflowEditor(req: RequestItem | null): boolean {
+    if (!req?.fluxoId) return false;
+    if (req.fluxoId.startsWith('tier-') || req.fluxoId === 'wf-padrao') return false;
+    return this.settingsService.canCurrentUserAccessUrl('/alcadas/minhas-alcadas');
+  }
+
+  goToAuditTrail(req: RequestItem): void {
+    void this.router.navigate(['/auditoria'], {
+      queryParams: { solicitacaoId: req.id },
+    });
+  }
+
+  goToWorkflowEditor(req: RequestItem): void {
+    if (!req.fluxoId) return;
+    void this.router.navigate(['/alcadas/editor', req.fluxoId]);
+  }
+
+  exportarCsv(): void {
+    const itens = this.filteredRequests();
+    if (itens.length === 0) {
+      this.showToast('Nenhuma solicitação visível para exportar.', 'warning');
+      return;
+    }
+
+    const cabecalho = [
+      'Código',
+      'Título',
+      'Categoria',
+      'Centro de Custo',
+      'Valor (BRL)',
+      'Status',
+      'Fluxo',
+      'Data',
+    ];
+
+    const linhas = [
+      cabecalho.map(escaparCampoCsv).join(';'),
+      ...itens.map((item) =>
+        [
+          item.codigo,
+          item.titulo,
+          item.categoriaLabel,
+          item.centroCustoNome,
+          item.valor.toFixed(2).replace('.', ','),
+          item.statusLabel,
+          item.fluxoDestinado.nome,
+          new Date(item.dataCriacao).toLocaleDateString('pt-BR'),
+        ]
+          .map(escaparCampoCsv)
+          .join(';'),
+      ),
+    ];
+
+    const csv = '\uFEFF' + linhas.join('\r\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const hoje = new Date().toISOString().slice(0, 10);
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `solicitacoes-${hoje}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+
+    this.showToast(
+      `${itens.length} ${itens.length === 1 ? 'solicitação exportada' : 'solicitações exportadas'} em CSV.`,
+      'success',
+    );
+  }
+
   showToast(message: string, type: 'success' | 'warning' | 'info' = 'success'): void {
     this.clearToastTimer();
     this.toastMessage.set(message);
@@ -1122,6 +1223,14 @@ export class RequestsComponent implements OnInit, OnDestroy {
 
 function temAteDuasCasasDecimais(valor: number): boolean {
   return Math.abs(Math.round(valor * 100) - valor * 100) < 1e-6;
+}
+
+function escaparCampoCsv(valor: string): string {
+  const texto = String(valor ?? '');
+  if (texto.includes(';') || texto.includes('"') || texto.includes('\n') || texto.includes('\r')) {
+    return `"${texto.replace(/"/g, '""')}"`;
+  }
+  return texto;
 }
 
 function ordenar(lista: RequestItem[], criterio: RequestSort): RequestItem[] {
