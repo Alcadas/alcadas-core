@@ -322,6 +322,97 @@ describe('SaasController — PUT /organizacao/fluxos (#69)', () => {
       ).rejects.toBeInstanceOf(NotFoundException);
     });
   });
+
+  describe('Proteção de integridade em exclusão de regra e renomeação de departamento', () => {
+    it('retorna 409 Conflict ao tentar excluir regra vinculada a um fluxo', async () => {
+      listTenantCollection.mockResolvedValue([
+        {
+          id: 'FLX-TI-01',
+          title: 'Aquisição de TI',
+          nodes: [{ id: 'n1', type: 'CONDITION_VALUE', config: { regraCatalogoId: 'REG-TI-FAIXAS' } }],
+        },
+      ]);
+
+      await expect(
+        controller.deleteTenantRuleCatalogItem(user, 'REG-TI-FAIXAS'),
+      ).rejects.toBeInstanceOf(ConflictException);
+      expect(deleteTenantDocument).not.toHaveBeenCalled();
+    });
+
+    it('exclui a regra quando não há nenhum fluxo vinculado a ela', async () => {
+      listTenantCollection.mockResolvedValue([]);
+
+      const res = await controller.deleteTenantRuleCatalogItem(user, 'REG-SOLTA');
+
+      expect(res).toEqual({ success: true, deletedId: 'REG-SOLTA' });
+      expect(deleteTenantDocument).toHaveBeenCalledWith('tenant-a', 'rules_catalog', 'REG-SOLTA');
+    });
+
+    it('propaga renomeação de departamento em Configurações para os fluxos vinculados', async () => {
+      const alcadasMock = {
+        getApprovalTiers: jest.fn().mockResolvedValue([{ level: 'N1' }]),
+        upsertApprovalTiers: jest.fn(),
+      } as unknown as AlcadasService;
+      const provMock = {
+        sincronizar: jest.fn(),
+      } as unknown as ProvisionamentoColaboradoresService;
+      const ctrl = new SaasController(
+        {
+          setTenantDocument,
+          listTenantCollection,
+          deleteTenantDocument,
+          getTenantDocument,
+        } as unknown as FirestoreService,
+        alcadasMock,
+        provMock,
+      );
+
+      getTenantDocument.mockResolvedValue({
+        tenantId: 'tenant-a',
+        organization: {
+          departments: [{ id: 'dep-ti', code: 'CC-305', name: 'TI Antigo' }],
+        },
+      });
+      listTenantCollection.mockResolvedValue([
+        {
+          id: 'FLX-TI-01',
+          title: 'Fluxo TI',
+          department: 'TI Antigo',
+          nodes: [
+            {
+              id: 'n1',
+              type: 'TRIGGER',
+              subtitle: 'Categoria Equipamentos · TI Antigo',
+              config: { category: 'EQUIPAMENTOS', costCenter: 'TI Antigo' },
+            },
+          ],
+        },
+      ]);
+
+      const superUser = { tenantId: 'tenant-a', role: 'SUPER_USER' } as AuthenticatedUser;
+      await ctrl.upsertSaasTenant(superUser, 'tenant-a', {
+        tenantId: 'tenant-a',
+        organization: {
+          departments: [{ id: 'dep-ti', code: 'CC-305', name: 'Engenharia & Cloud' }],
+        },
+      } as never);
+
+      expect(setTenantDocument).toHaveBeenCalledWith(
+        'tenant-a',
+        'workflows',
+        'FLX-TI-01',
+        expect.objectContaining({
+          department: 'Engenharia & Cloud',
+          nodes: [
+            expect.objectContaining({
+              subtitle: 'Categoria Equipamentos · Engenharia & Cloud',
+              config: expect.objectContaining({ costCenter: 'Engenharia & Cloud' }),
+            }),
+          ],
+        }),
+      );
+    });
+  });
 });
 
 describe('SaasController — RBAC dos fluxos da organização (ADR-007, #152)', () => {

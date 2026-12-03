@@ -208,12 +208,23 @@ export class MyLimitsComponent {
 
   toggleFlowStatus(rule: LimitRuleItem, event?: Event): void {
     event?.stopPropagation?.();
+    const telemetria = this.metricsFor(rule.id);
+    const emAndamento = telemetria.pendentes + telemetria.emAjuste;
+
     const res = this.limitsService.toggleRuleStatus(rule.id);
     if (!res.ok) {
       this.triggerToast('Não foi possível ativar', res.error ?? 'Conflito de fluxo ativo.', 'warning');
       return;
     }
     const ativo = res.rule?.status === 'ACTIVE';
+    if (!ativo && emAndamento > 0) {
+      this.triggerToast(
+        'Fluxo Pausado com Pedidos em Andamento',
+        `O fluxo "${rule.title}" voltou para rascunho. ${emAndamento} pedido(s) em andamento mantêm as etapas gravadas na abertura; novos pedidos seguirão a esteira padrão.`,
+        'warning',
+      );
+      return;
+    }
     this.triggerToast(
       ativo ? 'Fluxo Ativado' : 'Fluxo Pausado',
       ativo
@@ -243,7 +254,17 @@ export class MyLimitsComponent {
   deleteRule(id: string, event?: Event): void {
     event?.stopPropagation?.();
     this.closeActionsMenu();
+    const telemetria = this.metricsFor(id);
+    const emAndamento = telemetria.pendentes + telemetria.emAjuste;
     this.limitsService.deleteRule(id);
+    if (emAndamento > 0) {
+      this.triggerToast(
+        'Fluxo Excluído (Pedidos Preservados)',
+        `O fluxo #${id} foi removido. ${emAndamento} pedido(s) em andamento preservam o histórico e etapas originais.`,
+        'warning',
+      );
+      return;
+    }
     this.triggerToast('Fluxo Excluído', `O fluxo #${id} foi removido com sucesso.`, 'info');
   }
 }

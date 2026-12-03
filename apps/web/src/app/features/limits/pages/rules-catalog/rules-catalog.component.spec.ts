@@ -74,4 +74,19 @@ describe('RulesCatalogComponent (Regras Reutilizáveis Reais)', () => {
     component.deleteRule(custom);
     expect(component.allRules().some((r) => r.title === custom.title)).toBe(false);
   });
+
+  it('bloqueia exclusão de regra personalizada quando está vinculada a um fluxo e exibe alerta', () => {
+    component.openCreateModal('CONDITION_VALUE');
+    component.formTitle.set('Regra Vinculada Teste');
+    component.formValueMax.set(20000);
+    component.saveRule();
+
+    const criada = component.allRules().find((r) => r.title === 'Regra Vinculada Teste')!;
+    jest.spyOn(component, 'flowsUsingCount').mockReturnValue(2);
+
+    component.deleteRule(criada);
+
+    expect(component.allRules().some((r) => r.title === 'Regra Vinculada Teste')).toBe(true);
+    expect(component.deleteWarningMessage()).toContain('em uso em 2 fluxo(s)');
+  });
 });

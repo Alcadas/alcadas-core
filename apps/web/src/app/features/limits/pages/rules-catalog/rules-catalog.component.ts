@@ -259,8 +259,23 @@ export class RulesCatalogComponent {
     this.closeModal();
   }
 
+  readonly deleteWarningMessage = signal<string | null>(null);
+
   deleteRule(rule: RuleTemplateItem): void {
     if (rule.category !== 'CUSTOM') return;
+    const emUso = this.flowsUsingCount(rule);
+    if (emUso > 0) {
+      this.deleteWarningMessage.set(
+        `Não é possível excluir "${rule.title}": em uso em ${emUso} fluxo(s). Remova o vínculo nos fluxos antes de excluir.`,
+      );
+      setTimeout(() => {
+        if (this.deleteWarningMessage()?.includes(rule.title)) {
+          this.deleteWarningMessage.set(null);
+        }
+      }, 4500);
+      return;
+    }
+    this.deleteWarningMessage.set(null);
     this.limitsService.deleteRuleTemplate(rule.title);
   }
 }
