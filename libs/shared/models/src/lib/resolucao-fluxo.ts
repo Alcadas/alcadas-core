@@ -84,3 +84,30 @@ export function descreverOrigemFluxo(origem: OrigemFluxo, categoriaId?: string |
     ? `Regra da categoria ${rotulo}`
     : `Fluxo padrão: ${rotulo} não tem regra ativa`;
 }
+
+/** Quem aprova em cada rodada da esteira, na ordem em que a API chama os níveis (N1, N2 e N3). */
+export const NOMES_ETAPAS_APROVACAO: readonly string[] = Object.freeze([
+  'Coordenação',
+  'Gerência',
+  'Diretoria / CFO',
+]);
+
+/**
+ * Prévia de quem vai aprovar o pedido, para avisar o solicitante antes do envio.
+ *
+ * Espelha o que a API faz ao criar o pedido (`SolicitacoesService.avaliarFluxoCompativel`) e ao
+ * aprová-lo (`DecisoesService.aprovarSolicitacao`): a regra da categoria só define o total de etapas
+ * quando tem mais de uma; sem isso vale a faixa de valor (até R$ 1.000 → 1, até R$ 5.000 → 2,
+ * acima → 3). A Diretoria/CFO encerra o fluxo, então são no máximo 3 aprovações.
+ */
+export function previaDeAprovadores(valor: number, etapasDaRegra?: number | null): string[] {
+  const total =
+    typeof etapasDaRegra === 'number' && etapasDaRegra > 1
+      ? etapasDaRegra
+      : valor > 5000
+        ? 3
+        : valor > 1000
+          ? 2
+          : 1;
+  return NOMES_ETAPAS_APROVACAO.slice(0, Math.min(total, NOMES_ETAPAS_APROVACAO.length));
+}

@@ -129,7 +129,7 @@
             >
               <option value="TODOS">Todos os Centros</option>
               @for (cc of requestsService.costCenters(); track cc.id) {
-                <option [value]="cc.id">{{ cc.code }} - {{ cc.nome }}</option>
+                <option [value]="cc.id">{{ cc.nome }}</option>
               }
             </select>
           </div>
@@ -1020,7 +1020,7 @@
               (ngModelChange)="editFormCentroCustoId.set($event)"
             >
               @for (cc of availableCostCenters(); track cc.id) {
-                <option [value]="cc.id">{{ cc.code }} - {{ cc.nome }}</option>
+                <option [value]="cc.id">{{ cc.nome }}</option>
               }
             </select>
             @if (editFormErrors()['centroCusto']) {
@@ -1092,8 +1092,8 @@
             <span class="material-symbols-rounded">post_add</span>
           </div>
           <div>
-            <h3 id="modal-create-title">Nova Solicitação de Compra & Despesa</h3>
-            <p class="create-sub">Preencha os dados e submeta diretamente para a esteira de governança</p>
+            <h3 id="modal-create-title">Nova solicitação</h3>
+            <p class="create-sub">Preencha os dados e envie. O pedido segue para aprovação.</p>
           </div>
         </div>
         <button type="button" class="btn-close-sm" (click)="closeCreateModal()" aria-label="Fechar">
@@ -1131,7 +1131,7 @@
             <div class="form-row-2col" data-tour="solicitacao-classificacao">
               <div class="form-group">
                 <label for="createCcSelect" class="form-label">
-                  Centro de Custo <span class="required">*</span>
+                  Centro de custo <span class="required">*</span>
                 </label>
                 <select
                   id="createCcSelect"
@@ -1141,7 +1141,7 @@
                   (ngModelChange)="formCentroCustoId.set($event)"
                 >
                   @for (cc of availableCostCenters(); track cc.id) {
-                    <option [value]="cc.id">{{ cc.code }} - {{ cc.nome }}</option>
+                    <option [value]="cc.id">{{ cc.nome }}</option>
                   }
                 </select>
                 @if (formErrors()['centroCusto']) {
@@ -1151,7 +1151,7 @@
 
               <div class="form-group">
                 <label for="createCategoriaSelect" class="form-label">
-                  Categoria de Despesa <span class="required">*</span>
+                  Categoria <span class="required">*</span>
                 </label>
                 <select
                   id="createCategoriaSelect"
@@ -1169,58 +1169,21 @@
               </div>
             </div>
 
-            <!-- Seletor de Prioridade -->
-            <div class="form-group" data-tour="solicitacao-prioridade">
-              <span class="form-label">Prioridade da Demanda</span>
-              <div class="priority-pill-selector" role="radiogroup" aria-label="Prioridade da Solicitação">
-                <button
-                  type="button"
-                  class="pill-btn"
-                  [class.is-active]="formPrioridade() === 'BAIXA'"
-                  (click)="setPriority('BAIXA')"
-                >
-                  <span class="dot low"></span>
-                  <span>Baixa</span>
-                </button>
-                <button
-                  type="button"
-                  class="pill-btn"
-                  [class.is-active]="formPrioridade() === 'MEDIA'"
-                  (click)="setPriority('MEDIA')"
-                >
-                  <span class="dot med"></span>
-                  <span>Média</span>
-                </button>
-                <button
-                  type="button"
-                  class="pill-btn"
-                  [class.is-active]="formPrioridade() === 'ALTA'"
-                  (click)="setPriority('ALTA')"
-                >
-                  <span class="dot high"></span>
-                  <span>Alta</span>
-                </button>
-                <button
-                  type="button"
-                  class="pill-btn"
-                  [class.is-active]="formPrioridade() === 'CRITICA'"
-                  (click)="setPriority('CRITICA')"
-                >
-                  <span class="dot crit"></span>
-                  <span>Crítica</span>
-                </button>
-              </div>
-            </div>
-
-            <!-- Justificativa de Governança -->
+            <!-- Justificativa -->
             <div class="form-group" data-tour="solicitacao-justificativa">
               <div class="label-row-counter">
                 <label for="createJustificativaInput" class="form-label">
-                  Justificativa de Negócio & SoD <span class="required">*</span>
+                  Por que este pedido é necessário? <span class="required">*</span>
                 </label>
-                <span class="char-count" [class.is-valid]="formJustificativa().length >= 30">
-                  {{ formJustificativa().length }} / min 30 caracteres
-                </span>
+                @if (exigeJustificativaLonga()) {
+                  <span
+                    class="char-count"
+                    data-testid="contador-justificativa"
+                    [class.is-valid]="formJustificativa().trim().length >= justificativaMinima"
+                  >
+                    {{ formJustificativa().trim().length }} / mín. {{ justificativaMinima }} caracteres
+                  </span>
+                }
               </div>
               <textarea
                 id="createJustificativaInput"
@@ -1228,13 +1191,20 @@
                 rows="3"
                 [ngModel]="formJustificativa()"
                 (ngModelChange)="formJustificativa.set($event)"
-                placeholder="Descreva detalhadamente a necessidade do pedido e os impactos esperados na operação..."
+                placeholder="Explique em poucas palavras para que serve e o que muda se não for comprado."
                 [class.has-error]="formErrors()['justificativa']"
               ></textarea>
               @if (formErrors()['justificativa']) {
                 <span class="error-msg">{{ formErrors()['justificativa'] }}</span>
               } @else {
-                <span class="field-hint">Esta fundamentação recebe carimbo de tempo inviolável na trilha SHA-256.</span>
+                @if (exigeJustificativaLonga()) {
+                  <span class="field-hint" data-testid="dica-justificativa-longa">
+                    O valor passa de {{ limiteBaseDaCategoria() | currency }}, o limite desta categoria.
+                    Detalhe o motivo com pelo menos {{ justificativaMinima }} caracteres.
+                  </span>
+                } @else {
+                  <span class="field-hint">Registrada junto com o pedido, para os aprovadores lerem.</span>
+                }
               }
             </div>
           </div>
@@ -1243,7 +1213,7 @@
           <div class="column-preview">
             <!-- Card de Valor -->
             <div class="value-input-card" data-tour="solicitacao-valor">
-              <span class="card-caption">Valor Previsto</span>
+              <span class="card-caption">Valor previsto</span>
               <div class="money-wrapper" [class.has-error]="formErrors()['valor']">
                 <span class="currency-tag">R$</span>
                 <input
@@ -1258,71 +1228,35 @@
               </div>
               @if (formErrors()['valor']) {
                 <span class="error-msg">{{ formErrors()['valor'] }}</span>
+              } @else if (valorEscrito(); as extenso) {
+                <span class="valor-extenso" data-testid="valor-por-extenso">{{ extenso }}</span>
               }
             </div>
 
-            <!-- Painel de Envio de Documentos Comprobatórios (Abaixo do Preço) -->
-            <div class="documents-upload-card" data-tour="solicitacao-documentos">
-              <div class="card-header-row">
-                <span class="card-caption">Documentos Comprobatórios</span>
-                <span class="files-count-badge">{{ formAnexos().length }} anexo(s)</span>
-              </div>
-              <p class="documents-hint">Anexe orçamentos comparativos, cotações, notas ou fotos de materiais.</p>
-
-              <!-- Painel de Drag and Drop -->
+            <!-- Pré-aviso: quantas aprovações o pedido vai ter (a API é quem decide de fato) -->
+            @if (previaAprovacao(); as previa) {
               <div
-                class="drag-drop-zone"
-                [class.is-dragging]="isDraggingFiles()"
-                (dragover)="onDragOver($event)"
-                (dragleave)="onDragLeave($event)"
-                (drop)="onFileDrop($event)"
-                (click)="fileInput.click()"
-                tabindex="0"
-                role="button"
-                aria-label="Arrastar e soltar arquivos ou clicar para selecionar"
+                class="approval-preview"
+                [class.is-warning]="previa.acimaDoTeto"
+                data-testid="pre-aviso-aprovacao"
+                role="status"
               >
-                <input
-                  #fileInput
-                  type="file"
-                  class="hidden-file-input"
-                  multiple
-                  accept=".pdf,.png,.jpg,.jpeg,.docx,.xlsx"
-                  (change)="onFilesSelected($event)"
-                />
-                <div class="drag-icon-circle">
-                  <span class="material-symbols-rounded">cloud_upload</span>
-                </div>
-                <div class="drag-texts">
-                  <span class="drag-title">Arraste seus arquivos aqui</span>
-                  <span class="drag-sub">ou clique para procurar no computador</span>
-                </div>
-                <span class="drag-formats">PDF, PNG, JPG, DOCX ou XLSX até 15MB</span>
-              </div>
-
-              <!-- Lista de Arquivos Anexados -->
-              @if (formAnexos().length > 0) {
-                <div class="attached-files-list">
-                  @for (anexo of formAnexos(); track $index) {
-                    <div class="attached-file-pill">
-                      <span class="material-symbols-rounded file-icon">{{ anexo.icone }}</span>
-                      <div class="file-details">
-                        <span class="file-name" [title]="anexo.nome">{{ anexo.nome }}</span>
-                        <span class="file-size">{{ anexo.tamanho }}</span>
-                      </div>
-                      <button
-                        type="button"
-                        class="btn-remove-file"
-                        (click)="removeAnexo($index); $event.stopPropagation()"
-                        title="Remover anexo"
-                        aria-label="Remover anexo"
-                      >
-                        <span class="material-symbols-rounded">close</span>
-                      </button>
-                    </div>
+                <span class="material-symbols-rounded" aria-hidden="true">
+                  {{ previa.acimaDoTeto ? 'warning' : 'how_to_reg' }}
+                </span>
+                <div>
+                  @if (previa.acimaDoTeto) {
+                    <strong>Valor acima do limite{{ previa.teto ? ' de ' + (previa.teto | currency) : '' }}</strong>
+                    <p>O pedido volta para você ajustar antes de ir aos aprovadores.</p>
+                  } @else {
+                    <strong>
+                      {{ previa.aprovadores.length === 1 ? '1 aprovação' : previa.aprovadores.length + ' aprovações' }}
+                    </strong>
+                    <p>{{ previa.aprovadores.join(' → ') }}</p>
                   }
                 </div>
-              }
-            </div>
+              </div>
+            }
           </div>
         </div>
       </div>

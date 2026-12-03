@@ -14,6 +14,7 @@ import { mensagemDeErroDaApi } from '../../../core/http/api-error';
 import { SettingsService } from '../../settings/services/settings.service';
 import { avaliarSolicitacaoNoFluxo } from '../../limits/services/limits-workflow.utils';
 import { LimitsService } from '../../limits/services/limits.service';
+import { PreviaDeAprovacao, montarPreviaDeAprovacao } from '../previa-aprovacao';
 import {
   CATEGORY_OPTIONS,
   ContextoDoMapeamento,
@@ -711,6 +712,21 @@ export class RequestsService {
       etapaAtualNome: avaliacao.etapaAtualNome,
       etapas: avaliacao.etapas,
     };
+  }
+
+  /** Prévia de quantas aprovações o pedido vai ter, para o aviso do formulário (#179). */
+  previaDeAprovacao(
+    valor: number | null,
+    centroCustoId?: string,
+    categoria?: string,
+  ): PreviaDeAprovacao | null {
+    if (!valor || valor <= 0) return null;
+    const centroInfo = this._costCenters().find((c) => c.id === centroCustoId);
+    const avaliacao = avaliarSolicitacaoNoFluxo(
+      { valor, categoria, centroCustoId, departamento: centroInfo?.departamento },
+      this.limitsService?.allRules?.() ?? [],
+    );
+    return montarPreviaDeAprovacao(valor, avaliacao);
   }
 
   createRequest(payload: CreateRequestFormPayload): RequestItem {

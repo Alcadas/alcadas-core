@@ -5,6 +5,7 @@ import { SolicitacaoValidator } from './solicitacao.validator';
 import { SOLICITACOES_REPOSITORY } from './solicitacoes.repository';
 import { CriarSolicitacaoDto } from './dto/criar-solicitacao.dto';
 import { FirestoreService } from '../database/firestore.service';
+import { previaDeAprovadores } from '@alcadas-core/models';
 
 describe('SolicitacoesService', () => {
   let service: SolicitacoesService;
@@ -107,6 +108,17 @@ describe('SolicitacoesService', () => {
       expect(result.etapaAtual).toBe(1);
       expect(result.aprovadorEsperadoPapel).toBe('APROVADOR_N1');
     });
+
+    it.each([500, 1000, 1000.01, 5000, 5000.01, 15000])(
+      '#179: a prévia de aprovadores do navegador bate com as etapas gravadas pela API (R$ %s)',
+      async (valor) => {
+        const dto = { centroCustoId: 'CC-01', valor, categoria: 'EQUIPAMENTOS' } as CriarSolicitacaoDto;
+
+        const result = await service.criarSolicitacao(dto, 'tenant-123', 'user-456');
+
+        expect(previaDeAprovadores(valor)).toHaveLength(result.totalEtapas);
+      },
+    );
 
     it('impede solicitante do RH de criar solicitação para centro de custo de outra área (HTTP 403)', async () => {
       const dto = {

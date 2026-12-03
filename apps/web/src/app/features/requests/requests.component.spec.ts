@@ -1,5 +1,8 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { registerLocaleData } from '@angular/common';
+import localePt from '@angular/common/locales/pt';
+import { DEFAULT_CURRENCY_CODE, LOCALE_ID } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ActivatedRoute, Router } from '@angular/router';
 import { SolicitacaoResponseDto } from '@alcadas-core/models';
@@ -10,7 +13,10 @@ import { eloDaApi, solicitacaoDaApi, tetoDaApi } from '../../core/testing/api-fi
 import { CONFIG_DE_TESTE } from '../../core/testing/test-config';
 import { RequestsComponent } from './requests.component';
 import { RequestItem } from './requests.models';
+import { LimitsService } from '../limits/services/limits.service';
 import { RequestsService } from './services/requests.service';
+
+registerLocaleData(localePt, 'pt-BR');
 
 const URL_LISTA = '/api/solicitacoes?page=1&limit=50';
 
@@ -53,6 +59,8 @@ describe('RequestsComponent', () => {
         provideHttpClient(),
         provideHttpClientTesting(),
         { provide: APP_CONFIG, useValue: CONFIG_DE_TESTE },
+        { provide: LOCALE_ID, useValue: 'pt-BR' },
+        { provide: DEFAULT_CURRENCY_CODE, useValue: 'BRL' },
         { provide: AuthService, useValue: { currentUser: () => usuario } },
         {
           provide: Router,
@@ -351,7 +359,7 @@ describe('RequestsComponent', () => {
     });
   });
 
-  describe('Formatação Monetária e Upload de Documentos Comprobatórios', () => {
+  describe('Formatação monetária e envio do formulário', () => {
     it('formata valor monetário com vírgula e pontos ao digitar', () => {
       iniciar();
       responderCarga();
@@ -370,29 +378,7 @@ describe('RequestsComponent', () => {
       expect(component.formValorDisplay()).toBe('');
     });
 
-    it('permite anexar e remover arquivos comprobatórios', () => {
-      iniciar();
-      responderCarga();
-
-      component.formAnexos.set([]);
-      const filePdf = new File(['dummy content'], 'Orcamento_Dell.pdf', { type: 'application/pdf' });
-      const fileImg = new File(['dummy content'], 'Foto_Material.png', { type: 'image/png' });
-
-      component.addFiles([filePdf, fileImg]);
-
-      expect(component.formAnexos()).toHaveLength(2);
-      expect(component.formAnexos()[0].nome).toBe('Orcamento_Dell.pdf');
-      expect(component.formAnexos()[0].icone).toBe('picture_as_pdf');
-      expect(component.formAnexos()[1].nome).toBe('Foto_Material.png');
-      expect(component.formAnexos()[1].icone).toBe('image');
-
-      // Remove o primeiro anexo
-      component.removeAnexo(0);
-      expect(component.formAnexos()).toHaveLength(1);
-      expect(component.formAnexos()[0].nome).toBe('Foto_Material.png');
-    });
-
-    it('submete nova solicitação incluindo documentos comprobatórios anexados', () => {
+    it('submete a nova solicitação só com o que a API recebe: sem prioridade nem anexos (CA-02.2)', () => {
       iniciar();
       responderCarga();
 
@@ -403,9 +389,6 @@ describe('RequestsComponent', () => {
       component.formCategoria.set('EQUIPAMENTOS');
       component.formValor.set(2500);
       component.formJustificativa.set('Necessário para equipe de arquitetura e design com alta precisão.');
-      component.formAnexos.set([
-        { nome: 'Cotacao_Monitores.pdf', tamanho: '1.5 MB', tipo: 'application/pdf', icone: 'picture_as_pdf' },
-      ]);
 
       component.submitNewRequest();
 
@@ -417,11 +400,124 @@ describe('RequestsComponent', () => {
           valor: 2500,
         }),
       );
+      expect(req.request.body).not.toHaveProperty('prioridade');
+      expect(req.request.body).not.toHaveProperty('anexos');
       req.flush(solicitacaoDaApi({ id: 'sol-nova-01', codigo: '#SOL-NOVA-01', valor: 2500, status: 'PENDENTE' }));
       http.expectOne('/api/solicitacoes/sol-nova-01/trilha').flush([]);
 
       expect(component.toastMessage()).toContain('#SOL-NOVA-01 criada e enviada');
       expect(component.isCreateModalOpen()).toBe(false);
+    });
+  });
+
+  describe('modal de criação simples (#179, CA-02.2)', () => {
+    // As regras de alçada ficam no localStorage; cada teste começa das regras de exemplo.
+    beforeEach(() => localStorage.clear());
+    afterEach(() => localStorage.clear());
+
+    function abrirModal(): HTMLElement {
+      iniciar();
+      responderCarga();
+      component.openCreateModal();
+      http.match('/api/centros-custo').forEach((r) => r.flush([]));
+      fixture.detectChanges();
+      return fixture.nativeElement as HTMLElement;
+    }
+
+    function digitarValor(centavos: string): void {
+      const campo = (fixture.nativeElement as HTMLElement).querySelector<HTMLInputElement>('#createValorInput');
+      campo!.value = centavos;
+      campo!.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+    }
+
+    it('abre sem anexo pré-carregado nem seletor de prioridade', () => {
+      const modal = abrirModal();
+
+      expect(modal.textContent).not.toContain('Cotacao_Orcamento_Fornecedor.pdf');
+      expect(modal.textContent).not.toContain('Documentos Comprobatórios');
+      expect(modal.querySelector('.priority-pill-selector')).toBeNull();
+      expect(modal.querySelector('[data-tour="solicitacao-documentos"]')).toBeNull();
+      expect(modal.querySelector('[data-tour="solicitacao-prioridade"]')).toBeNull();
+    });
+
+    it('usa linguagem simples: sem SoD, SHA-256 nem código de centro de custo', () => {
+      const modal = abrirModal();
+      const texto = modal.querySelector('.modal-card-create')!.textContent ?? '';
+
+      expect(texto).toContain('Por que este pedido é necessário?');
+      expect(texto).not.toContain('SoD');
+      expect(texto).not.toContain('SHA-256');
+      expect(texto).toContain('Clínica Centro');
+      expect(texto).not.toContain('CC-CENTRO');
+    });
+
+    it('só mostra o contador de caracteres quando o valor passa do limite da categoria', () => {
+      const modal = abrirModal();
+      component.formCategoria.set('SERVICOS_TERCEIROS');
+
+      digitarValor('90000'); // R$ 900,00: abaixo do limite base de R$ 1.000
+      expect(modal.querySelector('[data-testid="contador-justificativa"]')).toBeNull();
+
+      digitarValor('150000'); // R$ 1.500,00: acima do limite base
+      const contador = modal.querySelector('[data-testid="contador-justificativa"]');
+      expect(contador?.textContent).toContain('0 / mín. 30 caracteres');
+      expect(modal.querySelector('[data-testid="dica-justificativa-longa"]')?.textContent).toMatch(/R\$\s1\.000,00/);
+
+      component.formJustificativa.set('Contrato de manutenção do ar-condicionado');
+      fixture.detectChanges();
+      expect(modal.querySelector('[data-testid="contador-justificativa"]')?.textContent).toContain('/ mín. 30');
+      expect(modal.querySelector('[data-testid="contador-justificativa"]')?.classList).toContain('is-valid');
+    });
+
+    it('escreve o valor por extenso para conferir a máscara de centavos', () => {
+      const modal = abrirModal();
+      expect(modal.querySelector('[data-testid="valor-por-extenso"]')).toBeNull();
+
+      digitarValor('600000');
+      expect(modal.querySelector('[data-testid="valor-por-extenso"]')?.textContent).toContain('seis mil reais');
+    });
+
+    it.each([
+      ['50000', '1 aprovação', 'Coordenação'],
+      ['300000', '2 aprovações', 'Coordenação → Gerência'],
+      ['600000', '3 aprovações', 'Coordenação → Gerência → Diretoria / CFO'],
+    ])('sem regra na categoria, avisa pela faixa de valor: %s centavos → %s', (centavos, titulo, caminho) => {
+      const modal = abrirModal();
+      expect(modal.querySelector('[data-testid="pre-aviso-aprovacao"]')).toBeNull();
+
+      // Sem regra ativa para a categoria, a API usa a esteira padrão por faixa de valor.
+      const limites = TestBed.inject(LimitsService);
+      limites.allRules().forEach((regra) => limites.deleteRule(regra.id));
+      component.formCategoria.set('MATERIAL_ESCRITORIO');
+      digitarValor(centavos);
+
+      const aviso = modal.querySelector('[data-testid="pre-aviso-aprovacao"]');
+      expect(aviso?.textContent).toContain(titulo);
+      expect(aviso?.textContent).toContain(caminho);
+      expect(aviso?.classList).not.toContain('is-warning');
+    });
+
+    it('com regra na categoria, o total vem dos passos da regra, como na API', () => {
+      const modal = abrirModal();
+      component.formCategoria.set('MATERIAL_ESCRITORIO');
+      digitarValor('5000'); // R$ 50,00
+
+      const aviso = modal.querySelector('[data-testid="pre-aviso-aprovacao"]');
+      expect(aviso?.textContent).toContain('3 aprovações');
+    });
+
+    it('acima do teto da regra, avisa que o pedido volta para ajuste', () => {
+      const modal = abrirModal();
+      TestBed.inject(LimitsService).updateRule('ALC-103', { ceilingAmount: 800, nodes: [] });
+      component.formCategoria.set('MATERIAL_ESCRITORIO');
+      digitarValor('90000'); // R$ 900,00
+
+      const aviso = modal.querySelector('[data-testid="pre-aviso-aprovacao"]');
+      expect(aviso?.classList).toContain('is-warning');
+      expect(aviso?.textContent).toContain('Valor acima do limite de R$');
+      expect(aviso?.textContent).toContain('800,00');
+      expect(aviso?.textContent).toContain('volta para você ajustar');
     });
   });
 
