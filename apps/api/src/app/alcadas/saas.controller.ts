@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   Body,
+  ConflictException,
   Controller,
   Delete,
   ForbiddenException,
@@ -18,6 +19,8 @@ import {
   AuthenticatedUser,
   FaixaRegraAlcada,
   UserRole,
+  normalizarCategoriaFluxo,
+  normalizarDepartamentoFluxo,
   validarFaixasRegra,
 } from '@alcadas-core/models';
 import { CurrentUser, Roles } from '../auth/auth.decorators';
@@ -392,6 +395,11 @@ export class SaasController {
       this.assertRulesCatalogValid(body.rulesCatalog);
     }
 
+    // Valida fluxos ativos (categoria, departamento e unicidade categoria+departamento) antes de persistir
+    if (Array.isArray(body.workflows)) {
+      this.assertWorkflowsValid(body.workflows);
+    }
+
     if (Array.isArray(body.workflows)) {
       // Reconciliação atômica de deleção: remove fluxos excluídos da coleção do tenant
       const existingWorkflows = await this.firestore.listTenantCollection<Record<string, unknown>>(
@@ -605,6 +613,43 @@ export class SaasController {
       limit,
       totalPages,
     };
+  }
+
+  /**
+   * Valida fluxos com status `ACTIVE` antes de gravar no Firestore:
+   * - exige categoria válida do catálogo (`400 Bad Request`);
+   * - exige departamento preenchido ou `TODOS` (`400 Bad Request`);
+   * - bloqueia dois fluxos ativos com o mesmo par categoria + departamento (`409 Conflict`).
+   */
+  private assertWorkflowsValid(workflows: Array<Record<string, unknown>>): void {
+    const ativosPorChave = new Map<string, string>();
+    for (const wf of workflows) {
+      if (wf['status'] !== 'ACTIVE') continue;
+
+      const titulo = typeof wf['title'] === 'string' && wf['title'].trim() ? wf['title'].trim() : String(wf['id'] ?? 'Fluxo');
+      const categoria = normalizarCategoriaFluxo(wf['category']);
+      if (!categoria) {
+        throw new BadRequestException(
+          `O fluxo ativo "${titulo}" precisa ter uma categoria válida do catálogo.`,
+        );
+      }
+
+      const departamento = normalizarDepartamentoFluxo(wf['department']);
+      if (!departamento) {
+        throw new BadRequestException(
+          `O fluxo ativo "${titulo}" precisa ter um departamento definido (ou "TODOS").`,
+        );
+      }
+
+      const chave = `${categoria}::${departamento}`;
+      const existente = ativosPorChave.get(chave);
+      if (existente) {
+        throw new ConflictException(
+          `Já existe um fluxo ativo ("${existente}") para a mesma categoria e departamento. Desative um deles ou altere o departamento antes de ativar "${titulo}".`,
+        );
+      }
+      ativosPorChave.set(chave, titulo);
+    }
   }
 
   /**

@@ -2,10 +2,17 @@ import { HttpClient } from '@angular/common/http';
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { Observable, throwError } from 'rxjs';
 import {
+  DEPARTAMENTO_TODOS,
   FaixaRegraAlcada,
   MODELOS_REGRAS_ALCADA,
   ModeloRegraAlcada,
   QuorumRegra,
+  RespostasQuestionario,
+  ehDepartamentoTodos,
+  gerarFaixasDoQuestionario,
+  gerarNosDoQuestionario,
+  normalizarCategoriaFluxo,
+  normalizarDepartamentoFluxo,
 } from '@alcadas-core/models';
 import { AuthService } from '../../../core/auth/auth.service';
 import { APP_CONFIG } from '../../../core/config/app-config';
@@ -465,6 +472,81 @@ export class LimitsService {
       this.persistWorkflowsToBackend();
     }
     return updated;
+  }
+
+  /**
+   * Verifica se já existe um fluxo ATIVO com a mesma categoria e o mesmo departamento.
+   */
+  hasActiveConflict(
+    categoria: string | null | undefined,
+    departamento: string | null | undefined,
+    ignoreRuleId?: string | null,
+  ): LimitRuleItem | null {
+    const catNorm = normalizarCategoriaFluxo(categoria);
+    const depNorm = normalizarDepartamentoFluxo(departamento);
+    if (!catNorm || !depNorm) return null;
+
+    return (
+      this.rulesState().find((rule) => {
+        if (rule.status !== 'ACTIVE') return false;
+        if (ignoreRuleId && rule.id === ignoreRuleId) return false;
+        return (
+          normalizarCategoriaFluxo(rule.category) === catNorm &&
+          normalizarDepartamentoFluxo(rule.department) === depNorm
+        );
+      }) ?? null
+    );
+  }
+
+  /**
+   * Cria um fluxo completo (com nós e faixas gerados deterministicamente) a partir do questionário.
+   */
+  createFlowFromQuestionnaire(
+    respostas: RespostasQuestionario,
+    ativar = true,
+  ): LimitRuleItem {
+    const newId = `ALC-${Math.floor(1000 + Math.random() * 9000)}`;
+    const categoriaNorm = normalizarCategoriaFluxo(respostas.categoria) ?? respostas.categoria;
+    const departamento = ehDepartamentoTodos(respostas.departamento)
+      ? DEPARTAMENTO_TODOS
+      : respostas.departamento.trim();
+    const departamentoLabel = ehDepartamentoTodos(departamento)
+      ? 'Todos os Departamentos'
+      : departamento;
+
+    const nodes = gerarNosDoQuestionario(respostas, this.ruleTemplatesState());
+    const faixas = gerarFaixasDoQuestionario(respostas);
+    const steps = extractStepsFromNodes(nodes);
+    const ceiling = calculateCeilingFromNodes(nodes);
+    const status: LimitRuleStatus = ativar ? 'ACTIVE' : 'DRAFT';
+
+    const newRule: LimitRuleItem = {
+      id: newId,
+      title: respostas.nome.trim(),
+      department: departamento,
+      assignedTo: `Gestores de ${departamentoLabel}`,
+      employmentType: 'Despesas Corporativas',
+      locationOrCenter: departamentoLabel,
+      channelOrOrigin: 'Questionário de Alçada',
+      status,
+      statusLabel: status === 'ACTIVE' ? 'Ativo' : 'Rascunho',
+      ceilingAmount: ceiling,
+      quorumLabel: respostas.duplaAprovacao ? 'Quórum Duplo' : '1 Aprovador',
+      slaHours: respostas.temSla && respostas.slaHoras ? respostas.slaHoras : 24,
+      sodEnforced: respostas.antiFracionamento,
+      createdAt: 'Hoje',
+      accentColor: '#644EF3',
+      steps,
+      currentStepLabel: status === 'ACTIVE' ? 'Esteira Ativa' : 'Rascunho',
+      faixas,
+      nodes,
+      company: 'Todas as Unidades (Global)',
+      category: categoriaNorm,
+    };
+
+    this.rulesState.update((list) => [newRule, ...list]);
+    this.persistWorkflowsToBackend();
+    return newRule;
   }
 
   createRuleFromModelo(

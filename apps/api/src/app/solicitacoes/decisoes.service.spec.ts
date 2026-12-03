@@ -683,6 +683,43 @@ describe('DecisoesService — decisões via máquina de estados', () => {
       ).rejects.toThrow(UnprocessableEntityException);
     });
 
+    it('avança etapa usando etapasFluxo gravado pela interpretação dos nós do fluxo', async () => {
+      await firestore.setTenantDocument(TENANT_A, 'requests', 'sol-etapas-nos', {
+        id: 'sol-etapas-nos',
+        tenantId: TENANT_A,
+        centroCustoId: 'cc-clinica-centro',
+        solicitanteId: 'ana',
+        valor: 3000,
+        categoria: 'EQUIPAMENTOS',
+        justificativa: 'Compra de equipamento com duas etapas customizadas',
+        status: 'PENDENTE',
+        etapaAtual: 1,
+        totalEtapas: 2,
+        etapasFluxo: ['APROVADOR_N2', 'DIRETOR_CFO'],
+        aprovadorEsperadoPapel: 'APROVADOR_N2',
+        aprovadorEsperadoNivel: 'N2',
+        versao: 1,
+        createdAt: '2026-10-27T10:00:00.000Z',
+        updatedAt: '2026-10-27T10:00:00.000Z',
+      });
+
+      const gerente: AuthenticatedUser = {
+        ...aprovadorLimite10k,
+        role: 'APROVADOR_N2',
+        level: 'N2',
+        maxApprovalLimit: 10000,
+      };
+
+      const aposGerente = await service.aprovarSolicitacao(gerente, 'sol-etapas-nos', {
+        versao: 1,
+      });
+
+      expect(aposGerente.status).toBe('PENDENTE');
+      expect(aposGerente.etapaAtual).toBe(2);
+      expect(aposGerente.aprovadorEsperadoPapel).toBe('DIRETOR_CFO');
+      expect(aposGerente.aprovadorEsperadoNivel).toBe('N3');
+    });
+
     it('#119: reenvio que troca a categoria e respeita o novo teto persiste fluxoId, fluxoNome, origemFluxo e tetoMaximo atualizados', async () => {
       await firestore.setTenantDocument(TENANT_A, 'workflows', 'ALC-SERV', {
         id: 'ALC-SERV',

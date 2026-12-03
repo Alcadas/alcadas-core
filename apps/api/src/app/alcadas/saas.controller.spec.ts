@@ -1,4 +1,10 @@
-import { BadRequestException, ExecutionContext, ForbiddenException, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  ExecutionContext,
+  ForbiddenException,
+  NotFoundException,
+} from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { AuthenticatedUser, MODELOS_REGRAS_ALCADA, UserRole } from '@alcadas-core/models';
 import { RolesGuard } from '../auth/roles.guard';
@@ -102,6 +108,67 @@ describe('SaasController — PUT /organizacao/fluxos (#69)', () => {
     const res = await controller.deleteTenantWorkflow(user, 'wf-remove-target');
     expect(res).toEqual({ success: true, deletedId: 'wf-remove-target' });
     expect(deleteTenantDocument).toHaveBeenCalledWith('tenant-a', 'workflows', 'wf-remove-target');
+  });
+
+  it('recusa com 400 fluxo ACTIVE sem categoria válida ou sem departamento', async () => {
+    await expect(
+      controller.saveTenantWorkflowsAndRules(user, {
+        workflows: [{ id: 'wf-no-cat', title: 'Sem categoria', status: 'ACTIVE', department: 'TI' }],
+      }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+
+    await expect(
+      controller.saveTenantWorkflowsAndRules(user, {
+        workflows: [{ id: 'wf-no-dep', title: 'Sem depto', status: 'ACTIVE', category: 'EQUIPAMENTOS' }],
+      }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(setTenantDocument).not.toHaveBeenCalled();
+  });
+
+  it('recusa com 409 dois fluxos ACTIVE para a mesma categoria e departamento', async () => {
+    await expect(
+      controller.saveTenantWorkflowsAndRules(user, {
+        workflows: [
+          {
+            id: 'wf-1',
+            title: 'Equipamentos TI A',
+            status: 'ACTIVE',
+            category: 'EQUIPAMENTOS',
+            department: 'Tecnologia & Infraestrutura',
+          },
+          {
+            id: 'wf-2',
+            title: 'Equipamentos TI B',
+            status: 'ACTIVE',
+            category: 'Equipamentos',
+            department: 'tecnologia & infraestrutura',
+          },
+        ],
+      }),
+    ).rejects.toBeInstanceOf(ConflictException);
+    expect(setTenantDocument).not.toHaveBeenCalled();
+  });
+
+  it('permite um fluxo ACTIVE para departamento específico e outro para TODOS na mesma categoria', async () => {
+    const res = await controller.saveTenantWorkflowsAndRules(user, {
+      workflows: [
+        {
+          id: 'wf-ti',
+          title: 'Equipamentos TI',
+          status: 'ACTIVE',
+          category: 'EQUIPAMENTOS',
+          department: 'Tecnologia & Infraestrutura',
+        },
+        {
+          id: 'wf-todos',
+          title: 'Equipamentos Geral',
+          status: 'ACTIVE',
+          category: 'EQUIPAMENTOS',
+          department: 'TODOS',
+        },
+      ],
+    });
+    expect(res.savedWorkflows).toBe(2);
   });
 
   describe('GET /organizacao/departamentos/:departmentId/membros (#116 / RNF07)', () => {

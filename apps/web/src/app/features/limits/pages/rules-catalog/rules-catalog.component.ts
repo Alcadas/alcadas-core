@@ -97,13 +97,6 @@ export class RulesCatalogComponent {
       badge: this.filteredRulesList().length,
       badgeVariant: 'primary',
     },
-    {
-      id: 'templates',
-      label: 'Modelos Predefinidos',
-      icon: 'auto_awesome',
-      badge: this.cartoesOficiais.length + this.cartoesMeus().length,
-      badgeVariant: 'neutral',
-    },
   ]);
 
   // Filtros da barra de ferramentas (Imagem 2)

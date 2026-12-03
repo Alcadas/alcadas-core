@@ -1,0 +1,432 @@
+<div class="fq-backdrop" (click)="close()" (keydown.escape)="close()" tabindex="-1">
+  <div
+    class="fq-modal"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="fq-title"
+    (click)="$event.stopPropagation()"
+    (keydown.escape)="close()"
+    tabindex="-1"
+  >
+    <header class="fq-header">
+      <div>
+        <h2 id="fq-title">Novo Fluxo de Alçada</h2>
+        <p class="fq-subtitle">
+          Responda às perguntas abaixo para gerar a esteira automaticamente a partir das regras do catálogo.
+        </p>
+      </div>
+      <button type="button" class="fq-close-btn" (click)="close()" aria-label="Fechar modal">
+        <span class="material-symbols-rounded">close</span>
+      </button>
+    </header>
+
+    <nav class="fq-stepper" aria-label="Passos da criação">
+      <div class="fq-step" [class.active]="step() === 1" [class.done]="step() > 1">
+        <span class="fq-step-num">1</span>
+        <span>Identificação</span>
+      </div>
+      <span class="fq-step-line"></span>
+      <div class="fq-step" [class.active]="step() === 2" [class.done]="step() > 2">
+        <span class="fq-step-num">2</span>
+        <span>Regras e Perguntas</span>
+      </div>
+      <span class="fq-step-line"></span>
+      <div class="fq-step" [class.active]="step() === 3">
+        <span class="fq-step-num">3</span>
+        <span>Revisão e Simulador</span>
+      </div>
+    </nav>
+
+    <div class="fq-body">
+      <!-- PASSO 1: IDENTIFICAÇÃO -->
+      @if (step() === 1) {
+        <div class="fq-section" data-testid="fq-step-1">
+          <div class="fq-field">
+            <label for="fq-nome">Nome do fluxo *</label>
+            <input
+              id="fq-nome"
+              type="text"
+              class="fq-input"
+              placeholder="Ex.: Equipamentos de TI"
+              [ngModel]="nome()"
+              (ngModelChange)="nome.set($event)"
+            />
+          </div>
+
+          <div class="fq-grid-2">
+            <div class="fq-field">
+              <label for="fq-depto">Departamento *</label>
+              <select
+                id="fq-depto"
+                class="fq-select"
+                [ngModel]="departamento()"
+                (ngModelChange)="departamento.set($event)"
+              >
+                <option [value]="DEPARTAMENTO_TODOS">Todos os departamentos (fallback da categoria)</option>
+                @for (dep of departmentOptions(); track dep) {
+                  <option [value]="dep">{{ dep }}</option>
+                }
+              </select>
+            </div>
+
+            <div class="fq-field">
+              <label for="fq-cat">Categoria da solicitação *</label>
+              <select
+                id="fq-cat"
+                class="fq-select"
+                [ngModel]="categoria()"
+                (ngModelChange)="categoria.set($event)"
+              >
+                @for (cat of categories; track cat.id) {
+                  <option [value]="cat.id">{{ cat.label }}</option>
+                }
+              </select>
+            </div>
+          </div>
+
+          @if (conflictRule(); as conflict) {
+            <div class="fq-alert warning" role="alert" data-testid="fq-conflict-warning">
+              <span class="material-symbols-rounded">warning</span>
+              <div>
+                <strong>Já existe um fluxo ativo para esta categoria e departamento:</strong>
+                "{{ conflict.title }}" (#{{ conflict.id }}). Você ainda pode criar este fluxo como
+                <strong>rascunho</strong> ou alterar o departamento/categoria.
+              </div>
+            </div>
+          }
+        </div>
+      }
+
+      <!-- PASSO 2: PERGUNTAS SIM/NÃO -->
+      @if (step() === 2) {
+        <div class="fq-section" data-testid="fq-step-2">
+          <!-- Pergunta 1: Teto -->
+          <div class="fq-question-card">
+            <div class="fq-question-row">
+              <div>
+                <strong>Existe um valor máximo para esta categoria?</strong>
+                <p>Define o teto da primeira faixa ou limite máximo permitido.</p>
+              </div>
+              <div class="fq-yesno">
+                <button type="button" [class.selected]="temTeto()" (click)="temTeto.set(true)">Sim</button>
+                <button type="button" [class.selected]="!temTeto()" (click)="temTeto.set(false)">Não</button>
+              </div>
+            </div>
+
+            @if (temTeto()) {
+              <div class="fq-subpanel fq-grid-2">
+                <div class="fq-field">
+                  <label for="fq-teto">Valor de teto (R$) *</label>
+                  <input
+                    id="fq-teto"
+                    type="number"
+                    min="1"
+                    step="100"
+                    class="fq-input"
+                    [ngModel]="valorTeto()"
+                    (ngModelChange)="valorTeto.set($event === '' || $event === null ? null : +$event)"
+                  />
+                  @if (errorFor('valorTeto'); as err) {
+                    <span class="fq-error">{{ err }}</span>
+                  }
+                </div>
+
+                <div class="fq-field">
+                  <label for="fq-regra-teto">Regra de teto do catálogo (opcional)</label>
+                  <select
+                    id="fq-regra-teto"
+                    class="fq-select"
+                    [ngModel]="regraTetoId()"
+                    (ngModelChange)="onCeilingRuleSelect($event)"
+                  >
+                    <option value="">Teto padrão</option>
+                    @for (r of ceilingCatalogRules(); track r.title) {
+                      <option [value]="r.id || r.title">{{ r.title }}</option>
+                    }
+                  </select>
+                </div>
+              </div>
+            }
+          </div>
+
+          <!-- Pergunta 2: Aprovador inicial -->
+          <div class="fq-question-card">
+            <div class="fq-question-header">
+              <strong>Quem aprova {{ temTeto() ? 'até esse valor' : 'as solicitações desta categoria' }}?</strong>
+            </div>
+            <div class="fq-chips">
+              @for (role of approverRoles; track role.id) {
+                <button
+                  type="button"
+                  class="fq-chip"
+                  [class.selected]="aprovadorAteTeto() === role.id"
+                  (click)="aprovadorAteTeto.set(role.id)"
+                >
+                  {{ role.label }}
+                </button>
+              }
+            </div>
+          </div>
+
+          <!-- Pergunta 3: Segunda faixa -->
+          <div class="fq-question-card">
+            <div class="fq-question-row">
+              <div>
+                <strong>Valores maiores precisam de outra aprovação?</strong>
+                <p>Cria escalonamento automático para um nível superior acima da primeira faixa.</p>
+              </div>
+              <div class="fq-yesno">
+                <button type="button" [class.selected]="temFaixaAcima()" (click)="temFaixaAcima.set(true)">Sim</button>
+                <button type="button" [class.selected]="!temFaixaAcima()" (click)="temFaixaAcima.set(false)">Não</button>
+              </div>
+            </div>
+
+            @if (temFaixaAcima()) {
+              <div class="fq-subpanel">
+                <div class="fq-field">
+                  <label for="fq-limite-faixa">
+                    {{ temTeto() ? 'Teto máximo da 2ª faixa (R$, deixe vazio para sem limite)' : 'A partir de qual valor (R$)? *' }}
+                  </label>
+                  <input
+                    id="fq-limite-faixa"
+                    type="number"
+                    min="1"
+                    step="100"
+                    class="fq-input"
+                    [ngModel]="limiteFaixa()"
+                    (ngModelChange)="limiteFaixa.set($event === '' || $event === null ? null : +$event)"
+                  />
+                  @if (errorFor('limiteFaixa'); as err) {
+                    <span class="fq-error">{{ err }}</span>
+                  }
+                </div>
+
+                <div class="fq-field">
+                  <span class="fq-field-label">Quem aprova na faixa acima?</span>
+                  <div class="fq-chips">
+                    @for (role of approverRoles; track role.id) {
+                      <button
+                        type="button"
+                        class="fq-chip"
+                        [class.selected]="aprovadorAcima() === role.id"
+                        (click)="aprovadorAcima.set(role.id)"
+                      >
+                        {{ role.label }}
+                      </button>
+                    }
+                  </div>
+                </div>
+              </div>
+            }
+          </div>
+
+          <!-- Perguntas rápidas em grid -->
+          <div class="fq-grid-2">
+            <div class="fq-question-card">
+              <div class="fq-question-row">
+                <div>
+                  <strong>Exigir 2 aprovadores?</strong>
+                  <p>Ativa quórum duplo nas aprovações.</p>
+                </div>
+                <div class="fq-yesno">
+                  <button type="button" [class.selected]="duplaAprovacao()" (click)="duplaAprovacao.set(true)">Sim</button>
+                  <button type="button" [class.selected]="!duplaAprovacao()" (click)="duplaAprovacao.set(false)">Não</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="fq-question-card">
+              <div class="fq-question-row">
+                <div>
+                  <strong>Exigir parecer técnico?</strong>
+                  <p>Solicita chancela técnica prévia antes da decisão.</p>
+                </div>
+                <div class="fq-yesno">
+                  <button type="button" [class.selected]="parecerTecnico()" (click)="parecerTecnico.set(true)">Sim</button>
+                  <button type="button" [class.selected]="!parecerTecnico()" (click)="parecerTecnico.set(false)">Não</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- SLA e Anti-fracionamento -->
+          <div class="fq-grid-2">
+            <div class="fq-question-card">
+              <div class="fq-question-row">
+                <div>
+                  <strong>Definir prazo de resposta (SLA)?</strong>
+                  <p>Escalona automaticamente ao vencer o prazo.</p>
+                </div>
+                <div class="fq-yesno">
+                  <button type="button" [class.selected]="temSla()" (click)="temSla.set(true)">Sim</button>
+                  <button type="button" [class.selected]="!temSla()" (click)="temSla.set(false)">Não</button>
+                </div>
+              </div>
+              @if (temSla()) {
+                <div class="fq-chips" style="margin-top: 0.65rem">
+                  @for (h of slaPresets; track h) {
+                    <button
+                      type="button"
+                      class="fq-chip"
+                      [class.selected]="slaHoras() === h"
+                      (click)="slaHoras.set(h)"
+                    >
+                      {{ h }}h
+                    </button>
+                  }
+                </div>
+              }
+            </div>
+
+            <div class="fq-question-card">
+              <div class="fq-question-row">
+                <div>
+                  <strong>Bloquear fracionamento em 30 dias?</strong>
+                  <p>Ativa o motor preventivo anti-fracionamento e duplicidade.</p>
+                </div>
+                <div class="fq-yesno">
+                  <button type="button" [class.selected]="antiFracionamento()" (click)="antiFracionamento.set(true)">Sim</button>
+                  <button type="button" [class.selected]="!antiFracionamento()" (click)="antiFracionamento.set(false)">Não</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Regras personalizadas do catálogo -->
+          @if (customCatalogRules().length > 0) {
+            <div class="fq-question-card">
+              <div class="fq-question-header">
+                <strong>Regras personalizadas do catálogo (opcional)</strong>
+                <p>Marque regras extras criadas pela organização para incluir neste fluxo.</p>
+              </div>
+              <div class="fq-extras-list">
+                @for (extra of customCatalogRules(); track extra.title) {
+                  <label class="fq-extra-item">
+                    <input
+                      type="checkbox"
+                      [checked]="isExtraRuleSelected(extra.id || extra.title)"
+                      (change)="toggleExtraRule(extra.id || extra.title)"
+                    />
+                    <div>
+                      <strong>{{ extra.title }}</strong>
+                      <span>{{ extra.description }}</span>
+                    </div>
+                  </label>
+                }
+              </div>
+            </div>
+          }
+        </div>
+      }
+
+      <!-- PASSO 3: REVISÃO E SIMULADOR -->
+      @if (step() === 3) {
+        <div class="fq-section" data-testid="fq-step-3">
+          <div class="fq-summary-bar">
+            <span class="fq-pill">{{ selectedCategoryLabel() }}</span>
+            <span class="fq-pill">
+              {{ departamento() === DEPARTAMENTO_TODOS ? 'Todos os departamentos' : departamento() }}
+            </span>
+            <span class="fq-pill">{{ previewNodes().length }} etapas geradas</span>
+          </div>
+
+          <!-- Simulador de valor -->
+          <div class="fq-simulator" data-testid="fq-simulator">
+            <div class="fq-simulator-input-row">
+              <label for="fq-sim-valor">Simular um pedido de R$</label>
+              <input
+                id="fq-sim-valor"
+                type="number"
+                min="1"
+                step="500"
+                class="fq-input fq-sim-input"
+                [ngModel]="simulatorAmount()"
+                (ngModelChange)="simulatorAmount.set(+$event || 0)"
+              />
+            </div>
+
+            @if (simulationResult(); as sim) {
+              <div class="fq-simulator-result" [class.violated]="sim.violouTeto">
+                @if (sim.violouTeto) {
+                  <span class="material-symbols-rounded">edit_note</span>
+                  <span>
+                    Acima do teto ({{ formatCurrency(sim.teto!) }}): vai para <strong>EM AJUSTE</strong>.
+                  </span>
+                } @else {
+                  <span class="material-symbols-rounded">check_circle</span>
+                  <span>
+                    Vai para <strong>{{ simulationApproversLabel() }}</strong>
+                    @if (sim.quorum === 'DUPLO') { · Quórum duplo }
+                    @if (sim.slaHoras) { · SLA {{ sim.slaHoras }}h }
+                  </span>
+                }
+              </div>
+            }
+          </div>
+
+          <!-- Prévia das etapas geradas -->
+          <div class="fq-preview-list">
+            @for (node of previewNodes(); track node.id) {
+              <div class="fq-preview-node">
+                <span class="material-symbols-rounded" [style.color]="node.tagColor">{{ node.icon }}</span>
+                <div class="fq-preview-info">
+                  <strong>{{ node.title }}</strong>
+                  <span>{{ node.subtitle }}</span>
+                </div>
+                <span class="fq-node-tag" [style.color]="node.tagColor">{{ node.tag }}</span>
+              </div>
+            }
+          </div>
+
+          @if (conflictRule(); as conflict) {
+            <div class="fq-alert warning" role="alert">
+              <span class="material-symbols-rounded">warning</span>
+              <span>
+                Conflito ativo com "{{ conflict.title }}": só é possível criar como <strong>rascunho</strong>.
+              </span>
+            </div>
+          }
+        </div>
+      }
+    </div>
+
+    <footer class="fq-footer">
+      <button type="button" class="fq-btn ghost" (click)="step() === 1 ? close() : prevStep()">
+        {{ step() === 1 ? 'Cancelar' : 'Voltar' }}
+      </button>
+
+      <div class="fq-footer-right">
+        @if (step() < 3) {
+          <button
+            type="button"
+            class="fq-btn primary"
+            data-testid="fq-next-btn"
+            [disabled]="(step() === 1 && !step1Valid()) || (step() === 2 && validationErrors().length > 0)"
+            (click)="nextStep()"
+          >
+            Próximo
+          </button>
+        } @else {
+          <button
+            type="button"
+            class="fq-btn outline"
+            data-testid="fq-save-draft-btn"
+            [disabled]="validationErrors().length > 0"
+            (click)="submit(false)"
+          >
+            Criar como rascunho
+          </button>
+          <button
+            type="button"
+            class="fq-btn primary"
+            data-testid="fq-save-active-btn"
+            [disabled]="validationErrors().length > 0 || !!conflictRule()"
+            (click)="submit(true)"
+          >
+            Criar e ativar
+          </button>
+        }
+      </div>
+    </footer>
+  </div>
+</div>
