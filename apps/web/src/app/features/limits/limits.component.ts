@@ -23,6 +23,12 @@ import {
 import { LimitsService } from './services/limits.service';
 import { PageHeaderComponent } from '../../shared/components/page-header/page-header.component';
 import { SidebarService } from '../../core/services/sidebar.service';
+import {
+  ModoDoEditor,
+  UNIDADE_GLOBAL,
+  lerModoDoEditor,
+  salvarModoDoEditor,
+} from './modo-do-editor';
 
 @Component({
   selector: 'app-limits',
@@ -41,25 +47,18 @@ export class LimitsComponent {
   readonly currentRuleId = signal<string | null>(null);
   readonly currentRuleTitle = signal<string>('Fluxo de Compras & Capex de TI');
   readonly flowDepartment = signal<string>('Tecnologia & Infraestrutura');
-  readonly flowCompany = signal<string>('Matriz Corporativa SP');
   readonly flowCategory = signal<string>('EQUIPAMENTOS');
   readonly flowStatus = signal<'ATIVO' | 'RASCUNHO' | 'HOMOLOGACAO'>('ATIVO');
   readonly flowThreshold = signal<number>(150000);
   readonly flowVersion = signal<string>('v2.4');
-
-  readonly companiesList = [
-    'Matriz Corporativa SP',
-    'Filial Rio de Janeiro',
-    'Filial Curitiba',
-    'Todas as Unidades (Global)',
-  ];
 
   readonly DEPARTAMENTO_TODOS = DEPARTAMENTO_TODOS;
   readonly approverRoles = PAPEIS_APROVADOR_REGRA;
   readonly slaPresets = [12, 24, 48, 72] as const;
 
   // Modo de edição: Simples (padrão: faixas + controles + simulador) vs Avançado (coluna de nós)
-  readonly editorMode = signal<'simple' | 'advanced'>('simple');
+  /** Abre no último modo usado; quem nunca escolheu abre no "Simples" (#189, #196). */
+  readonly editorMode = signal<ModoDoEditor>(lerModoDoEditor());
   readonly simulatorAmount = signal<number>(8000);
   readonly simpleFaixas = signal<FaixaRegraAlcada[]>([
     { id: 'f1', valorMinimo: 0, valorMaximo: 15000, papelAprovador: 'GERENTE' },
@@ -79,27 +78,18 @@ export class LimitsComponent {
   });
 
   /**
-   * Departamentos disponíveis filtrados estritamente pela Unidade selecionada (`flowCompany`)
-   * e pelo tenant ativo (RNF07 / Issue #110).
+   * Departamentos do tenant ativo (RNF07). Desde o #196 o editor não tem mais "Unidade":
+   * todo fluxo vale para todas as unidades, então a lista mostra todos os departamentos.
    */
   readonly availableDepartments = computed<string[]>(() => {
-    const unit = this.flowCompany();
     const fromTenant = this.limitsService
-      .getDepartmentsByUnit(unit)
+      .getDepartmentsByUnit(UNIDADE_GLOBAL)
       .map((d) => d.name);
     return Array.from(new Set(fromTenant));
   });
 
   get departmentsList(): string[] {
     return this.availableDepartments();
-  }
-
-  onCompanyChange(novaUnidade: string): void {
-    this.flowCompany.set(novaUnidade);
-    const permitidos = this.availableDepartments();
-    if (!ehDepartamentoTodos(this.flowDepartment()) && !permitidos.includes(this.flowDepartment())) {
-      this.flowDepartment.set(permitidos[0] ?? DEPARTAMENTO_TODOS);
-    }
   }
 
   /**
@@ -428,13 +418,6 @@ export class LimitsComponent {
       const rule = this.limitsService.getRuleById(id);
       if (rule) {
         this.currentRuleTitle.set(rule.title);
-        const ruleUnit =
-          rule.company ||
-          (rule.locationOrCenter && this.companiesList.includes(rule.locationOrCenter)
-            ? rule.locationOrCenter
-            : 'Matriz Corporativa SP');
-        this.flowCompany.set(ruleUnit);
-
         const permitidos = this.availableDepartments();
         if (ehDepartamentoTodos(rule.department)) {
           this.flowDepartment.set(DEPARTAMENTO_TODOS);
@@ -583,11 +566,12 @@ export class LimitsComponent {
     this.rebuildNodesFromSimpleState();
   }
 
-  switchEditorMode(mode: 'simple' | 'advanced'): void {
+  switchEditorMode(mode: ModoDoEditor): void {
     if (mode === 'simple') {
       this.syncSimpleStateFromNodes();
     }
     this.editorMode.set(mode);
+    salvarModoDoEditor(mode);
   }
 
   goBack(): void {
@@ -634,7 +618,7 @@ export class LimitsComponent {
     this.limitsService.saveWorkflow(ruleId, {
       title: this.currentRuleTitle().trim() || 'Fluxo de Alçadas',
       department: this.flowDepartment(),
-      company: this.flowCompany(),
+      company: UNIDADE_GLOBAL,
       category: this.flowCategory(),
       status: statusVal,
       ceilingAmount: ceiling || this.flowThreshold(),

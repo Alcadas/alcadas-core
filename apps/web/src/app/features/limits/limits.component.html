@@ -8,7 +8,7 @@
 >
 </app-page-header>
 
-<!-- 2. Barra de Metadados e Edição Rápida do Fluxo (2 linhas com 5 colunas iguais) -->
+<!-- 2. Barra de Metadados e Edição Rápida do Fluxo (título em cima, 4 campos embaixo) -->
 <div class="flow-meta-toolbar" role="toolbar" aria-label="Edição e Metadados do Fluxo">
   <!-- Linha 1: Título + ID à esquerda; ações com altura uniforme à direita -->
   <div class="toolbar-row-top">
@@ -93,7 +93,7 @@
     </div>
   </div>
 
-  <!-- Linha 2: Grid de 5 colunas iguais -->
+  <!-- Linha 2: grade de 4 campos (Departamento, Categoria, Status e Teto calculado) -->
   <div class="toolbar-row-fields" data-testid="flow-meta-grid">
     <div class="meta-field">
       <label for="flowDeptSelect" class="meta-field-label">Departamento</label>
@@ -106,20 +106,6 @@
         <option [value]="DEPARTAMENTO_TODOS">Todos os departamentos</option>
         @for (dept of availableDepartments(); track dept) {
           <option [value]="dept">{{ dept }}</option>
-        }
-      </select>
-    </div>
-
-    <div class="meta-field">
-      <label for="flowCompSelect" class="meta-field-label">Unidade</label>
-      <select
-        id="flowCompSelect"
-        class="meta-select"
-        [ngModel]="flowCompany()"
-        (ngModelChange)="onCompanyChange($event)"
-      >
-        @for (comp of companiesList; track comp) {
-          <option [value]="comp">{{ comp }}</option>
         }
       </select>
     </div>
