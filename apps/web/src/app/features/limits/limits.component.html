@@ -34,8 +34,8 @@
           type="button"
           role="tab"
           data-testid="btn-mode-simple"
-          [class.active]="editorMode() === 'simple'"
-          [attr.aria-selected]="editorMode() === 'simple'"
+          [class.active]="activeView() === 'editor' && editorMode() === 'simple'"
+          [attr.aria-selected]="activeView() === 'editor' && editorMode() === 'simple'"
           (click)="switchEditorMode('simple')"
         >
           Simples
@@ -44,11 +44,21 @@
           type="button"
           role="tab"
           data-testid="btn-mode-advanced"
-          [class.active]="editorMode() === 'advanced'"
-          [attr.aria-selected]="editorMode() === 'advanced'"
+          [class.active]="activeView() === 'editor' && editorMode() === 'advanced'"
+          [attr.aria-selected]="activeView() === 'editor' && editorMode() === 'advanced'"
           (click)="switchEditorMode('advanced')"
         >
           Avançado
+        </button>
+        <button
+          type="button"
+          role="tab"
+          data-testid="btn-mode-requests"
+          [class.active]="activeView() === 'requests'"
+          [attr.aria-selected]="activeView() === 'requests'"
+          (click)="openRequestsView()"
+        >
+          Pedidos ({{ flowRequestsStats().total }})
         </button>
       </div>
 
@@ -310,8 +320,100 @@
     }
   </aside>
 
-  <!-- PAINEL CENTRAL: Modo Simples (padrão) ou Modo Avançado (Coluna Vertical de Nós) -->
-  @if (editorMode() === 'simple') {
+  <!-- PAINEL CENTRAL: Monitoramento de Pedidos no Fluxo, Modo Simples ou Modo Avançado -->
+  @if (activeView() === 'requests') {
+    <main class="flow-canvas flow-simple-scroll" data-testid="flow-requests-monitor">
+      <div class="flow-monitor-container">
+        <div class="monitor-top-bar">
+          <div>
+            <h3>Pedidos passando por este fluxo</h3>
+            <p>Acompanhe em tempo real onde cada solicitação está parada e o volume financeiro pendente.</p>
+          </div>
+          <button
+            type="button"
+            class="btn-header-outline"
+            data-testid="btn-filtrar-em-solicitacoes"
+            (click)="openAllFlowRequests()"
+          >
+            <span class="material-symbols-rounded">open_in_new</span>
+            <span>Filtrar em Solicitações</span>
+          </button>
+        </div>
+
+        <div class="monitor-kpi-strip">
+          <div class="monitor-kpi">
+            <span>Em andamento</span>
+            <strong>{{ flowRequestsStats().pendentes }}</strong>
+            <small>{{ formatCurrency(flowRequestsStats().valorPendente) }}</small>
+          </div>
+          <div class="monitor-kpi is-warn">
+            <span>Em ajuste</span>
+            <strong>{{ flowRequestsStats().emAjuste }}</strong>
+            <small>Aguardando solicitante</small>
+          </div>
+          <div class="monitor-kpi is-ok">
+            <span>Aprovadas</span>
+            <strong>{{ flowRequestsStats().aprovadas }}</strong>
+            <small>Liberadas na esteira</small>
+          </div>
+          <div class="monitor-kpi">
+            <span>Recusadas</span>
+            <strong>{{ flowRequestsStats().recusadas }}</strong>
+            <small>Encerradas</small>
+          </div>
+        </div>
+
+        @if (flowRequests().length === 0) {
+          <div class="monitor-empty" data-testid="flow-requests-empty">
+            <span class="material-symbols-rounded">inbox</span>
+            <strong>Nenhuma solicitação vinculada a este fluxo ainda</strong>
+            <p>Assim que pedidos desta categoria forem enviados, eles aparecerão organizados por etapa aqui.</p>
+          </div>
+        } @else {
+          <div class="monitor-lanes-grid">
+            @for (lane of flowStageLanes(); track lane.id) {
+              <section class="monitor-lane" [attr.data-testid]="'flow-lane-' + lane.id">
+                <header class="lane-header">
+                  <span class="lane-dot" [style.background]="lane.dotColor"></span>
+                  <strong>{{ lane.title }}</strong>
+                  <span class="lane-count">{{ lane.items.length }}</span>
+                </header>
+                <div class="lane-cards">
+                  @if (lane.items.length === 0) {
+                    <span class="lane-empty">Sem pedidos</span>
+                  } @else {
+                    @for (req of lane.items; track req.id) {
+                      <article class="lane-card" data-testid="flow-monitor-card">
+                        <div class="lane-card-top">
+                          <span class="lane-code">{{ req.codigo }}</span>
+                          <strong class="lane-value">{{ formatCurrency(req.valor) }}</strong>
+                        </div>
+                        <p class="lane-title">{{ req.titulo }}</p>
+                        <div class="lane-meta">
+                          <span>{{ req.solicitante.nome }}</span>
+                          @if (req.quorumFluxo === 'DUPLO') {
+                            <span class="lane-quorum">Quórum {{ req.aprovacoesEtapaAtual?.length ?? 0 }}/2</span>
+                          }
+                        </div>
+                        <div class="lane-actions">
+                          <button type="button" class="lane-btn" (click)="openRequestDetail(req)">
+                            Abrir pedido
+                          </button>
+                          <button type="button" class="lane-btn is-ghost" (click)="openRequestTrail(req)">
+                            Trilha
+                          </button>
+                        </div>
+                      </article>
+                    }
+                  }
+                </div>
+              </section>
+            }
+          </div>
+        }
+      </div>
+    </main>
+  } @else if (editorMode() === 'simple') {
     <main class="flow-canvas flow-simple-scroll" data-testid="flow-simple-editor">
       <div class="simple-editor-container">
         <!-- Simulador ao vivo -->
@@ -346,6 +448,24 @@
               </div>
             }
           </div>
+
+          @if (openRequestsImpact(); as imp) {
+            @if (imp.totalAbertas > 0) {
+              <div class="impact-banner" data-testid="editor-impact-simulator">
+                <span class="material-symbols-rounded" aria-hidden="true">insights</span>
+                <span>
+                  <strong>Impacto em {{ imp.totalAbertas }} {{ imp.totalAbertas === 1 ? 'pedido aberto' : 'pedidos abertos' }} deste fluxo:</strong>
+                  @if (imp.excedemNovoTeto > 0) {
+                    <span class="impact-warn">{{ imp.excedemNovoTeto }} acima do novo teto</span> ·
+                  }
+                  @if (imp.mudamEtapas > 0) {
+                    <span class="impact-info">{{ imp.mudamEtapas }} mudariam de etapas</span> ·
+                  }
+                  <span>{{ imp.semImpacto }} sem alteração</span>
+                </span>
+              </div>
+            }
+          }
         </section>
 
         <!-- Faixas de valor e aprovadores -->

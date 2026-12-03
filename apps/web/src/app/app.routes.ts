@@ -5,6 +5,7 @@ export const appRoutes: Route[] = [
   {
     path: '',
     pathMatch: 'full',
+    title: 'Alçadas · Governança Financeira e Aprovações',
     loadComponent: () =>
       import('./features/landing/landing.component').then(
         (m) => m.LandingComponent,
@@ -12,6 +13,7 @@ export const appRoutes: Route[] = [
   },
   {
     path: 'login',
+    title: 'Entrar · Alçadas',
     loadComponent: () =>
       import('./features/auth/pages/login/login.component').then(
         (m) => m.LoginComponent,
@@ -19,6 +21,7 @@ export const appRoutes: Route[] = [
   },
   {
     path: 'register',
+    title: 'Criar Conta · Alçadas',
     loadComponent: () =>
       import('./features/register/register.component').then(
         (m) => m.RegisterComponent,
@@ -26,6 +29,7 @@ export const appRoutes: Route[] = [
   },
   {
     path: 'recuperar-senha',
+    title: 'Recuperar Senha · Alçadas',
     loadComponent: () =>
       import('./features/auth/pages/recuperar-senha/recuperar-senha').then(
         (m) => m.RecuperarSenha,
@@ -33,6 +37,7 @@ export const appRoutes: Route[] = [
   },
   {
     path: 'verificarCodigo',
+    title: 'Verificar Código · Alçadas',
     loadComponent: () =>
       import('./features/auth/pages/verificar-codigo/verificar-codigo').then(
         (m) => m.VerificarCodigo,
@@ -40,6 +45,7 @@ export const appRoutes: Route[] = [
   },
   {
     path: 'novaSenha',
+    title: 'Nova Senha · Alçadas',
     loadComponent: () =>
       import('./features/auth/pages/nova-senha/nova-senha').then(
         (m) => m.NovaSenha,
@@ -52,6 +58,7 @@ export const appRoutes: Route[] = [
     children: [
       {
         path: 'dashboard',
+        title: 'Dashboard · Alçadas',
         loadComponent: () =>
           import('./features/dashboard/dashboard.component').then(
             (m) => m.DashboardComponent,
@@ -59,6 +66,7 @@ export const appRoutes: Route[] = [
       },
       {
         path: 'aprovacoes',
+        title: 'Aprovações · Alçadas',
         loadComponent: () =>
           import('./features/approvals/approvals.component').then(
             (m) => m.ApprovalsComponent,
@@ -66,6 +74,7 @@ export const appRoutes: Route[] = [
       },
       {
         path: 'solicitacoes',
+        title: 'Solicitações · Alçadas',
         loadComponent: () =>
           import('./features/requests/requests.component').then(
             (m) => m.RequestsComponent,
@@ -73,8 +82,12 @@ export const appRoutes: Route[] = [
       },
       {
         path: 'solicitacoes/nova',
-        redirectTo: 'solicitacoes',
-        pathMatch: 'full',
+        title: 'Nova Solicitação · Alçadas',
+        data: { openCreateModal: true },
+        loadComponent: () =>
+          import('./features/requests/requests.component').then(
+            (m) => m.RequestsComponent,
+          ),
       },
       {
         path: 'alcadas',
@@ -86,6 +99,7 @@ export const appRoutes: Route[] = [
           },
           {
             path: 'minhas-alcadas',
+            title: 'Fluxos de Alçada · Alçadas',
             loadComponent: () =>
               import(
                 './features/limits/pages/my-limits/my-limits.component'
@@ -93,6 +107,7 @@ export const appRoutes: Route[] = [
           },
           {
             path: 'regras',
+            title: 'Regras Reutilizáveis · Alçadas',
             loadComponent: () =>
               import(
                 './features/limits/pages/rules-catalog/rules-catalog.component'
@@ -100,6 +115,7 @@ export const appRoutes: Route[] = [
           },
           {
             path: 'editor/:id',
+            title: 'Editor de Fluxo · Alçadas',
             loadComponent: () =>
               import('./features/limits/limits.component').then(
                 (m) => m.LimitsComponent,
@@ -107,6 +123,7 @@ export const appRoutes: Route[] = [
           },
           {
             path: 'novo',
+            title: 'Novo Fluxo · Alçadas',
             loadComponent: () =>
               import('./features/limits/limits.component').then(
                 (m) => m.LimitsComponent,
@@ -116,6 +133,7 @@ export const appRoutes: Route[] = [
       },
       {
         path: 'auditoria',
+        title: 'Auditoria (SHA-256) · Alçadas',
         loadComponent: () =>
           import('./features/audit/audit.component').then(
             (m) => m.AuditComponent,
@@ -123,6 +141,7 @@ export const appRoutes: Route[] = [
       },
       {
         path: 'riscos',
+        title: 'Motor de Riscos · Alçadas',
         loadComponent: () =>
           import('./features/risks/risks.component').then(
             (m) => m.RisksComponent,
@@ -143,6 +162,7 @@ export const appRoutes: Route[] = [
       },
       {
         path: 'configuracoes',
+        title: 'Configurações · Alçadas',
         loadChildren: () =>
           import('./features/settings/settings.routes').then(
             (m) => m.SETTINGS_ROUTES,
@@ -152,6 +172,10 @@ export const appRoutes: Route[] = [
   },
   {
     path: '**',
-    redirectTo: '',
+    title: 'Página não encontrada · Alçadas',
+    loadComponent: () =>
+      import('./shared/components/not-found/not-found.component').then(
+        (m) => m.NotFoundComponent,
+      ),
   },
 ];

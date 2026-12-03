@@ -5,6 +5,7 @@ import { Router, RouterLink } from '@angular/router';
 import { TourService } from '../../../core/services/tour.service';
 import { RequestsService } from '../../../features/requests/services/requests.service';
 import { SettingsService } from '../../../features/settings/services/settings.service';
+import { CommandPaletteService } from '../command-palette/command-palette.service';
 
 export interface HeaderNotification {
   id: string;
@@ -37,6 +38,11 @@ export class PageHeaderComponent {
   protected readonly tourService = inject(TourService);
   private readonly requestsService = inject(RequestsService, { optional: true });
   private readonly settingsService = inject(SettingsService, { optional: true });
+  private readonly commandPalette = inject(CommandPaletteService, { optional: true });
+
+  openCommandPalette(): void {
+    this.commandPalette?.open();
+  }
 
   // Estado dos Dropdowns do Cabeçalho
   readonly isTutorialDropdownOpen = signal<boolean>(false);

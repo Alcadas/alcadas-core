@@ -207,4 +207,25 @@ describe('LimitsComponent', () => {
       expect(reaberto.componentInstance.editorMode()).toBe('advanced');
     });
   });
+
+  describe('Torre de Controle — Aba Pedidos no Fluxo e Simulador de Impacto', () => {
+    it('alterna para a aba Pedidos no Fluxo e exibe estado vazio quando não há pedidos', () => {
+      component.openRequestsView();
+      fixture.detectChanges();
+
+      expect(component.activeView()).toBe('requests');
+      expect(fixture.nativeElement.querySelector('[data-testid="flow-requests-monitor"]')).toBeTruthy();
+      expect(fixture.nativeElement.querySelector('[data-testid="flow-requests-empty"]')).toBeTruthy();
+    });
+
+    it('navega para /solicitacoes?fluxoId=... ao clicar em Filtrar em Solicitações', () => {
+      const router = TestBed.inject(Router);
+      const navSpy = jest.spyOn(router, 'navigate').mockResolvedValue(true);
+
+      component.openAllFlowRequests();
+      expect(navSpy).toHaveBeenCalledWith(['/solicitacoes'], {
+        queryParams: { fluxoId: 'ALC-TEST' },
+      });
+    });
+  });
 });

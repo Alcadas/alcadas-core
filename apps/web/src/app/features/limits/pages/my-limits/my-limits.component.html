@@ -196,6 +196,40 @@
             </span>
           </div>
 
+          @let metrics = metricsFor(rule.id);
+          <div class="card-telemetry-row" data-testid="flow-live-telemetry">
+            <button
+              type="button"
+              class="telemetry-pill"
+              [class.is-active]="metrics.pendentes > 0"
+              (click)="navigateToEditor(rule.id, 'pedidos')"
+            >
+              <span class="material-symbols-rounded" aria-hidden="true">pending_actions</span>
+              <span>
+                {{ metrics.pendentes }} {{ metrics.pendentes === 1 ? 'pendente' : 'pendentes' }}
+                @if (metrics.valorPendente > 0) {
+                  · R$ {{ metrics.valorPendente | number: '1.2-2' }}
+                }
+              </span>
+            </button>
+            @if (metrics.emAjuste > 0) {
+              <button
+                type="button"
+                class="telemetry-pill is-warning"
+                (click)="navigateToEditor(rule.id, 'pedidos')"
+              >
+                <span class="material-symbols-rounded" aria-hidden="true">edit_note</span>
+                <span>{{ metrics.emAjuste }} em ajuste</span>
+              </button>
+            }
+            @if (metrics.aprovadas > 0) {
+              <span class="telemetry-pill is-success">
+                <span class="material-symbols-rounded" aria-hidden="true">verified</span>
+                <span>{{ metrics.aprovadas }} {{ metrics.aprovadas === 1 ? 'aprovada' : 'aprovadas' }}</span>
+              </span>
+            }
+          </div>
+
           <div class="card-pipeline-row">
             <div class="pipeline-stepper" aria-label="Progresso da esteira de aprovação">
               @for (step of rule.steps; track step.name; let isLast = $last) {
@@ -218,7 +252,17 @@
               }
             </div>
 
-            <div class="pipeline-action">
+            <div class="pipeline-action" style="display: flex; gap: 0.45rem; align-items: center;">
+              <button
+                type="button"
+                class="btn-view-requests"
+                data-testid="btn-ver-pedidos-fluxo"
+                (click)="navigateToEditor(rule.id, 'pedidos')"
+                title="Ver solicitações passando por este fluxo"
+              >
+                <span class="material-symbols-rounded">monitoring</span>
+                <span>Ver pedidos ({{ metrics.total }})</span>
+              </button>
               <button
                 type="button"
                 class="btn-open-flow"
