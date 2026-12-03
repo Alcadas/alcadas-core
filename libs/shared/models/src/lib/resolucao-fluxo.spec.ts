@@ -42,6 +42,31 @@ describe('resolucao-fluxo (#119)', () => {
     expect(descreverOrigemFluxo('CATEGORIA', 'EQUIPAMENTOS')).toBe('Regra da categoria Equipamentos');
     expect(descreverOrigemFluxo('PADRAO', 'EQUIPAMENTOS')).toContain('Fluxo padrão');
   });
+
+  it('prioriza fluxo do departamento exato e usa TODOS como fallback da categoria', () => {
+    const fluxos = [
+      { id: 'global', status: 'ACTIVE', category: 'EQUIPAMENTOS', department: 'TODOS' },
+      { id: 'ti', status: 'ACTIVE', category: 'EQUIPAMENTOS', department: 'Tecnologia & Infraestrutura' },
+    ];
+
+    expect(
+      resolverFluxoPorCategoria(fluxos, 'EQUIPAMENTOS', undefined, 'Tecnologia & Infraestrutura').fluxo?.id,
+    ).toBe('ti');
+
+    expect(
+      resolverFluxoPorCategoria(fluxos, 'EQUIPAMENTOS', undefined, 'Recursos Humanos').fluxo?.id,
+    ).toBe('global');
+  });
+
+  it('não aplica fluxo restrito a outro departamento quando não há fallback TODOS', () => {
+    const fluxos = [
+      { id: 'ti', status: 'ACTIVE', category: 'EQUIPAMENTOS', department: 'Tecnologia & Infraestrutura' },
+    ];
+
+    expect(
+      resolverFluxoPorCategoria(fluxos, 'EQUIPAMENTOS', undefined, 'Recursos Humanos'),
+    ).toEqual({ fluxo: null, origem: 'PADRAO' });
+  });
 });
 
 describe('previaDeAprovadores (#179)', () => {

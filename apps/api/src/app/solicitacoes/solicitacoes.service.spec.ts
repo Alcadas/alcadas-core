@@ -256,6 +256,68 @@ describe('SolicitacoesService', () => {
 
       expect(result.fluxoId).toBe('ALC-102');
     });
+
+    it('interpreta os nós do fluxo: faixa de valor define aprovador, etapasFluxo, quórum e SLA', async () => {
+      const fluxosComNos = [
+        {
+          id: 'ALC-TI-NOS',
+          title: 'Equipamentos TI Inteligente',
+          status: 'ACTIVE',
+          category: 'EQUIPAMENTOS',
+          department: 'Tecnologia & Infraestrutura',
+          nodes: [
+            { id: 'n1', type: 'CONDITION_VALUE', title: 'Teto Faixa 1', config: { operator: '<=', valueMin: 0, valueMax: 15000 } },
+            { id: 'n2', type: 'APPROVER', title: 'Gerente', config: { approverRole: 'GERENTE', quorum: 'DUPLO' } },
+            { id: 'n3', type: 'CONDITION_VALUE', title: 'Teto Faixa 2', config: { operator: '<=', valueMin: 15000.01, valueMax: 50000 } },
+            { id: 'n4', type: 'APPROVER', title: 'Diretor', config: { approverRole: 'DIRETOR', quorum: 'DUPLO' } },
+            { id: 'n5', type: 'SLA_TIMER', title: 'SLA 48h', config: { slaHours: 48 } },
+          ],
+        },
+      ];
+      const firestoreNosMock = {
+        listTenantCollection: jest.fn().mockResolvedValue(fluxosComNos),
+        getTenantDocument: jest.fn().mockResolvedValue({ active: true, department: 'Tecnologia & Infraestrutura' }),
+      };
+      const module = await Test.createTestingModule({
+        providers: [
+          SolicitacoesService,
+          { provide: SolicitacaoValidator, useValue: validadorMock },
+          { provide: SOLICITACOES_REPOSITORY, useValue: repositoryMock },
+          { provide: FirestoreService, useValue: firestoreNosMock },
+        ],
+      }).compile();
+      const svc = module.get(SolicitacoesService);
+
+      const ate15k = await svc.criarSolicitacao(
+        { centroCustoId: 'CC-TI-01', valor: 10000, categoria: 'EQUIPAMENTOS' } as CriarSolicitacaoDto,
+        'tenant-123',
+        'user-456',
+      );
+      expect(ate15k.status).toBe('PENDENTE');
+      expect(ate15k.totalEtapas).toBe(1);
+      expect(ate15k.aprovadorEsperadoPapel).toBe('APROVADOR_N2');
+      expect(ate15k.aprovadorEsperadoNivel).toBe('N2');
+      expect(ate15k.etapasFluxo).toEqual(['APROVADOR_N2']);
+      expect(ate15k.quorumFluxo).toBe('DUPLO');
+      expect(ate15k.slaHoras).toBe(48);
+
+      const acima15k = await svc.criarSolicitacao(
+        { centroCustoId: 'CC-TI-01', valor: 25000, categoria: 'EQUIPAMENTOS' } as CriarSolicitacaoDto,
+        'tenant-123',
+        'user-456',
+      );
+      expect(acima15k.status).toBe('PENDENTE');
+      expect(acima15k.totalEtapas).toBe(2);
+      expect(acima15k.etapasFluxo).toEqual(['APROVADOR_N2', 'DIRETOR_CFO']);
+
+      const acima50k = await svc.criarSolicitacao(
+        { centroCustoId: 'CC-TI-01', valor: 60000, categoria: 'EQUIPAMENTOS' } as CriarSolicitacaoDto,
+        'tenant-123',
+        'user-456',
+      );
+      expect(acima50k.status).toBe('EM_AJUSTE');
+      expect(acima50k.tetoMaximo).toBe(50000);
+    });
   });
 
   describe('CA-02.1: centro de custo precisa existir e estar ativo no tenant (#169)', () => {

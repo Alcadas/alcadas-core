@@ -4,15 +4,13 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import {
   CATEGORIAS_SOLICITACAO,
-  MODELOS_REGRAS_ALCADA,
-  ModeloRegraAlcada,
-  buscarModeloRegra,
+  DEPARTAMENTO_TODOS,
+  ehDepartamentoTodos,
   normalizarCategoriaFluxo,
 } from '@alcadas-core/models';
 import { LimitRuleStatus, RuleTemplateItem, WorkflowNode } from './limits.models';
 import {
   buildWorkflowNodesFromFaixas,
-  buildWorkflowNodesFromModelo,
   calculateCeilingFromNodes,
   formatCurrencyBRL,
 } from './services/limits-workflow.utils';
@@ -50,6 +48,8 @@ export class LimitsComponent {
     'Todas as Unidades (Global)',
   ];
 
+  readonly DEPARTAMENTO_TODOS = DEPARTAMENTO_TODOS;
+
   /**
    * Departamentos disponíveis filtrados estritamente pela Unidade selecionada (`flowCompany`)
    * e pelo tenant ativo (RNF07 / Issue #110).
@@ -69,8 +69,8 @@ export class LimitsComponent {
   onCompanyChange(novaUnidade: string): void {
     this.flowCompany.set(novaUnidade);
     const permitidos = this.availableDepartments();
-    if (!permitidos.includes(this.flowDepartment())) {
-      this.flowDepartment.set(permitidos[0] ?? '');
+    if (!ehDepartamentoTodos(this.flowDepartment()) && !permitidos.includes(this.flowDepartment())) {
+      this.flowDepartment.set(permitidos[0] ?? DEPARTAMENTO_TODOS);
     }
   }
 
@@ -83,52 +83,23 @@ export class LimitsComponent {
   // Estado de Carregamento da Esteira
   readonly isLoading = signal(true);
 
-  // Zoom e Pan do Canvas de Fluxo
-  readonly zoomLevel = signal(100);
-  readonly panX = signal(0);
-  readonly panY = signal(0);
-  readonly isDragging = signal(false);
-
-  // Posições para o cálculo de drag com o mouse
-  private dragStartX = 0;
-  private dragStartY = 0;
-  private initialPanX = 0;
-  private initialPanY = 0;
-
   // Inserção contextual de nós (+ entre cards)
   readonly pendingInsertIndex = signal<number | null>(null);
 
-  // Sidebar Esquerdo de Modelos de Regras (começa recolhido, porém visível na tela)
+  // Sidebar Esquerdo de Regras (começa recolhido, porém visível na tela)
   readonly isLibraryExpanded = signal(false);
 
-  // Notificação de Salvo
+  // Notificação de Salvo / Aviso
   readonly saveSuccessMessage = signal<string | null>(null);
+  readonly saveErrorMessage = signal<string | null>(null);
 
-  // Busca na Biblioteca de Modelos
+  // Busca na Biblioteca de Regras
   readonly templateSearch = signal('');
 
-  // Alternância de abas na biblioteca lateral: 'market' (Modelos Pré-definidos) vs 'elements' (Componentes Unitários)
-  readonly libraryTab = signal<'market' | 'elements'>('market');
-
-  // Catálogo com os 4+ modelos pré-definidos de mercado (#69 / CP2)
-  readonly marketModels = MODELOS_REGRAS_ALCADA;
-
-  readonly filteredMarketModels = computed(() => {
-    const query = this.templateSearch().trim().toLowerCase();
-    if (!query) return this.marketModels;
-    return this.marketModels.filter(
-      (m) =>
-        m.nome.toLowerCase().includes(query) ||
-        m.descricao.toLowerCase().includes(query) ||
-        m.centroCustoSugerido.toLowerCase().includes(query) ||
-        m.categoria.toLowerCase().includes(query),
-    );
-  });
-
-  // 1. Modelos Disponíveis na Biblioteca Lateral (Centralizado via LimitsService)
+  // 1. Regras Disponíveis na Biblioteca Lateral (Centralizado via LimitsService)
   readonly ruleTemplates = this.limitsService.ruleTemplatesState;
 
-  // Modelos filtrados pela barra de busca
+  // Regras filtradas pela barra de busca
   readonly filteredTemplates = computed(() => {
     const query = this.templateSearch().trim().toLowerCase();
     if (!query) return this.ruleTemplates();
@@ -136,9 +107,48 @@ export class LimitsComponent {
       (t) =>
         t.title.toLowerCase().includes(query) ||
         t.description.toLowerCase().includes(query) ||
-        t.badge.toLowerCase().includes(query)
+        t.badge.toLowerCase().includes(query),
     );
   });
+
+  readonly calculatedCeiling = computed(() => {
+    const fromNodes = calculateCeilingFromNodes(this.workflowNodes());
+    return fromNodes > 0 ? fromNodes : this.flowThreshold();
+  });
+
+  readonly activeConflict = computed(() => {
+    if (this.flowStatus() !== 'ATIVO') return null;
+    return this.limitsService.hasActiveConflict(
+      this.flowCategory(),
+      this.flowDepartment(),
+      this.currentRuleId(),
+    );
+  });
+
+  sectionForNodeType(type: WorkflowNode['type']): string {
+    switch (type) {
+      case 'TRIGGER':
+        return 'Gatilho';
+      case 'RISK_CHECK':
+      case 'SLA_TIMER':
+        return 'Regras automáticas';
+      case 'CONDITION_VALUE':
+      case 'APPROVER':
+        return 'Faixas de aprovação';
+      case 'TERMINAL':
+        return 'Conclusão';
+    }
+  }
+
+  sectionLabelAt(index: number): string | null {
+    const nodes = this.workflowNodes();
+    const current = nodes[index];
+    if (!current) return null;
+    const label = this.sectionForNodeType(current.type);
+    if (index === 0) return label;
+    const prev = nodes[index - 1];
+    return prev && this.sectionForNodeType(prev.type) === label ? null : label;
+  }
 
   readonly formatCurrency = formatCurrencyBRL;
 
@@ -283,21 +293,17 @@ export class LimitsComponent {
     };
 
     const insertIdx = this.pendingInsertIndex();
-    let targetIndex = 0;
 
     this.workflowNodes.update((nodes) => {
       const copy = [...nodes];
       if (insertIdx !== null && insertIdx >= 0 && insertIdx <= copy.length) {
         copy.splice(insertIdx, 0, newNode);
-        targetIndex = insertIdx;
       } else {
         const lastIndex = copy.length - 1;
         if (lastIndex >= 0 && copy[lastIndex].type === 'TERMINAL') {
           copy.splice(lastIndex, 0, newNode);
-          targetIndex = lastIndex;
         } else {
           copy.push(newNode);
-          targetIndex = copy.length - 1;
         }
       }
       return copy;
@@ -307,18 +313,12 @@ export class LimitsComponent {
     this.isLibraryExpanded.set(false); // Recolhe a biblioteca para focar no inspetor
     this.selectedNodeId.set(newId); // Expande a barra lateral direita para a regra recém-criada
 
-    // Mover suavemente a tela (pan) até a nova regra e dar foco nela
-    this.focusNode(newId, targetIndex);
+    // Rola suavemente até a nova regra e dá foco nela
+    this.focusNode(newId);
   }
 
-  // Foca e centraliza a câmera na regra adicionada
-  focusNode(nodeId: string, index: number): void {
-    const estimatedOffset = index * 170;
-    const targetPanY = -Math.max(0, estimatedOffset - 120);
-
-    this.panX.set(0);
-    this.panY.set(targetPanY);
-
+  // Foca e rola suavemente até a regra adicionada na coluna vertical
+  focusNode(nodeId: string): void {
     setTimeout(() => {
       const el = document.getElementById(nodeId);
       if (el) {
@@ -392,65 +392,6 @@ export class LimitsComponent {
     );
   }
 
-  // Pan & Drag Handlers com o Mouse
-  onCanvasMouseDown(event: MouseEvent): void {
-    if (event.button !== 0) return;
-    const target = event.target as HTMLElement | null;
-    if (
-      target?.closest(
-        '.flow-node-card, .btn-insert-rule, .rules-library, .rule-inspector, .canvas-controls, .ops-header, button, input, select, textarea'
-      )
-    ) {
-      return;
-    }
-
-    this.isDragging.set(true);
-    this.dragStartX = event.clientX;
-    this.dragStartY = event.clientY;
-    this.initialPanX = this.panX();
-    this.initialPanY = this.panY();
-  }
-
-  onCanvasMouseMove(event: MouseEvent): void {
-    if (!this.isDragging()) return;
-    const dx = event.clientX - this.dragStartX;
-    const dy = event.clientY - this.dragStartY;
-    this.panX.set(this.initialPanX + dx);
-    this.panY.set(this.initialPanY + dy);
-  }
-
-  onCanvasMouseUp(): void {
-    this.isDragging.set(false);
-  }
-
-  // Zoom dinâmico com Ctrl + Scroll
-  onCanvasWheel(event: WheelEvent): void {
-    if (event.ctrlKey || event.metaKey) {
-      event.preventDefault();
-      const delta = event.deltaY < 0 ? 8 : -8;
-      this.zoomLevel.update((z) => Math.min(Math.max(z + delta, 40), 200));
-    }
-  }
-
-  // Controles de Zoom e Câmera
-  zoomIn(): void {
-    this.zoomLevel.update((z) => Math.min(z + 10, 180));
-  }
-
-  zoomOut(): void {
-    this.zoomLevel.update((z) => Math.max(z - 10, 40));
-  }
-
-  resetZoom(): void {
-    this.zoomLevel.set(100);
-  }
-
-  centerCanvas(): void {
-    this.panX.set(0);
-    this.panY.set(0);
-    this.zoomLevel.set(100);
-  }
-
   constructor() {
     this.sidebarService.collapse();
     const id = this.route.snapshot.paramMap.get('id');
@@ -467,10 +408,12 @@ export class LimitsComponent {
         this.flowCompany.set(ruleUnit);
 
         const permitidos = this.availableDepartments();
-        if (rule.department && permitidos.includes(rule.department)) {
+        if (ehDepartamentoTodos(rule.department)) {
+          this.flowDepartment.set(DEPARTAMENTO_TODOS);
+        } else if (rule.department && permitidos.includes(rule.department)) {
           this.flowDepartment.set(rule.department);
         } else {
-          this.flowDepartment.set(permitidos[0] ?? '');
+          this.flowDepartment.set(permitidos[0] ?? DEPARTAMENTO_TODOS);
         }
         const categoriaDoFluxo = normalizarCategoriaFluxo(rule.category);
         if (categoriaDoFluxo) this.flowCategory.set(categoriaDoFluxo);
@@ -485,7 +428,6 @@ export class LimitsComponent {
         }
         if (rule.ceilingAmount) this.flowThreshold.set(rule.ceilingAmount);
 
-        // Se o fluxo já possui nós persistidos ou faixas configuradas, carrega no canvas
         if (rule.nodes && rule.nodes.length > 0) {
           this.workflowNodes.set(rule.nodes);
         } else if (rule.faixas && rule.faixas.length > 0) {
@@ -501,68 +443,11 @@ export class LimitsComponent {
       } else {
         this.currentRuleTitle.set(`Alçada #${id}`);
       }
-    } else {
-      // Se não há ID na rota (ex: /alcadas/novo), verifica queryParam ?modelo=...
-      const modeloId = this.route.snapshot.queryParamMap.get('modelo');
-      if (modeloId) {
-        const modelo = buscarModeloRegra(modeloId);
-        if (modelo) {
-          this.applyMarketModel(modelo);
-        }
-      }
     }
 
-    // Simula carregamento da esteira e conexão de rede com o backend
     setTimeout(() => {
       this.isLoading.set(false);
-    }, 600);
-  }
-
-  /**
-   * Aplica um modelo pré-definido de mercado (#69) diretamente à esteira do editor.
-   * Substitui os nós atuais pela esteira determinística correspondente às faixas do modelo.
-   */
-  applyMarketModel(modelo: ModeloRegraAlcada): void {
-    this.currentRuleTitle.set(modelo.nome);
-
-    // Tipo do modelo → categoria de despesa sugerida; o administrador pode trocar no seletor.
-    const categoryMap: Record<string, string> = {
-      CAPEX: 'EQUIPAMENTOS',
-      OPERATIONAL: 'MATERIAL_ESCRITORIO',
-      CONTRACTS: 'SERVICOS_TERCEIROS',
-    };
-    const category = categoryMap[modelo.categoria] || this.flowCategory();
-    this.flowCategory.set(category);
-
-    const dept =
-      modelo.centroCustoSugerido.includes('·')
-        ? modelo.centroCustoSugerido.split('·')[1].trim()
-        : modelo.centroCustoSugerido || 'Operações & Logística';
-
-    if (this.departmentsList.includes(dept)) {
-      this.flowDepartment.set(dept);
-    } else {
-      this.flowDepartment.set(this.departmentsList[0]);
-    }
-
-    const generatedNodes = buildWorkflowNodesFromModelo(modelo, {
-      costCenter: modelo.centroCustoSugerido,
-      category,
-      initialIsNew: true,
-    });
-
-    this.workflowNodes.set(generatedNodes);
-    this.flowThreshold.set(calculateCeilingFromNodes(generatedNodes));
-    this.selectedNodeId.set(null);
-    this.isLibraryExpanded.set(false);
-    this.centerCanvas();
-
-    this.saveSuccessMessage.set(
-      `Modelo "${modelo.nome}" aplicado com ${modelo.faixas.length} faixa(s) de alçada! Clique em Salvar Fluxo para persistir.`,
-    );
-    setTimeout(() => {
-      this.saveSuccessMessage.set(null);
-    }, 4500);
+    }, 300);
   }
 
   goBack(): void {
@@ -582,10 +467,17 @@ export class LimitsComponent {
   }
 
   saveWorkflow(): void {
-    // Remove o indicador isNew de todos os nós após o salvamento
-    this.workflowNodes.update((nodes) =>
-      nodes.map((n) => ({ ...n, isNew: false }))
-    );
+    this.saveErrorMessage.set(null);
+
+    const conflict = this.activeConflict();
+    if (conflict) {
+      this.saveErrorMessage.set(
+        `Já existe um fluxo ativo ("${conflict.title}") para esta categoria e departamento. Desative um deles ou salve como Rascunho.`,
+      );
+      return;
+    }
+
+    this.workflowNodes.update((nodes) => nodes.map((n) => ({ ...n, isNew: false })));
 
     const ruleId = this.currentRuleId() || `ALC-${Math.floor(1000 + Math.random() * 9000)}`;
     this.currentRuleId.set(ruleId);

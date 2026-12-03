@@ -13,8 +13,12 @@ import {
   DecisaoAprovacaoDto,
   DecisaoRejeicaoDto,
   EloAuditoriaDto,
+  NoFluxo,
   OrigemFluxo,
   SolicitacaoResponseDto,
+  aplicarFluxo,
+  mapearPapelRegraParaSistema,
+  nivelPorPapelSistema,
   resolverFluxoPorCategoria,
 } from '@alcadas-core/models';
 import { AuditoriaService, VerificacaoTrilhaResultado } from '../auditoria/auditoria.service';
@@ -92,8 +96,16 @@ export class DecisoesService {
 
         if (isAvanco) {
           const proximaEtapa = etapaAtual + 1;
-          const proximoNivel: ApprovalLevel = proximaEtapa === 2 ? 'N2' : 'N3';
-          const proximoPapel = proximaEtapa === 2 ? 'APROVADOR_N2' : 'DIRETOR_CFO';
+          const papelDaEsteira =
+            Array.isArray(solicitacao.etapasFluxo) && solicitacao.etapasFluxo[proximaEtapa - 1]
+              ? solicitacao.etapasFluxo[proximaEtapa - 1]
+              : null;
+          const proximoPapel = papelDaEsteira ?? (proximaEtapa === 2 ? 'APROVADOR_N2' : 'DIRETOR_CFO');
+          const proximoNivel: ApprovalLevel = papelDaEsteira
+            ? nivelPorPapelSistema(papelDaEsteira)
+            : proximaEtapa === 2
+              ? 'N2'
+              : 'N3';
 
           return {
             aprovadorId: user.userId,
@@ -123,7 +135,11 @@ export class DecisoesService {
 
         if (isAvanco) {
           const proximaEtapa = etapaAtual + 1;
-          const proximoPapel = proximaEtapa === 2 ? 'APROVADOR_N2' : 'DIRETOR_CFO';
+          const papelDaEsteira =
+            Array.isArray(solicitacao.etapasFluxo) && solicitacao.etapasFluxo[proximaEtapa - 1]
+              ? solicitacao.etapasFluxo[proximaEtapa - 1]
+              : null;
+          const proximoPapel = papelDaEsteira ?? (proximaEtapa === 2 ? 'APROVADOR_N2' : 'DIRETOR_CFO');
           return {
             solicitacaoId: solicitacao.id,
             aprovadorId: user.userId,
@@ -283,7 +299,7 @@ export class DecisoesService {
           novaCategoria,
           novoValor,
         )
-      : {};
+      : null;
 
     const agora = new Date().toISOString();
 
@@ -294,7 +310,7 @@ export class DecisoesService {
         tetoMaximo?: number | null;
       } = {
         ...solicitacao,
-        ...camposFluxoAtualizado,
+        ...(camposFluxoAtualizado ?? {}),
         centroCustoId: novoCentroCustoId,
         categoria: novaCategoria,
         valor: novoValor,
@@ -441,7 +457,7 @@ export class DecisoesService {
       tetoMaximo?: number | null;
     } = {
       ...solicitacao,
-      ...camposFluxoAtualizado,
+      ...(camposFluxoAtualizado ?? {}),
       centroCustoId: novoCentroCustoId,
       categoria: novaCategoria,
       valor: novoValor,
@@ -450,8 +466,16 @@ export class DecisoesService {
       alertaRisco,
       status: 'PENDENTE',
       etapaAtual: 1,
-      aprovadorEsperadoPapel: 'APROVADOR_N1',
-      aprovadorEsperadoNivel: 'N1',
+      aprovadorEsperadoPapel:
+        camposFluxoAtualizado?.aprovadorEsperadoPapel ??
+        (Array.isArray(solicitacao.etapasFluxo) && solicitacao.etapasFluxo[0]
+          ? solicitacao.etapasFluxo[0]
+          : 'APROVADOR_N1'),
+      aprovadorEsperadoNivel:
+        camposFluxoAtualizado?.aprovadorEsperadoNivel ??
+        (Array.isArray(solicitacao.etapasFluxo) && solicitacao.etapasFluxo[0]
+          ? nivelPorPapelSistema(solicitacao.etapasFluxo[0])
+          : 'N1'),
       versao: solicitacao.versao + 1,
       updatedAt: agora,
     };
@@ -812,7 +836,7 @@ export class DecisoesService {
   }
 
   /**
-   * Recalcula fluxo, origem e teto quando o reenvio altera a categoria da solicitação (#119).
+   * Recalcula fluxo, origem, etapas e teto quando o reenvio altera a categoria da solicitação (#119).
    */
   private async resolverFluxoParaNovaCategoria(
     tenantId: string,
@@ -824,6 +848,11 @@ export class DecisoesService {
     fluxoNome: string;
     origemFluxo: OrigemFluxo;
     totalEtapas: number;
+    etapasFluxo: string[] | null;
+    aprovadorEsperadoPapel: string;
+    aprovadorEsperadoNivel: ApprovalLevel;
+    quorumFluxo: 'UNICO' | 'DUPLO' | 'UNANIME' | null;
+    slaHoras: number | null;
     tetoMaximo: number | null;
     limiteAlcada: number | null;
   }> {
@@ -831,14 +860,63 @@ export class DecisoesService {
       tenantId,
       WORKFLOWS_COLLECTION,
     );
+    let departamento: string | undefined;
+    if (centroCustoId && typeof this.firestore.getTenantDocument === 'function') {
+      const ccDoc = await this.firestore.getTenantDocument<Record<string, unknown>>(
+        tenantId,
+        'cost_centers',
+        centroCustoId,
+      );
+      const depFromCc = ccDoc?.['department'] ?? ccDoc?.['departamento'];
+      if (typeof depFromCc === 'string' && depFromCc.trim()) {
+        departamento = depFromCc.trim();
+      }
+    }
+
     const centro = centroCustoId.toLowerCase().trim();
-    const { fluxo: ativo } = resolverFluxoPorCategoria(workflows, categoria, (w) =>
-      ['locationOrCenter', 'department', 'costCenter']
-        .map((campo) => String(w[campo] ?? '').toLowerCase())
-        .some((v) => Boolean(centro) && v.includes(centro)),
+    const { fluxo: ativo } = resolverFluxoPorCategoria(
+      workflows,
+      categoria,
+      (w) =>
+        ['locationOrCenter', 'department', 'costCenter']
+          .map((campo) => String(w[campo] ?? '').toLowerCase())
+          .some((v) => Boolean(centro) && v.includes(centro)),
+      departamento,
     );
 
     if (ativo) {
+      const nodes = Array.isArray(ativo['nodes']) ? (ativo['nodes'] as NoFluxo[]) : [];
+      if (nodes.length > 0) {
+        const aplicado = aplicarFluxo(nodes, valor);
+        const tetoWf = aplicado.teto ?? this.extrairTetoDeWorkflow(ativo);
+        const etapasMapeadas = aplicado.aprovadores.map((p) => mapearPapelRegraParaSistema(p));
+        const etapasFluxo = etapasMapeadas.length > 0 ? etapasMapeadas.map((e) => e.papel) : null;
+        const primeiro = etapasMapeadas[0];
+        const totalEtapas =
+          etapasMapeadas.length > 0
+            ? etapasMapeadas.length
+            : Array.isArray(ativo['steps']) && ativo['steps'].length > 1
+              ? ativo['steps'].length
+              : valor > 5000
+                ? 3
+                : valor > 1000
+                  ? 2
+                  : 1;
+        return {
+          fluxoId: String(ativo['id'] ?? 'wf-custom'),
+          fluxoNome: String(ativo['title'] ?? 'Fluxo Customizado de Alçada'),
+          origemFluxo: 'CATEGORIA',
+          totalEtapas,
+          etapasFluxo,
+          aprovadorEsperadoPapel: primeiro?.papel ?? 'APROVADOR_N1',
+          aprovadorEsperadoNivel: primeiro?.nivel ?? 'N1',
+          quorumFluxo: aplicado.quorum,
+          slaHoras: aplicado.slaHoras,
+          tetoMaximo: tetoWf,
+          limiteAlcada: tetoWf,
+        };
+      }
+
       const tetoWf = this.extrairTetoDeWorkflow(ativo);
       const totalEtapas =
         Array.isArray(ativo['steps']) && ativo['steps'].length > 1
@@ -853,6 +931,11 @@ export class DecisoesService {
         fluxoNome: String(ativo['title'] ?? 'Fluxo Customizado de Alçada'),
         origemFluxo: 'CATEGORIA',
         totalEtapas,
+        etapasFluxo: null,
+        aprovadorEsperadoPapel: 'APROVADOR_N1',
+        aprovadorEsperadoNivel: 'N1',
+        quorumFluxo: null,
+        slaHoras: null,
         tetoMaximo: tetoWf,
         limiteAlcada: tetoWf,
       };
@@ -864,6 +947,11 @@ export class DecisoesService {
         fluxoNome: 'Alçada N1 — Coordenação',
         origemFluxo: 'PADRAO',
         totalEtapas: 1,
+        etapasFluxo: null,
+        aprovadorEsperadoPapel: 'APROVADOR_N1',
+        aprovadorEsperadoNivel: 'N1',
+        quorumFluxo: null,
+        slaHoras: null,
         tetoMaximo: null,
         limiteAlcada: null,
       };
@@ -875,6 +963,11 @@ export class DecisoesService {
         fluxoNome: 'Alçada N2 — Gerência',
         origemFluxo: 'PADRAO',
         totalEtapas: 2,
+        etapasFluxo: null,
+        aprovadorEsperadoPapel: 'APROVADOR_N1',
+        aprovadorEsperadoNivel: 'N1',
+        quorumFluxo: null,
+        slaHoras: null,
         tetoMaximo: null,
         limiteAlcada: null,
       };
@@ -885,6 +978,11 @@ export class DecisoesService {
       fluxoNome: 'Alçada N3 — Diretoria Executiva / CFO',
       origemFluxo: 'PADRAO',
       totalEtapas: 3,
+      etapasFluxo: null,
+      aprovadorEsperadoPapel: 'APROVADOR_N1',
+      aprovadorEsperadoNivel: 'N1',
+      quorumFluxo: null,
+      slaHoras: null,
       tetoMaximo: null,
       limiteAlcada: null,
     };
