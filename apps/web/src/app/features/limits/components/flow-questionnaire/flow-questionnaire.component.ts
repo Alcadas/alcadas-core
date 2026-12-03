@@ -1,4 +1,4 @@
-import { Component, computed, inject, output, signal } from '@angular/core';
+import { Component, computed, effect, inject, input, output, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import {
@@ -26,8 +26,18 @@ import { LimitsService } from '../../services/limits.service';
 export class FlowQuestionnaireComponent {
   protected readonly limitsService = inject(LimitsService);
 
+  readonly initialCategory = input<string | null>(null);
   readonly closed = output<void>();
   readonly created = output<{ rule: LimitRuleItem; activated: boolean }>();
+
+  constructor() {
+    effect(() => {
+      const cat = this.initialCategory();
+      if (cat) {
+        this.categoria.set(cat);
+      }
+    });
+  }
 
   readonly step = signal<1 | 2 | 3>(1);
 

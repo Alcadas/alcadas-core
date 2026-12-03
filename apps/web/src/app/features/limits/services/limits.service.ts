@@ -227,10 +227,27 @@ export class LimitsService {
 
   addRuleTemplate(template: RuleTemplateItem): void {
     this.ruleTemplatesState.update((list) => [template, ...list]);
+    this.persistWorkflowsToBackend();
+  }
+
+  updateRuleTemplate(originalTitle: string, updated: RuleTemplateItem): void {
+    this.ruleTemplatesState.update((list) =>
+      list.map((t) => (t.title === originalTitle ? updated : t)),
+    );
+    this.persistWorkflowsToBackend();
   }
 
   deleteRuleTemplate(title: string): void {
     this.ruleTemplatesState.update((list) => list.filter((t) => t.title !== title));
+    this.persistWorkflowsToBackend();
+  }
+
+  countFlowsUsingRule(ruleTitle: string): number {
+    const norm = ruleTitle.trim().toLowerCase();
+    if (!norm) return 0;
+    return this.rulesState().filter((wf) =>
+      (wf.nodes ?? []).some((n) => n.title.toLowerCase().includes(norm)),
+    ).length;
   }
 
   // Lista central de regras de alçada (inicia com fluxos salvos em storage ou padrão e sincroniza do Firestore via API)
@@ -496,6 +513,40 @@ export class LimitsService {
         );
       }) ?? null
     );
+  }
+
+  /**
+   * Alterna rapidamente um fluxo entre Ativo e Rascunho, bloqueando ativação em caso de conflito.
+   */
+  toggleRuleStatus(ruleId: string): { ok: boolean; error?: string; rule?: LimitRuleItem } {
+    const target = this.getRuleById(ruleId);
+    if (!target) {
+      return { ok: false, error: 'Fluxo não encontrado.' };
+    }
+
+    if (target.status === 'ACTIVE') {
+      const updated = this.updateRule(ruleId, {
+        status: 'DRAFT',
+        statusLabel: 'Rascunho',
+        currentStepLabel: 'Rascunho',
+      });
+      return { ok: true, rule: updated };
+    }
+
+    const conflict = this.hasActiveConflict(target.category, target.department, target.id);
+    if (conflict) {
+      return {
+        ok: false,
+        error: `Já existe um fluxo ativo ("${conflict.title}") para esta categoria e departamento. Desative-o antes de ativar "${target.title}".`,
+      };
+    }
+
+    const updated = this.updateRule(ruleId, {
+      status: 'ACTIVE',
+      statusLabel: 'Ativo',
+      currentStepLabel: 'Esteira Ativa',
+    });
+    return { ok: true, rule: updated };
   }
 
   /**

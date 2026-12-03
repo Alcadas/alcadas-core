@@ -31,6 +31,27 @@ export class MyLimitsComponent {
   readonly isLoading = signal(true);
   readonly openMenuId = signal<string | null>(null);
   readonly isCreateModalOpen = signal(false);
+  readonly preselectedCategory = signal<string | null>(null);
+
+  readonly categoryCoverage = computed(() => {
+    const activeRules = this.limitsService.allRules().filter((r) => r.status === 'ACTIVE');
+    return CATEGORIAS_SOLICITACAO.map((cat) => {
+      const matching = activeRules.filter(
+        (r) => normalizarCategoriaFluxo(r.category) === cat.id,
+      );
+      return {
+        id: cat.id,
+        label: cat.label,
+        icon: matching.length > 0 ? 'check_circle' : 'category',
+        activeCount: matching.length,
+        hasActive: matching.length > 0,
+      };
+    });
+  });
+
+  readonly coveredCategoriesCount = computed(
+    () => this.categoryCoverage().filter((c) => c.hasActive).length,
+  );
 
   readonly toast = signal<{
     title: string;
@@ -121,13 +142,32 @@ export class MyLimitsComponent {
     this.router.navigate(['/alcadas/regras']);
   }
 
-  openCreateModal(): void {
+  openCreateModal(categoryId?: string): void {
     this.sidebarService.collapse();
+    this.preselectedCategory.set(categoryId ?? null);
     this.isCreateModalOpen.set(true);
   }
 
   closeCreateModal(): void {
     this.isCreateModalOpen.set(false);
+    this.preselectedCategory.set(null);
+  }
+
+  toggleFlowStatus(rule: LimitRuleItem, event?: Event): void {
+    event?.stopPropagation?.();
+    const res = this.limitsService.toggleRuleStatus(rule.id);
+    if (!res.ok) {
+      this.triggerToast('Não foi possível ativar', res.error ?? 'Conflito de fluxo ativo.', 'warning');
+      return;
+    }
+    const ativo = res.rule?.status === 'ACTIVE';
+    this.triggerToast(
+      ativo ? 'Fluxo Ativado' : 'Fluxo Pausado',
+      ativo
+        ? `O fluxo "${rule.title}" agora está ativo para novas solicitações.`
+        : `O fluxo "${rule.title}" voltou para rascunho.`,
+      'success',
+    );
   }
 
   onFlowCreated(event: { rule: LimitRuleItem; activated: boolean }): void {

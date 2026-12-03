@@ -5,8 +5,14 @@ import { ActivatedRoute, Router } from '@angular/router';
 import {
   CATEGORIAS_SOLICITACAO,
   DEPARTAMENTO_TODOS,
+  FaixaRegraAlcada,
+  PAPEIS_APROVADOR_REGRA,
+  PapelAprovadorRegra,
+  aplicarFluxo,
+  construirNosDeFaixas,
   ehDepartamentoTodos,
   normalizarCategoriaFluxo,
+  rotuloPapelAprovador,
 } from '@alcadas-core/models';
 import { LimitRuleStatus, RuleTemplateItem, WorkflowNode } from './limits.models';
 import {
@@ -49,6 +55,28 @@ export class LimitsComponent {
   ];
 
   readonly DEPARTAMENTO_TODOS = DEPARTAMENTO_TODOS;
+  readonly approverRoles = PAPEIS_APROVADOR_REGRA;
+  readonly slaPresets = [12, 24, 48, 72] as const;
+
+  // Modo de edição: Simples (padrão: faixas + controles + simulador) vs Avançado (coluna de nós)
+  readonly editorMode = signal<'simple' | 'advanced'>('simple');
+  readonly simulatorAmount = signal<number>(8000);
+  readonly simpleFaixas = signal<FaixaRegraAlcada[]>([
+    { id: 'f1', valorMinimo: 0, valorMaximo: 15000, papelAprovador: 'GERENTE' },
+  ]);
+  readonly simpleDuplaAprovacao = signal<boolean>(false);
+  readonly simpleSlaHours = signal<number | null>(24);
+  readonly simpleAntiFracionamento = signal<boolean>(true);
+
+  readonly simulationResult = computed(() =>
+    aplicarFluxo(this.workflowNodes(), Number(this.simulatorAmount()) || 0),
+  );
+
+  readonly simulationApproversLabel = computed(() => {
+    const aprovadores = this.simulationResult().aprovadores;
+    if (aprovadores.length === 0) return 'Esteira padrão';
+    return aprovadores.map((p) => rotuloPapelAprovador(p)).join(' → ');
+  });
 
   /**
    * Departamentos disponíveis filtrados estritamente pela Unidade selecionada (`flowCompany`)
@@ -448,6 +476,118 @@ export class LimitsComponent {
     setTimeout(() => {
       this.isLoading.set(false);
     }, 300);
+    this.syncSimpleStateFromNodes();
+  }
+
+  private syncSimpleStateFromNodes(): void {
+    const nodes = this.workflowNodes();
+    const faixas: FaixaRegraAlcada[] = [];
+    let pendingCond: { min: number; max: number | null } | null = null;
+    let dupla = false;
+    let sla: number | null = null;
+    let antiFrac = false;
+
+    for (const node of nodes) {
+      if (node.type === 'RISK_CHECK') antiFrac = true;
+      if (node.type === 'SLA_TIMER' && node.config.slaHours && node.config.slaHours > 0) {
+        sla = node.config.slaHours;
+      }
+      if (node.type === 'CONDITION_VALUE') {
+        pendingCond = {
+          min: typeof node.config.valueMin === 'number' ? node.config.valueMin : 0,
+          max: typeof node.config.valueMax === 'number' && node.config.valueMax > 0 ? node.config.valueMax : null,
+        };
+      }
+      if (node.type === 'APPROVER') {
+        if (node.config.quorum === 'DUPLO') dupla = true;
+        faixas.push({
+          id: `sf-${faixas.length + 1}`,
+          valorMinimo: pendingCond?.min ?? 0,
+          valorMaximo: pendingCond?.max ?? null,
+          papelAprovador: (node.config.approverRole || 'GERENTE') as PapelAprovadorRegra,
+          aprovacaoTecnica: node.title.toLowerCase().includes('técnic'),
+        });
+        pendingCond = null;
+      }
+    }
+
+    if (faixas.length > 0) {
+      this.simpleFaixas.set(faixas);
+    }
+    this.simpleDuplaAprovacao.set(dupla);
+    this.simpleSlaHours.set(sla);
+    this.simpleAntiFracionamento.set(antiFrac);
+  }
+
+  private rebuildNodesFromSimpleState(): void {
+    const depto = ehDepartamentoTodos(this.flowDepartment())
+      ? 'Todos os Departamentos'
+      : this.flowDepartment();
+    const generated = construirNosDeFaixas(this.simpleFaixas(), {
+      ruleTitle: this.currentRuleTitle().trim() || 'Fluxo de Alçadas',
+      costCenter: depto,
+      category: this.flowCategory(),
+      quorum: this.simpleDuplaAprovacao() ? 'DUPLO' : 'UNICO',
+      slaHours: this.simpleSlaHours(),
+      includeRiskCheck: this.simpleAntiFracionamento(),
+    });
+    this.workflowNodes.set(generated);
+    this.flowThreshold.set(calculateCeilingFromNodes(generated));
+  }
+
+  updateSimpleFaixa(index: number, patch: Partial<FaixaRegraAlcada>): void {
+    this.simpleFaixas.update((list) =>
+      list.map((f, i) => (i === index ? { ...f, ...patch } : f)),
+    );
+    this.rebuildNodesFromSimpleState();
+  }
+
+  addSimpleFaixa(): void {
+    this.simpleFaixas.update((list) => {
+      const last = list[list.length - 1];
+      const nextMin =
+        last && typeof last.valorMaximo === 'number' && last.valorMaximo > 0
+          ? Number((last.valorMaximo + 0.01).toFixed(2))
+          : 15000.01;
+      return [
+        ...list,
+        {
+          id: `sf-${Date.now()}`,
+          valorMinimo: nextMin,
+          valorMaximo: null,
+          papelAprovador: 'DIRETOR',
+        },
+      ];
+    });
+    this.rebuildNodesFromSimpleState();
+  }
+
+  removeSimpleFaixa(index: number): void {
+    if (this.simpleFaixas().length <= 1) return;
+    this.simpleFaixas.update((list) => list.filter((_, i) => i !== index));
+    this.rebuildNodesFromSimpleState();
+  }
+
+  setSimpleDuplaAprovacao(enabled: boolean): void {
+    this.simpleDuplaAprovacao.set(enabled);
+    this.rebuildNodesFromSimpleState();
+  }
+
+  setSimpleSlaHours(hours: number | null): void {
+    this.simpleSlaHours.set(hours);
+    this.rebuildNodesFromSimpleState();
+  }
+
+  setSimpleAntiFracionamento(enabled: boolean): void {
+    this.simpleAntiFracionamento.set(enabled);
+    this.rebuildNodesFromSimpleState();
+  }
+
+  switchEditorMode(mode: 'simple' | 'advanced'): void {
+    if (mode === 'simple') {
+      this.syncSimpleStateFromNodes();
+    }
+    this.editorMode.set(mode);
   }
 
   goBack(): void {

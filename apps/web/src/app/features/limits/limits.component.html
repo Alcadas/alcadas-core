@@ -29,6 +29,29 @@
     </div>
 
     <div class="flow-actions-wrap">
+      <div class="editor-mode-switch" role="tablist" aria-label="Modo de edição do fluxo">
+        <button
+          type="button"
+          role="tab"
+          data-testid="btn-mode-simple"
+          [class.active]="editorMode() === 'simple'"
+          [attr.aria-selected]="editorMode() === 'simple'"
+          (click)="switchEditorMode('simple')"
+        >
+          Simples
+        </button>
+        <button
+          type="button"
+          role="tab"
+          data-testid="btn-mode-advanced"
+          [class.active]="editorMode() === 'advanced'"
+          [attr.aria-selected]="editorMode() === 'advanced'"
+          (click)="switchEditorMode('advanced')"
+        >
+          Avançado
+        </button>
+      </div>
+
       <button type="button" class="btn-header-outline" (click)="goBack()" title="Voltar para Meus Fluxos">
         <span class="material-symbols-rounded">arrow_back</span>
         <span>Voltar</span>
@@ -301,6 +324,160 @@
     }
   </aside>
 
+  <!-- PAINEL CENTRAL: Modo Simples (padrão) ou Modo Avançado (Coluna Vertical de Nós) -->
+  @if (editorMode() === 'simple') {
+    <main class="flow-canvas flow-simple-scroll" data-testid="flow-simple-editor">
+      <div class="simple-editor-container">
+        <!-- Simulador ao vivo -->
+        <section class="simple-card simple-simulator" data-testid="editor-live-simulator">
+          <div class="simple-card-header">
+            <div>
+              <h3>Simulador ao vivo</h3>
+              <p>Teste um valor para ver imediatamente o que a API fará com um pedido desta categoria.</p>
+            </div>
+          </div>
+
+          <div class="simple-sim-row">
+            <label for="editorSimValue">Valor do pedido (R$)</label>
+            <input
+              id="editorSimValue"
+              type="number"
+              min="1"
+              step="500"
+              class="simple-input sim-input"
+              [ngModel]="simulatorAmount()"
+              (ngModelChange)="simulatorAmount.set(+$event || 0)"
+            />
+            @if (simulationResult(); as sim) {
+              <div class="simple-sim-result" [class.is-violated]="sim.violouTeto">
+                @if (sim.violouTeto) {
+                  <span class="material-symbols-rounded">edit_note</span>
+                  <span>Acima do teto ({{ formatCurrency(sim.teto!) }}): vai para <strong>EM AJUSTE</strong></span>
+                } @else {
+                  <span class="material-symbols-rounded">check_circle</span>
+                  <span>Vai para <strong>{{ simulationApproversLabel() }}</strong></span>
+                }
+              </div>
+            }
+          </div>
+        </section>
+
+        <!-- Faixas de valor e aprovadores -->
+        <section class="simple-card">
+          <div class="simple-card-header">
+            <div>
+              <h3>Faixas de valor e aprovadores</h3>
+              <p>Defina até qual valor cada nível aprova. Deixe o teto em branco na última faixa para não bloquear valores maiores.</p>
+            </div>
+            <button type="button" class="btn-header-outline" data-testid="btn-add-simple-faixa" (click)="addSimpleFaixa()">
+              <span class="material-symbols-rounded">add</span>
+              <span>Adicionar faixa</span>
+            </button>
+          </div>
+
+          <div class="simple-faixas-list">
+            @for (faixa of simpleFaixas(); track faixa.id; let i = $index) {
+              <div class="simple-faixa-row" data-testid="simple-faixa-row">
+                <div class="simple-field">
+                  <label [for]="'sf-min-' + i">De (R$)</label>
+                  <input
+                    [id]="'sf-min-' + i"
+                    type="number"
+                    min="0"
+                    step="100"
+                    class="simple-input"
+                    [ngModel]="faixa.valorMinimo"
+                    (ngModelChange)="updateSimpleFaixa(i, { valorMinimo: $event === '' || $event === null ? 0 : +$event })"
+                  />
+                </div>
+
+                <div class="simple-field">
+                  <label [for]="'sf-max-' + i">Até (R$ — vazio = sem limite)</label>
+                  <input
+                    [id]="'sf-max-' + i"
+                    type="number"
+                    min="0"
+                    step="500"
+                    class="simple-input"
+                    placeholder="Sem limite"
+                    [ngModel]="faixa.valorMaximo"
+                    (ngModelChange)="updateSimpleFaixa(i, { valorMaximo: $event === '' || $event === null ? null : +$event })"
+                  />
+                </div>
+
+                <div class="simple-field">
+                  <label [for]="'sf-role-' + i">Quem aprova</label>
+                  <select
+                    [id]="'sf-role-' + i"
+                    class="simple-input"
+                    [ngModel]="faixa.papelAprovador"
+                    (ngModelChange)="updateSimpleFaixa(i, { papelAprovador: $event })"
+                  >
+                    @for (role of approverRoles; track role.id) {
+                      <option [value]="role.id">{{ role.label }}</option>
+                    }
+                  </select>
+                </div>
+
+                @if (simpleFaixas().length > 1) {
+                  <button
+                    type="button"
+                    class="btn-node-action btn-delete"
+                    title="Remover faixa"
+                    (click)="removeSimpleFaixa(i)"
+                  >
+                    <span class="material-symbols-rounded">delete</span>
+                  </button>
+                }
+              </div>
+            }
+          </div>
+        </section>
+
+        <!-- Controles rápidos -->
+        <section class="simple-card simple-controls-grid">
+          <div class="simple-control-item">
+            <div>
+              <strong>Dupla aprovação (2 pessoas)</strong>
+              <p>Exige quórum duplo antes de concluir a etapa.</p>
+            </div>
+            <input
+              type="checkbox"
+              aria-label="Dupla aprovação"
+              [checked]="simpleDuplaAprovacao()"
+              (change)="setSimpleDuplaAprovacao($any($event.target).checked)"
+            />
+          </div>
+
+          <div class="simple-control-item">
+            <div>
+              <strong>Bloquear fracionamento (30 dias)</strong>
+              <p>Ativa o motor preventivo anti-fracionamento e duplicidade.</p>
+            </div>
+            <input
+              type="checkbox"
+              aria-label="Bloquear fracionamento"
+              [checked]="simpleAntiFracionamento()"
+              (change)="setSimpleAntiFracionamento($any($event.target).checked)"
+            />
+          </div>
+
+          <div class="simple-control-item sla-control">
+            <div>
+              <strong>Prazo máximo de resposta (SLA)</strong>
+              <p>Escalona automaticamente após o prazo escolhido.</p>
+            </div>
+            <div class="sla-chips">
+              <button type="button" class="sla-chip" [class.active]="simpleSlaHours() === null" (click)="setSimpleSlaHours(null)">Sem SLA</button>
+              @for (h of slaPresets; track h) {
+                <button type="button" class="sla-chip" [class.active]="simpleSlaHours() === h" (click)="setSimpleSlaHours(h)">{{ h }}h</button>
+              }
+            </div>
+          </div>
+        </section>
+      </div>
+    </main>
+  } @else {
   <!-- PAINEL CENTRAL: Coluna Vertical Rolável Agrupada por Seções -->
   <main class="flow-canvas flow-column-scroll" data-testid="flow-vertical-column">
     <div class="flow-pipeline">
@@ -411,6 +588,7 @@
         }
       </div>
   </main>
+  }
 
   <!-- PAINEL DIREITO: Inspetor / Formulário (Fica recolhido de branco à direita e expande ao selecionar) -->
   <aside
