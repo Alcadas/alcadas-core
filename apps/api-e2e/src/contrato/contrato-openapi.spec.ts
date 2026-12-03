@@ -1,6 +1,7 @@
 import axios, { AxiosRequestConfig } from 'axios';
 import jestOpenAPI from 'jest-openapi';
 import * as path from 'path';
+import { criarCentroDeCustoIsolado } from '../support/centros-de-custo';
 
 jestOpenAPI(path.resolve(__dirname, '../../contrato/openapi.yaml'));
 
@@ -44,7 +45,9 @@ function comToken(token?: string): AxiosRequestConfig {
 }
 
 const corpoValido = {
-  centroCustoId: 'cc-clinica-centro',
+  // Preenchido no beforeAll com um centro só desta suíte: a API recusa um centro que não existe
+  // no tenant (#169), e um centro próprio mantém a janela de risco isolada das outras suítes.
+  centroCustoId: '',
   valor: 500,
   categoria: 'MATERIAL_ESCRITORIO',
   justificativa: 'Compra de material de escritório para o teste de contrato',
@@ -64,6 +67,10 @@ async function criarSolicitacao(corpo: Record<string, unknown> = corpoValido): P
  * `it.todo` até o checkpoint em que forem implementadas.
  */
 describe('Contrato OpenAPI v0.1 (CP2 — US-01 a US-05)', () => {
+  beforeAll(async () => {
+    corpoValido.centroCustoId = await criarCentroDeCustoIsolado('CC Contrato OpenAPI');
+  });
+
   describe('POST /solicitacoes', () => {
     it('201 — solicitação válida segue SolicitacaoResponseDto (CA-02.4)', async () => {
       const res = await axios.post('/api/solicitacoes', corpoValido, comToken(TOKEN_SOLICITANTE));

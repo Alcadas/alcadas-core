@@ -165,6 +165,47 @@ describe('DecisoesService — decisões via máquina de estados', () => {
     );
   });
 
+  describe('T06: cancelamento pelo autor (#120)', () => {
+    async function criarEmAjuste(id: string, solicitanteId = 'ana') {
+      await criarSolicitacao(id, 3200, solicitanteId);
+      await service.solicitarAjuste(gerente, id, { versao: 1, motivo: 'Anexar os três orçamentos comparativos' });
+    }
+
+    it('autor cancela EM_AJUSTE → REJEITADA, sem apagar, com elo REJEICAO de desistência', async () => {
+      await criarEmAjuste('sol-t06-1');
+
+      const r = await service.cancelarSolicitacao(ana, 'sol-t06-1', { versao: 2, motivo: 'Compra não é mais necessária' });
+
+      expect(r).toMatchObject({ status: 'REJEITADA', versao: 3, decididoPorId: 'ana' });
+      const atual = await firestore.getTenantDocument<{ status: string }>(TENANT_A, 'requests', 'sol-t06-1');
+      expect(atual?.status).toBe('REJEITADA');
+      const trilha = await auditoria.getAuditTrail(TENANT_A, 'sol-t06-1');
+      expect(trilha[trilha.length - 1]).toMatchObject({ tipoEvento: 'REJEICAO', authorId: 'ana' });
+      expect(trilha[trilha.length - 1].payload).toMatchObject({
+        transicao: 'T06',
+        de: 'EM_AJUSTE',
+        para: 'REJEITADA',
+        desistencia: true,
+      });
+    });
+
+    it('quem não é o autor recebe 403 e nada muda', async () => {
+      await criarEmAjuste('sol-t06-2', 'outra-pessoa');
+      await expect(service.cancelarSolicitacao(ana, 'sol-t06-2', { versao: 2 })).rejects.toBeInstanceOf(
+        ForbiddenException,
+      );
+      const atual = await firestore.getTenantDocument<{ status: string }>(TENANT_A, 'requests', 'sol-t06-2');
+      expect(atual?.status).toBe('EM_AJUSTE');
+    });
+
+    it('cancelar uma solicitação PENDENTE → 409', async () => {
+      await criarSolicitacao('sol-t06-3', 3200);
+      await expect(service.cancelarSolicitacao(ana, 'sol-t06-3', { versao: 1 })).rejects.toBeInstanceOf(
+        ConflictException,
+      );
+    });
+  });
+
   describe('trilha', () => {
     it('US-08: verificação íntegra após decisões e acesso do solicitante ao próprio pedido', async () => {
       await criarSolicitacao('sol-11', 3200);
@@ -457,6 +498,87 @@ describe('DecisoesService — decisões via máquina de estados', () => {
     });
   });
 
+  describe('T05 só pelo autor (alcadas-core#154)', () => {
+    const auditor: AuthenticatedUser = { userId: 'aud-1', tenantId: TENANT_A, role: 'AUDITOR' };
+    const outroSolicitante: AuthenticatedUser = { ...ana, userId: 'bruno' };
+
+    it.each([
+      ['aprovador', gerente],
+      ['auditor', auditor],
+      ['outro solicitante', outroSolicitante],
+    ])('%s do mesmo tenant recebe 403 e a solicitação não muda', async (_rotulo, usuario) => {
+      await criarSolicitacao('sol-154', 1000);
+
+      await expect(
+        service.atualizarOuReenviarSolicitacao(usuario, 'sol-154', {
+          valor: 50,
+          justificativa: 'Alteração indevida feita por terceiro',
+        }),
+      ).rejects.toBeInstanceOf(ForbiddenException);
+
+      const salva = await firestore.getTenantDocument<{ valor: number }>(
+        TENANT_A,
+        'requests',
+        'sol-154',
+      );
+      expect(salva?.valor).toBe(1000);
+    });
+
+    it('o autor continua editando a própria solicitação', async () => {
+      await criarSolicitacao('sol-154-autor', 1000);
+      const editada = await service.atualizarOuReenviarSolicitacao(ana, 'sol-154-autor', {
+        valor: 900,
+      });
+      expect(editada.valor).toBe(900);
+    });
+  });
+
+  describe('CA-02.1: T05 não troca para centro de custo inexistente (alcadas-core#169)', () => {
+    it('trocar para um centro que não existe no tenant → 400 e a solicitação não muda', async () => {
+      await criarSolicitacao('sol-169', 1000);
+
+      await expect(
+        service.atualizarOuReenviarSolicitacao(ana, 'sol-169', { centroCustoId: 'cc-inventado' }),
+      ).rejects.toThrow(/centroCustoId/);
+
+      const salva = await firestore.getTenantDocument<{ centroCustoId: string; versao: number }>(
+        TENANT_A,
+        'requests',
+        'sol-169',
+      );
+      expect(salva).toMatchObject({ centroCustoId: 'cc-clinica-centro', versao: 1 });
+    });
+
+    it('trocar para um centro de outro tenant → 400 (o ID só vale dentro do tenant)', async () => {
+      await firestore.setTenantDocument(TENANT_B, 'cost_centers', 'cc-empresa-b', { active: true });
+      await criarSolicitacao('sol-169-b', 1000);
+
+      await expect(
+        service.atualizarOuReenviarSolicitacao(ana, 'sol-169-b', { centroCustoId: 'cc-empresa-b' }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+    });
+
+    it('trocar para um centro ativo do tenant é aceito', async () => {
+      await firestore.setTenantDocument(TENANT_A, 'cost_centers', 'cc-ti', { active: true });
+      await criarSolicitacao('sol-169-ok', 1000);
+
+      const editada = await service.atualizarOuReenviarSolicitacao(ana, 'sol-169-ok', {
+        centroCustoId: 'cc-ti',
+      });
+      expect(editada.centroCustoId).toBe('cc-ti');
+    });
+
+    it('manter o centro original não exige que ele esteja cadastrado (pedidos antigos)', async () => {
+      await criarSolicitacao('sol-169-legado', 1000);
+
+      const editada = await service.atualizarOuReenviarSolicitacao(ana, 'sol-169-legado', {
+        centroCustoId: 'cc-clinica-centro',
+        valor: 900,
+      });
+      expect(editada.valor).toBe(900);
+    });
+  });
+
   describe('Bloqueio de Reenvio Acima do Limite, Anti-Fracionamento e Duplicidade (Issue #109 / US-11)', () => {
     const aprovadorLimite10k: AuthenticatedUser = {
       userId: 'aprov-10k',
@@ -559,6 +681,93 @@ describe('DecisoesService — decisões via máquina de estados', () => {
           justificativa: 'Reclassificado como equipamento conforme pedido do aprovador',
         }),
       ).rejects.toThrow(UnprocessableEntityException);
+    });
+
+    it('avança etapa usando etapasFluxo gravado pela interpretação dos nós do fluxo', async () => {
+      await firestore.setTenantDocument(TENANT_A, 'requests', 'sol-etapas-nos', {
+        id: 'sol-etapas-nos',
+        tenantId: TENANT_A,
+        centroCustoId: 'cc-clinica-centro',
+        solicitanteId: 'ana',
+        valor: 3000,
+        categoria: 'EQUIPAMENTOS',
+        justificativa: 'Compra de equipamento com duas etapas customizadas',
+        status: 'PENDENTE',
+        etapaAtual: 1,
+        totalEtapas: 2,
+        etapasFluxo: ['APROVADOR_N2', 'DIRETOR_CFO'],
+        aprovadorEsperadoPapel: 'APROVADOR_N2',
+        aprovadorEsperadoNivel: 'N2',
+        versao: 1,
+        createdAt: '2026-10-27T10:00:00.000Z',
+        updatedAt: '2026-10-27T10:00:00.000Z',
+      });
+
+      const gerente: AuthenticatedUser = {
+        ...aprovadorLimite10k,
+        role: 'APROVADOR_N2',
+        level: 'N2',
+        maxApprovalLimit: 10000,
+      };
+
+      const aposGerente = await service.aprovarSolicitacao(gerente, 'sol-etapas-nos', {
+        versao: 1,
+      });
+
+      expect(aposGerente.status).toBe('PENDENTE');
+      expect(aposGerente.etapaAtual).toBe(2);
+      expect(aposGerente.aprovadorEsperadoPapel).toBe('DIRETOR_CFO');
+      expect(aposGerente.aprovadorEsperadoNivel).toBe('N3');
+    });
+
+    it('Quórum Duplo exige 2 aprovadores distintos (1ª assinatura mantém PENDENTE, mesmo aprovador retorna 409, 2º conclui)', async () => {
+      await firestore.setTenantDocument(TENANT_A, 'requests', 'sol-quorum-duplo', {
+        id: 'sol-quorum-duplo',
+        tenantId: TENANT_A,
+        centroCustoId: 'cc-clinica-centro',
+        solicitanteId: 'ana',
+        valor: 3000,
+        categoria: 'EQUIPAMENTOS',
+        justificativa: 'Compra com quórum duplo configurado no fluxo',
+        status: 'PENDENTE',
+        etapaAtual: 1,
+        totalEtapas: 1,
+        quorumFluxo: 'DUPLO',
+        aprovacoesEtapaAtual: [],
+        aprovadorEsperadoPapel: 'DIRETOR_CFO',
+        aprovadorEsperadoNivel: 'N3',
+        versao: 1,
+        createdAt: '2026-10-27T10:00:00.000Z',
+        updatedAt: '2026-10-27T10:00:00.000Z',
+      });
+
+      const diretor1: AuthenticatedUser = {
+        ...aprovadorLimite10k,
+        userId: 'diretor-1',
+        role: 'DIRETOR_CFO',
+        level: 'N3',
+      };
+      const diretor2: AuthenticatedUser = {
+        ...aprovadorLimite10k,
+        userId: 'diretor-2',
+        role: 'DIRETOR_CFO',
+        level: 'N3',
+      };
+
+      // 1ª assinatura mantém PENDENTE e registra aprovador 1
+      const primeira = await service.aprovarSolicitacao(diretor1, 'sol-quorum-duplo', { versao: 1 });
+      expect(primeira.status).toBe('PENDENTE');
+      expect(primeira.aprovacoesEtapaAtual).toEqual(['diretor-1']);
+
+      // Mesmo aprovador tentando assinar de novo recebe 409 Conflict
+      await expect(
+        service.aprovarSolicitacao(diretor1, 'sol-quorum-duplo', { versao: 2 }),
+      ).rejects.toThrow(ConflictException);
+
+      // 2º aprovador distinto conclui a aprovação
+      const segunda = await service.aprovarSolicitacao(diretor2, 'sol-quorum-duplo', { versao: 2 });
+      expect(segunda.status).toBe('APROVADA');
+      expect(segunda.aprovacoesEtapaAtual).toEqual([]);
     });
 
     it('#119: reenvio que troca a categoria e respeita o novo teto persiste fluxoId, fluxoNome, origemFluxo e tetoMaximo atualizados', async () => {
@@ -795,6 +1004,168 @@ describe('DecisoesService — decisões via máquina de estados', () => {
           ...({ limiteAlcada: 999999 } as Record<string, unknown>),
         }),
       ).rejects.toThrow(UnprocessableEntityException);
+    });
+  });
+
+  describe('Fechamento 100% — Fluxos customizados, etapas intermediárias, reenvio por valor e Quórum UNANIME', () => {
+    it('reenvio alterando apenas o valor na mesma categoria recalcula totalEtapas e etapasFluxo', async () => {
+      const agora = new Date().toISOString();
+      await firestore.setTenantDocument(TENANT_A, 'workflows', 'wf-ti-faixas', {
+        id: 'wf-ti-faixas',
+        title: 'Compras TI Escalonado',
+        status: 'ACTIVE',
+        category: 'EQUIPAMENTOS',
+        department: 'TODOS',
+        nodes: [
+          { id: 'n1', type: 'CONDITION_VALUE', config: { operator: '<=', valueMin: 0, valueMax: 1000 } },
+          { id: 'n2', type: 'APPROVER', config: { approverRole: 'COORDENADOR', quorum: 'UNICO' } },
+          { id: 'n3', type: 'CONDITION_VALUE', config: { operator: '<=', valueMin: 1000.01, valueMax: 20000 } },
+          { id: 'n4', type: 'APPROVER', config: { approverRole: 'GERENTE', quorum: 'UNICO' } },
+        ],
+      });
+
+      await firestore.setTenantDocument(TENANT_A, 'requests', 'sol-reenvio-val', {
+        id: 'sol-reenvio-val',
+        tenantId: TENANT_A,
+        centroCustoId: 'cc-clinica-centro',
+        solicitanteId: 'ana',
+        valor: 800,
+        categoria: 'EQUIPAMENTOS',
+        justificativa: 'Compra inicial',
+        status: 'EM_AJUSTE',
+        fluxoId: 'wf-ti-faixas',
+        origemFluxo: 'CATEGORIA',
+        totalEtapas: 1,
+        etapaAtual: 1,
+        etapasFluxo: ['APROVADOR_N1'],
+        aprovadorEsperadoPapel: 'APROVADOR_N1',
+        aprovadorEsperadoNivel: 'N1',
+        versao: 2,
+        createdAt: agora,
+        updatedAt: agora,
+      });
+
+      const reenviada = await service.atualizarOuReenviarSolicitacao(ana, 'sol-reenvio-val', {
+        valor: 12000,
+      });
+
+      expect(reenviada.status).toBe('PENDENTE');
+      expect(reenviada.totalEtapas).toBe(2);
+      expect(reenviada.etapasFluxo).toEqual(['APROVADOR_N1', 'APROVADOR_N2']);
+      expect((reenviada as unknown as { tetoMaximo?: number }).tetoMaximo).toBe(20000);
+    });
+
+    it('APROVADOR_N2 aprova solicitação de fluxo customizado acima do teto padrão N2 (R$ 5.000) quando o fluxo o designou', async () => {
+      const agora = new Date().toISOString();
+      await firestore.setTenantDocument(TENANT_A, 'requests', 'sol-wf-custom-n2', {
+        id: 'sol-wf-custom-n2',
+        tenantId: TENANT_A,
+        centroCustoId: 'cc-clinica-centro',
+        solicitanteId: 'ana',
+        valor: 10000,
+        categoria: 'TI',
+        justificativa: 'Licenças anuais de infraestrutura',
+        status: 'PENDENTE',
+        fluxoId: 'wf-ti-15k',
+        origemFluxo: 'CATEGORIA',
+        tetoMaximo: 15000,
+        totalEtapas: 1,
+        etapaAtual: 1,
+        etapasFluxo: ['APROVADOR_N2'],
+        aprovadorEsperadoPapel: 'APROVADOR_N2',
+        aprovadorEsperadoNivel: 'N2',
+        versao: 1,
+        createdAt: agora,
+        updatedAt: agora,
+      });
+
+      const gerentePadrao: AuthenticatedUser = {
+        userId: 'gerente-padrao',
+        tenantId: TENANT_A,
+        role: 'APROVADOR_N2',
+      };
+
+      const aprovada = await service.aprovarSolicitacao(gerentePadrao, 'sol-wf-custom-n2', {
+        versao: 1,
+      });
+      expect(aprovada.status).toBe('APROVADA');
+    });
+
+    it('APROVADOR_N2 em etapa intermediária (etapa 1 de 2) consegue avançar para DIRETOR_CFO sem 403', async () => {
+      const agora = new Date().toISOString();
+      await firestore.setTenantDocument(TENANT_A, 'requests', 'sol-n2-intermed', {
+        id: 'sol-n2-intermed',
+        tenantId: TENANT_A,
+        centroCustoId: 'cc-clinica-centro',
+        solicitanteId: 'ana',
+        valor: 25000,
+        categoria: 'TI',
+        justificativa: 'Servidores críticos de produção',
+        status: 'PENDENTE',
+        fluxoId: 'wf-ti-multi',
+        origemFluxo: 'CATEGORIA',
+        totalEtapas: 2,
+        etapaAtual: 1,
+        etapasFluxo: ['APROVADOR_N2', 'DIRETOR_CFO'],
+        aprovadorEsperadoPapel: 'APROVADOR_N2',
+        aprovadorEsperadoNivel: 'N2',
+        versao: 1,
+        createdAt: agora,
+        updatedAt: agora,
+      });
+
+      const gerentePadrao: AuthenticatedUser = {
+        userId: 'gerente-intermed',
+        tenantId: TENANT_A,
+        role: 'APROVADOR_N2',
+      };
+
+      const avancada = await service.aprovarSolicitacao(gerentePadrao, 'sol-n2-intermed', {
+        versao: 1,
+      });
+      expect(avancada.status).toBe('PENDENTE');
+      expect(avancada.etapaAtual).toBe(2);
+      expect(avancada.aprovadorEsperadoPapel).toBe('DIRETOR_CFO');
+    });
+
+    it('Quórum UNANIME exige 2 assinaturas distintas e bloqueia assinatura repetida com 409', async () => {
+      const agora = new Date().toISOString();
+      await firestore.setTenantDocument(TENANT_A, 'requests', 'sol-unanime', {
+        id: 'sol-unanime',
+        tenantId: TENANT_A,
+        centroCustoId: 'cc-clinica-centro',
+        solicitanteId: 'ana',
+        valor: 30000,
+        categoria: 'TI',
+        justificativa: 'Contrato anual cloud',
+        status: 'PENDENTE',
+        fluxoId: 'wf-unanime',
+        origemFluxo: 'CATEGORIA',
+        quorumFluxo: 'UNANIME',
+        aprovacoesEtapaAtual: [],
+        totalEtapas: 1,
+        etapaAtual: 1,
+        etapasFluxo: ['DIRETOR_CFO'],
+        aprovadorEsperadoPapel: 'DIRETOR_CFO',
+        aprovadorEsperadoNivel: 'N3',
+        versao: 1,
+        createdAt: agora,
+        updatedAt: agora,
+      });
+
+      const dir1: AuthenticatedUser = { userId: 'dir-1', tenantId: TENANT_A, role: 'DIRETOR_CFO' };
+      const dir2: AuthenticatedUser = { userId: 'dir-2', tenantId: TENANT_A, role: 'DIRETOR_CFO' };
+
+      const parcial = await service.aprovarSolicitacao(dir1, 'sol-unanime', { versao: 1 });
+      expect(parcial.status).toBe('PENDENTE');
+      expect(parcial.aprovacoesEtapaAtual).toEqual(['dir-1']);
+
+      await expect(
+        service.aprovarSolicitacao(dir1, 'sol-unanime', { versao: 2 }),
+      ).rejects.toThrow(ConflictException);
+
+      const finalizada = await service.aprovarSolicitacao(dir2, 'sol-unanime', { versao: 2 });
+      expect(finalizada.status).toBe('APROVADA');
     });
   });
 });

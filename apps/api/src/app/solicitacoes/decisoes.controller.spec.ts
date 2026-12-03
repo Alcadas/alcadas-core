@@ -19,7 +19,7 @@ function contextoPara(handler: Handler, role: UserRole): ExecutionContext {
 describe('DecisoesController — RBAC (ADR-007)', () => {
   const guard = new RolesGuard(new Reflector());
 
-  it.each<Handler>(['aprovar', 'rejeitar', 'solicitarAjuste', 'obterTrilha', 'verificarTrilha'])(
+  it.each<Handler>(['aprovar', 'rejeitar', 'solicitarAjuste', 'cancelar', 'obterTrilha', 'verificarTrilha'])(
     'a rota %s declara @Roles',
     (handler) => {
       const roles = Reflect.getMetadata(ROLES_KEY, DecisoesController.prototype[handler]);
@@ -38,6 +38,10 @@ describe('DecisoesController — RBAC (ADR-007)', () => {
 
   it.each(PAPEIS_APROVADORES)('aprovador %s passa pelo guard de papel em aprovar', (role) => {
     expect(guard.canActivate(contextoPara('aprovar', role))).toBe(true);
+  });
+
+  it('T06 (#120): SOLICITANTE passa pelo guard de papel em cancelar (o autor é conferido no serviço)', () => {
+    expect(guard.canActivate(contextoPara('cancelar', 'SOLICITANTE'))).toBe(true);
   });
 
   it.each<UserRole>(['AUDITOR', 'ADMIN', 'SOLICITANTE'])('%s pode consultar a trilha', (role) => {

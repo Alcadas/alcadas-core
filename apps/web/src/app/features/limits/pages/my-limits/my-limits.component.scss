@@ -1390,3 +1390,120 @@ $bg-card: #ffffff;
     transform: translateY(0);
   }
 }
+
+.coverage-strip {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 0.85rem 1rem;
+  margin-bottom: 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.coverage-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.84rem;
+  color: #0f172a;
+
+  .coverage-counter {
+    font-size: 0.78rem;
+    color: #64748b;
+    font-weight: 600;
+  }
+}
+
+.coverage-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.coverage-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.35rem 0.7rem;
+  border-radius: 999px;
+  border: 1px dashed #cbd5e1;
+  background: #f8fafc;
+  color: #334155;
+  font-size: 0.78rem;
+  cursor: pointer;
+  transition: all 0.15s ease;
+
+  .chip-icon {
+    font-size: 16px;
+  }
+
+  .chip-state {
+    font-weight: 700;
+    color: #644ef3;
+  }
+
+  &.is-covered {
+    border-style: solid;
+    border-color: #a7f3d0;
+    background: #ecfdf5;
+    color: #065f46;
+
+    .chip-state {
+      color: #059669;
+    }
+  }
+
+  &:hover {
+    border-color: #644ef3;
+  }
+}
+
+.quick-status-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 999px;
+  padding: 0.2rem 0.6rem 0.2rem 0.3rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: #475569;
+  cursor: pointer;
+
+  .toggle-track {
+    width: 28px;
+    height: 16px;
+    border-radius: 999px;
+    background: #cbd5e1;
+    position: relative;
+    transition: background 0.15s ease;
+  }
+
+  .toggle-thumb {
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: #ffffff;
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    transition: transform 0.15s ease;
+  }
+
+  &.is-on {
+    border-color: #a7f3d0;
+    background: #ecfdf5;
+    color: #065f46;
+
+    .toggle-track {
+      background: #10b981;
+    }
+
+    .toggle-thumb {
+      transform: translateX(12px);
+    }
+  }
+}

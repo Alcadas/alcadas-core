@@ -2,24 +2,15 @@
 <!-- 1. HEADER COMPONENTIZADO (Formato idêntico à imagem de referência)        -->
 <!-- ========================================================================= -->
 <app-page-header
-  breadcrumbRoot="Solicitações"
-  breadcrumbCurrent="Minhas Solicitações"
-  searchPlaceholder="Search..."
+  breadcrumbRoot="Início"
+  breadcrumbRootRoute="/dashboard"
+  breadcrumbCurrent="Solicitações"
+  searchPlaceholder="Buscar por título, categoria ou centro de custo..."
   [searchQuery]="searchQuery()"
   (searchQueryChange)="setSearchQuery($event)"
-  [contextSubtitle]="stats().total + ' pedidos · ' + stats().pendentes + ' em tramitação'"
-  [tabs]="headerTabs()"
-  [activeTab]="currentTab()"
-  (tabChange)="setTab($any($event))"
+  [showTier2]="false"
   [hasUnreadAlerts]="stats().ajustes > 0"
->
-  <div tier2-actions class="tier2-actions-group">
-    <div class="table-records-counter">
-      <span class="material-symbols-rounded count-icon">table_rows</span>
-      <span><strong>{{ filteredRequests().length }}</strong> registros</span>
-    </div>
-  </div>
-</app-page-header>
+></app-page-header>
 
 <!-- ========================================================================= -->
 <!-- 3. CONTAINER DE CONTEÚDO (Abaixo do Header, onde o drawer lateral fica)    -->
@@ -64,83 +55,331 @@
       </section>
     }
 
-    <!-- Toolbar Secundária: Filtros por Categoria, Centro de Custo e Ordenação -->
+    <!-- Toolbar Unificada: Visão (Kanban/Tabela), Status, Filtros e Ações -->
     <section class="toolbar-section">
-      <div class="filter-dropdowns">
-        <!-- Filtro Categoria -->
-        <div class="select-wrapper">
-          <label for="categorySelectFilter" class="select-label">Categoria:</label>
-          <select
-            id="categorySelectFilter"
-            class="custom-select"
-            [ngModel]="selectedCategory()"
-            (ngModelChange)="setCategoryFilter($event)"
-          >
-            <option value="TODAS">Todas as Categorias</option>
-            @for (cat of requestsService.categories; track cat.id) {
-              <option [value]="cat.id">{{ cat.label }}</option>
+      <div class="toolbar-top-row">
+        <div class="toolbar-tabs-group">
+          <div class="status-filter-pills" role="tablist" aria-label="Filtrar solicitações por status">
+            @for (tab of headerTabs(); track tab.id) {
+              <button
+                type="button"
+                role="tab"
+                class="status-filter-pill"
+                [class.is-active]="currentTab() === tab.id"
+                [attr.aria-selected]="currentTab() === tab.id"
+                (click)="setTab($any(tab.id))"
+              >
+                @if (tab.icon) {
+                  <span class="material-symbols-rounded pill-icon">{{ tab.icon }}</span>
+                }
+                <span>{{ tab.label }}</span>
+                @if (tab.badge !== undefined && tab.badge !== null) {
+                  <span class="pill-count" [ngClass]="'badge-' + (tab.badgeVariant || 'neutral')">
+                    {{ tab.badge }}
+                  </span>
+                }
+              </button>
             }
-          </select>
+          </div>
         </div>
 
-        <!-- Filtro Centro de Custo -->
-        <div class="select-wrapper">
-          <label for="ccSelectFilter" class="select-label">Centro de Custo:</label>
-          <select
-            id="ccSelectFilter"
-            class="custom-select"
-            [ngModel]="selectedCostCenter()"
-            (ngModelChange)="setCostCenterFilter($event)"
-          >
-            <option value="TODOS">Todos os Centros</option>
-            @for (cc of requestsService.costCenters(); track cc.id) {
-              <option [value]="cc.id">{{ cc.code }} - {{ cc.nome }}</option>
-            }
-          </select>
-        </div>
+        <div class="table-actions-strip">
+          <button type="button" class="btn-header-outline" data-testid="btn-exportar-csv" (click)="exportarCsv()">
+            <span class="material-symbols-rounded">file_download</span>
+            <span>Exportar</span>
+          </button>
 
-        <!-- Ordenação -->
-        <div class="select-wrapper">
-          <label for="sortBySelect" class="select-label">Ordenar:</label>
-          <select
-            id="sortBySelect"
-            class="custom-select"
-            [ngModel]="sortBy()"
-            (ngModelChange)="setSortBy($event)"
+          <button
+            type="button"
+            class="btn-header-primary"
+            data-tour="btn-new-request"
+            (click)="goToCreatePage()"
           >
-            <option value="recentes">Mais Recentes</option>
-            <option value="maior_valor">Maior Valor (R$)</option>
-            <option value="menor_valor">Menor Valor (R$)</option>
-          </select>
+            <span class="material-symbols-rounded">add</span>
+            <span>Nova Solicitação</span>
+          </button>
         </div>
       </div>
 
-      <div class="table-actions-strip">
-        <div class="counter-indicator">
-          <span>Exibindo <strong>{{ paginatedRequests().length }}</strong> de <strong>{{ filteredRequests().length }}</strong> solicitações</span>
+      <div class="toolbar-filters-row">
+        <div class="filter-dropdowns">
+          <!-- Filtro Categoria -->
+          <div class="select-wrapper">
+            <label for="categorySelectFilter" class="select-label">Categoria:</label>
+            <select
+              id="categorySelectFilter"
+              class="custom-select"
+              [ngModel]="selectedCategory()"
+              (ngModelChange)="setCategoryFilter($event)"
+            >
+              <option value="TODAS">Todas as Categorias</option>
+              @for (cat of requestsService.categories; track cat.id) {
+                <option [value]="cat.id">{{ cat.label }}</option>
+              }
+            </select>
+          </div>
+
+          <!-- Filtro Centro de Custo -->
+          <div class="select-wrapper">
+            <label for="ccSelectFilter" class="select-label">Centro de Custo:</label>
+            <select
+              id="ccSelectFilter"
+              class="custom-select"
+              [ngModel]="selectedCostCenter()"
+              (ngModelChange)="setCostCenterFilter($event)"
+            >
+              <option value="TODOS">Todos os Centros</option>
+              @for (cc of requestsService.costCenters(); track cc.id) {
+                <option [value]="cc.id">{{ cc.nome }}</option>
+              }
+            </select>
+          </div>
+
+          <!-- Ordenação -->
+          <div class="select-wrapper">
+            <label for="sortBySelect" class="select-label">Ordenar:</label>
+            <select
+              id="sortBySelect"
+              class="custom-select"
+              [ngModel]="sortBy()"
+              (ngModelChange)="setSortBy($event)"
+            >
+              <option value="recentes">Mais Recentes</option>
+              <option value="maior_valor">Maior Valor (R$)</option>
+              <option value="menor_valor">Menor Valor (R$)</option>
+            </select>
+          </div>
+
+          @if (searchQuery().trim() || selectedCategory() !== 'TODAS' || selectedCostCenter() !== 'TODOS' || currentTab() !== 'todas') {
+            <button
+              type="button"
+              class="btn-header-outline"
+              data-testid="requests-clear-filters"
+              (click)="clearFilters()"
+            >
+              <span class="material-symbols-rounded">filter_alt_off</span>
+              <span>Limpar filtros</span>
+            </button>
+          }
         </div>
 
-        <button type="button" class="btn-header-outline" (click)="showToast('Exportando dados em formato CSV...', 'info')">
-          <span class="material-symbols-rounded">file_download</span>
-          <span>Exportar</span>
-        </button>
-
-        <button
-          type="button"
-          class="btn-header-primary"
-          data-tour="btn-new-request"
-          (click)="goToCreatePage()"
-        >
-          <span class="material-symbols-rounded">add</span>
-          <span>Nova Solicitação</span>
-        </button>
+        <div class="counter-indicator">
+          <span>
+            Exibindo
+            <strong>{{ viewMode() === 'kanban' ? filteredRequests().length : paginatedRequests().length }}</strong>
+            de <strong>{{ filteredRequests().length }}</strong> solicitações
+          </span>
+        </div>
       </div>
     </section>
 
     <!-- ========================================================================= -->
-    <!-- VISUALIZAÇÃO EM TABELA SAAS (Única e exclusiva conforme solicitado)         -->
+    <!-- ESTADOS GLOBAIS (CARREGANDO / ERRO / VAZIO)                               -->
     <!-- ========================================================================= -->
-    <section class="table-container-card">
+    @if (requestsService.loadState() === 'carregando') {
+      <section class="table-container-card state-card-standalone">
+        <div class="empty-state-box" role="status">
+          <span class="spinner-small" aria-hidden="true"></span>
+          <h3 class="empty-title">Carregando…</h3>
+          <p class="empty-desc">Buscando as solicitações da sua organização.</p>
+          @if (requestsService.demorando()) {
+            <p class="empty-desc empty-desc-aviso">A API está iniciando. Isso pode levar até 1 minuto.</p>
+          }
+        </div>
+      </section>
+    } @else if (requestsService.loadState() === 'erro') {
+      <section class="table-container-card state-card-standalone">
+        <div class="empty-state-box" role="alert">
+          <span class="material-symbols-rounded empty-icon">cloud_off</span>
+          <h3 class="empty-title">Não foi possível carregar as solicitações</h3>
+          <p class="empty-desc">{{ requestsService.loadError() }}</p>
+          <button type="button" class="btn-header-outline" (click)="reload()">Tentar novamente</button>
+        </div>
+      </section>
+    } @else if (requestsService.requests().length === 0) {
+      <section class="table-container-card state-card-standalone">
+        <div class="empty-state-box">
+          <span class="material-symbols-rounded empty-icon">inbox</span>
+          <h3 class="empty-title">Nenhuma solicitação ainda</h3>
+          <p class="empty-desc">Quando alguém da sua organização submeter um pedido, ele aparece aqui.</p>
+          <div class="empty-actions-row">
+            <button type="button" class="btn-header-primary" (click)="openCreateModal()">
+              <span class="material-symbols-rounded">add</span>
+              <span>Criar Nova Solicitação</span>
+            </button>
+            <button type="button" class="btn-guide-inline-link" (click)="iniciarTourCriarSolicitacao()">
+              <span class="material-symbols-rounded">school</span>
+              <span>Gostaria de fazer a sua primeira solicitação com guia interativo?</span>
+            </button>
+          </div>
+        </div>
+      </section>
+    } @else if (filteredRequests().length === 0) {
+      <section class="table-container-card state-card-standalone">
+        <div class="empty-state-box">
+          <span class="material-symbols-rounded empty-icon">search_off</span>
+          <h3 class="empty-title">Nenhuma solicitação encontrada</h3>
+          <p class="empty-desc">Tente alterar os filtros selecionados ou digite outros termos de pesquisa.</p>
+          <button type="button" class="btn-header-outline" (click)="clearFilters()">Limpar Filtros</button>
+        </div>
+      </section>
+    } @else if (viewMode() === 'kanban') {
+      <!-- ========================================================================= -->
+      <!-- VISUALIZAÇÃO PRINCIPAL: KANBAN INTERATIVO ARRASTÁVEL                      -->
+      <!-- ========================================================================= -->
+      <section class="kanban-board" data-tour="requests-kanban" aria-label="Quadro Kanban de Solicitações">
+        @for (col of kanbanColumns; track col.status) {
+          @let colItems = kanbanGroups()[col.status];
+          <div
+            class="kanban-column"
+            [class.is-drag-over]="dragOverColumn() === col.status"
+            [attr.data-status]="col.status"
+            (dragover)="onDragOverColumn($event, col.status)"
+            (dragleave)="onDragLeaveColumn($event, col.status)"
+            (drop)="onDropOnColumn($event, col.status)"
+          >
+            <!-- Cabeçalho da Coluna -->
+            <header class="kanban-col-header">
+              <div class="col-title-group">
+                <span class="col-dot" [style.background-color]="col.dotColor"></span>
+                <h2 class="col-title">{{ col.title }}</h2>
+                <span
+                  class="col-count-pill"
+                  [style.background-color]="col.badgeBg"
+                  [style.color]="col.badgeText"
+                >
+                  {{ colItems.length }}
+                </span>
+              </div>
+
+              @if (col.status === 'PENDENTE') {
+                <button
+                  type="button"
+                  class="col-add-btn"
+                  title="Nova Solicitação"
+                  aria-label="Criar nova solicitação"
+                  (click)="openCreateModal()"
+                >
+                  <span class="material-symbols-rounded">add</span>
+                </button>
+              }
+            </header>
+
+            <!-- Lista de Cards da Coluna -->
+            <div class="kanban-col-cards">
+              @if (colItems.length === 0) {
+                <div class="kanban-empty-dropzone">
+                  <span class="material-symbols-rounded">drag_indicator</span>
+                  <span>Arraste uma solicitação para cá</span>
+                </div>
+              } @else {
+                @for (req of colItems; track req.id) {
+                  @let prio = getPriorityMeta(req.prioridade);
+                  @let progress = getWorkflowProgress(req);
+                  <article
+                    class="kanban-card"
+                    [ngClass]="prio.className"
+                    [class.is-dragging]="draggedRequestId() === req.id"
+                    draggable="true"
+                    tabindex="0"
+                    (dragstart)="onDragStart($event, req)"
+                    (dragend)="onDragEnd()"
+                    (click)="openDetailDrawer(req)"
+                    (keydown.enter)="openDetailDrawer(req)"
+                  >
+                    <!-- Linha Superior: Prioridade, Código e Ações Rápidas -->
+                    <div class="kcard-top-row">
+                      <span class="kcard-priority-pill" [ngClass]="prio.className">
+                        <span class="prio-dot"></span>
+                        <span>{{ prio.label }}</span>
+                      </span>
+
+                      <div class="kcard-top-right">
+                        <span class="kcard-code">{{ req.codigo }}</span>
+                        @if (canEditRequest(req)) {
+                          <button
+                            type="button"
+                            class="kcard-icon-btn"
+                            title="Editar solicitação"
+                            aria-label="Editar solicitação {{ req.codigo }}"
+                            (click)="openEditModal(req, $event)"
+                          >
+                            <span class="material-symbols-rounded">edit</span>
+                          </button>
+                        }
+                      </div>
+                    </div>
+
+                    <!-- Categoria & Título -->
+                    <div class="kcard-body">
+                      <span class="kcard-category" [style.color]="req.categoriaColor">
+                        <span class="material-symbols-rounded cat-ico">{{ req.categoriaIcon }}</span>
+                        <span>{{ req.categoriaLabel }}</span>
+                      </span>
+
+                      <h3 class="kcard-title" [title]="req.titulo">{{ req.titulo }}</h3>
+                      <p class="kcard-desc">{{ req.descricao }}</p>
+                    </div>
+
+                    <!-- Valor & Progresso da Esteira -->
+                    <div class="kcard-metrics">
+                      <div class="kcard-value-row">
+                        <strong class="kcard-value">{{ req.valor | currency:'BRL':'symbol':'1.2-2' }}</strong>
+                        <span class="kcard-cc" [title]="req.centroCustoNome">{{ req.centroCustoNome }}</span>
+                      </div>
+
+                      <div class="kcard-progress-block">
+                        <div class="progress-labels">
+                          <span class="wf-name" [title]="req.fluxoDestinado.nome">{{ req.fluxoDestinado.nome }}</span>
+                          <span class="wf-pct">{{ req.fluxoDestinado.etapaAtualNumero }}/{{ req.fluxoDestinado.totalEtapas }}</span>
+                        </div>
+                        <div class="progress-track">
+                          <div
+                            class="progress-fill"
+                            [style.width.%]="progress"
+                            [style.background-color]="col.dotColor"
+                          ></div>
+                        </div>
+                      </div>
+                    </div>
+
+                    <!-- Rodapé do Card: Anexos, Data e Solicitante -->
+                    <footer class="kcard-footer">
+                      <div class="kcard-meta-icons">
+                        <span class="meta-item" title="Anexos comprobatórios">
+                          <span class="material-symbols-rounded">attach_file</span>
+                          <span>{{ req.anexos.length || 0 }}</span>
+                        </span>
+                        <span class="meta-item" title="Data de criação">
+                          <span class="material-symbols-rounded">calendar_today</span>
+                          <span>{{ req.dataCriacao | date:'dd/MM' }}</span>
+                        </span>
+                      </div>
+
+                      <div class="kcard-requester" [title]="req.solicitante.nome">
+                        <span class="requester-avatar">{{ getInitials(req.solicitante.nome) }}</span>
+                        <span class="requester-short">{{ req.solicitante.nome }}</span>
+                      </div>
+                    </footer>
+                  </article>
+                }
+              }
+
+              @if (col.status === 'PENDENTE') {
+                <button type="button" class="kanban-add-card-btn" (click)="openCreateModal()">
+                  <span class="material-symbols-rounded">add</span>
+                  <span>Nova Solicitação</span>
+                </button>
+              }
+            </div>
+          </div>
+        }
+      </section>
+    } @else {
+      <!-- ========================================================================= -->
+      <!-- VISUALIZAÇÃO ALTERNATIVA EM TABELA SAAS                                   -->
+      <!-- ========================================================================= -->
+      <section class="table-container-card">
       <div class="table-responsive-wrapper">
         <table class="requests-table">
           <thead>
@@ -262,7 +501,9 @@
 
                   <td class="td-cost-center">
                     <span class="cost-center-name">{{ req.centroCustoNome }}</span>
-                    <span class="department-name">{{ req.departamento }}</span>
+                    @if (req.departamento) {
+                      <span class="department-name">{{ req.departamento }}</span>
+                    }
                   </td>
 
                   <td class="td-value">
@@ -308,7 +549,7 @@
                       <button
                         type="button"
                         class="btn-view-trilha"
-                        title="Ver detalhes da solicitação e trilha de aprovação"
+                        title="Ver detalhes e histórico da solicitação"
                         (click)="openDetailDrawer(req)"
                         aria-label="Ver detalhes da solicitação {{ req.codigo }}"
                       >
@@ -392,30 +633,85 @@
         </button>
       </div>
     </footer>
+    }
   </main>
 
   <!-- ========================================================================= -->
-  <!-- DRAWER LATERAL: DETALHES DA SOLICITAÇÃO (NA DIV DEBAIXO DO HEADER)        -->
+  <!-- MODAL: DETALHES DA SOLICITAÇÃO                                            -->
   <!-- ========================================================================= -->
-  <app-right-drawer
+  <app-dialog-modal
     [isOpen]="isDetailDrawerOpen()"
     [title]="selectedRequest()?.codigo || 'Detalhes da Solicitação'"
     [subtitle]="selectedRequest()?.titulo"
     icon="timeline"
-    width="560px"
+    width="820px"
     [badge]="selectedRequest() ? { text: selectedRequest()!.statusLabel, variant: getStatusBadgeVariant(selectedRequest()!.status) } : undefined"
     (closed)="closeDetailDrawer()"
   >
     @if (selectedRequest(); as req) {
+      <div modal-header-actions class="copy-code-area">
+        <button
+          type="button"
+          class="btn-copy-code"
+          [class.is-copied]="codigoCopiado() === 'ok'"
+          (click)="copiarCodigo(req.codigo)"
+          [attr.aria-label]="'Copiar código ' + req.codigo"
+        >
+          <span class="material-symbols-rounded" aria-hidden="true">
+            {{ codigoCopiado() === 'ok' ? 'check' : 'content_copy' }}
+          </span>
+          <span>
+            {{ codigoCopiado() === 'ok' ? 'Copiado!' : codigoCopiado() === 'erro' ? 'Não foi possível copiar' : 'Copiar código' }}
+          </span>
+        </button>
+        <span class="sr-only" aria-live="polite">
+          {{ codigoCopiado() === 'ok' ? 'Código copiado' : codigoCopiado() === 'erro' ? 'Não foi possível copiar o código' : '' }}
+        </span>
+      </div>
+    }
+
+    @if (selectedRequest(); as req) {
       <div class="detail-container">
-        <!-- Card de Resumo de Valor e Solicitante -->
+        @if (req.status === 'EM_AJUSTE') {
+          <!-- Ajuste solicitado: o motivo fica no topo, sem precisar procurar na trilha (#180) -->
+          <div class="governance-alert-card adjust-action-banner" role="alert" data-testid="banner-ajuste">
+            <span class="material-symbols-rounded alert-icon" aria-hidden="true">edit_note</span>
+            <div class="alert-body">
+              <strong class="alert-title">O que precisa ser corrigido</strong>
+              @if (motivoDoAjuste(); as motivo) {
+                <p class="alert-desc">“{{ motivo.texto }}”</p>
+                @if (motivo.autor) {
+                  <span class="alert-author">Pedido por {{ motivo.autor }}</span>
+                }
+              } @else if (trailState() === 'carregando') {
+                <p class="alert-desc">Carregando o motivo…</p>
+              } @else {
+                <p class="alert-desc">O aprovador devolveu o pedido para ajuste. Revise os dados e reenvie.</p>
+              }
+            </div>
+            @if (canFixSelected()) {
+              <button type="button" class="btn-adjust-fix" (click)="openEditModal(req)">
+                <span class="material-symbols-rounded" aria-hidden="true">edit</span>
+                <span>Corrigir pedido</span>
+              </button>
+            }
+          </div>
+        } @else if (req.alertaRisco) {
+          <div class="governance-alert-card" role="alert">
+            <span class="material-symbols-rounded alert-icon">warning</span>
+            <div class="alert-body">
+              <strong class="alert-title">Atenção antes de decidir</strong>
+              <p class="alert-desc">{{ req.alertaRisco }}</p>
+            </div>
+          </div>
+        }
+
+        <!-- Card de Prioridade: Nome, Valor, Solicitante e Data -->
         <div class="detail-summary-card">
-          <div class="summary-top">
-            <div class="summary-value-box">
-              <span class="summary-value-label">Valor da Solicitação</span>
-              <strong class="summary-value-amount">
-                {{ req.valor | currency:'BRL':'symbol':'1.2-2' }}
-              </strong>
+          <div class="drawer-priority-header">
+            <div class="priority-title-block">
+              <span class="summary-value-label">Nome da Solicitação</span>
+              <h3 class="drawer-req-title">{{ req.titulo }}</h3>
             </div>
             <span class="status-pill" [ngClass]="getStatusBadgeClass(req.status)">
               <span class="status-dot"></span>
@@ -423,53 +719,127 @@
             </span>
           </div>
 
+          <div class="summary-priority-grid">
+            <div class="priority-stat-box">
+              <span class="meta-label">Valor</span>
+              <strong class="summary-value-amount">
+                {{ req.valor | currency:'BRL':'symbol':'1.2-2' }}
+              </strong>
+            </div>
+
+            <div class="priority-stat-box">
+              <span class="meta-label">Solicitante</span>
+              <strong class="priority-val-strong">{{ req.solicitante.nome }}</strong>
+              <span class="priority-sub">{{ req.solicitante.cargo }}</span>
+            </div>
+
+            <div class="priority-stat-box">
+              <span class="meta-label">Dia da Solicitação</span>
+              <strong class="priority-val-strong">{{ req.dataCriacao | date:'dd/MM/yyyy' }}</strong>
+              <span class="priority-sub">{{ req.dataCriacao | date:'HH:mm' }}</span>
+            </div>
+          </div>
+
           <div class="summary-meta-grid">
             <div class="meta-item">
               <span class="meta-label">Centro de Custo</span>
               <span class="meta-val">{{ req.centroCustoNome }}</span>
             </div>
-            <div class="meta-item">
-              <span class="meta-label">Departamento</span>
-              <span class="meta-val">{{ req.departamento }}</span>
-            </div>
+            @if (req.departamento) {
+              <div class="meta-item">
+                <span class="meta-label">Departamento</span>
+                <span class="meta-val">{{ req.departamento }}</span>
+              </div>
+            }
             <div class="meta-item">
               <span class="meta-label">Categoria</span>
               <span class="meta-val">{{ req.categoriaLabel }}</span>
             </div>
-            <div class="meta-item">
-              <span class="meta-label">Alçada</span>
-              <span class="meta-val font-semibold">{{ req.fluxoDestinado.nome }}</span>
-              @if (req.fluxoDestinado.origemLabel) {
-                <span
-                  class="meta-origin"
-                  [class.is-default]="req.fluxoDestinado.origem === 'PADRAO'"
-                  [style.--origin-color]="req.categoriaColor"
-                >
-                  <span class="material-symbols-rounded" aria-hidden="true">{{ req.categoriaIcon }}</span>
-                  {{ req.fluxoDestinado.origemLabel }}
-                </span>
-              }
-            </div>
-            <div class="meta-item">
-              <span class="meta-label">Solicitante</span>
-              <span class="meta-val">{{ req.solicitante.nome }}</span>
-            </div>
-            <div class="meta-item">
-              <span class="meta-label">Submetido em</span>
-              <span class="meta-val">{{ req.dataCriacao | date:'dd/MM/yyyy HH:mm' }}</span>
-            </div>
           </div>
         </div>
 
-        @if (req.alertaRisco) {
-          <div class="governance-alert-card" role="alert">
-            <span class="material-symbols-rounded alert-icon">warning</span>
-            <div class="alert-body">
-              <strong class="alert-title">Retornado para Ajuste pelo Motor de Regras</strong>
-              <p class="alert-desc">{{ req.alertaRisco }}</p>
+        <!-- Card Dedicado: Fluxo, Procedimento e Etapa Atual -->
+        <div class="drawer-workflow-status-card">
+          <div class="wf-card-header">
+            <div class="wf-title-wrap">
+              <span class="material-symbols-rounded wf-icon">account_tree</span>
+              <div>
+                <span class="wf-eyebrow">{{ req.status === 'APROVADA' || req.status === 'REJEITADA' ? 'Fluxo Encerrado' : 'Fluxo em Andamento' }}</span>
+                <strong class="wf-name">{{ req.fluxoDestinado.nome }}</strong>
+              </div>
+            </div>
+            @if (req.fluxoDestinado.origemLabel) {
+              <span
+                class="meta-origin"
+                [class.is-default]="req.fluxoDestinado.origem === 'PADRAO'"
+                [style.--origin-color]="req.categoriaColor"
+              >
+                <span class="material-symbols-rounded" aria-hidden="true">{{ req.categoriaIcon }}</span>
+                {{ req.fluxoDestinado.origemLabel }}
+              </span>
+            }
+            @if (req.quorumFluxo === 'DUPLO') {
+              <span class="meta-origin" data-testid="detail-quorum-badge" [style.--origin-color]="'#644ef3'">
+                <span class="material-symbols-rounded" aria-hidden="true">group</span>
+                Quórum duplo ({{ (req.aprovacoesEtapaAtual?.length ?? 0) }}/2 assinaturas)
+              </span>
+            }
+            @if (req.slaHoras) {
+              <span class="meta-origin" data-testid="detail-sla-badge" [style.--origin-color]="'#d97706'">
+                <span class="material-symbols-rounded" aria-hidden="true">schedule</span>
+                SLA {{ req.slaHoras }}h
+              </span>
+            }
+          </div>
+
+          <div class="wf-details-grid">
+            <div class="wf-detail-item">
+              <span class="wf-detail-label">Procedimento do Fluxo</span>
+              <strong class="wf-detail-value">{{ req.fluxoDestinado.etapaAtualNome }}</strong>
+            </div>
+
+            <div class="wf-detail-item">
+              <span class="wf-detail-label">Etapa Atual</span>
+              <strong class="wf-detail-value">
+                Etapa {{ req.fluxoDestinado.etapaAtualNumero }} de {{ req.fluxoDestinado.totalEtapas }}
+              </strong>
             </div>
           </div>
-        }
+
+          <div class="wf-progress-track">
+            <div
+              class="wf-progress-fill"
+              [style.width.%]="getWorkflowProgress(req)"
+            ></div>
+          </div>
+
+          @if (canOpenWorkflowEditor(req) || canAccessAudit()) {
+            <div style="display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.75rem;">
+              @if (canOpenWorkflowEditor(req)) {
+                <button
+                  type="button"
+                  class="btn-header-outline"
+                  data-testid="link-abrir-fluxo"
+                  (click)="goToWorkflowEditor(req)"
+                >
+                  <span class="material-symbols-rounded">account_tree</span>
+                  <span>Abrir fluxo</span>
+                </button>
+              }
+              @if (canAccessAudit()) {
+                <button
+                  type="button"
+                  class="btn-header-outline"
+                  data-testid="link-ver-trilha"
+                  (click)="goToAuditTrail(req)"
+                >
+                  <span class="material-symbols-rounded">fact_check</span>
+                  <span>Ver trilha completa</span>
+                </button>
+              }
+            </div>
+          }
+        </div>
 
         <!-- Trilha de Aprovação das Etapas do Fluxo -->
         <div class="workflow-timeline-section">
@@ -477,8 +847,11 @@
             <div class="timeline-title-row">
               <span class="material-symbols-rounded timeline-header-icon">account_tree</span>
               <div>
-                <h3 class="timeline-heading">Trilha de Auditoria</h3>
-                <p class="timeline-subheading">Registros encadeados com SHA-256 ({{ trailSteps().length }} eventos)</p>
+                <h3 class="timeline-heading">Histórico do pedido</h3>
+                <p class="timeline-subheading">
+                  {{ trailSteps().length }} {{ trailSteps().length === 1 ? 'registro' : 'registros' }}, gravados sem
+                  possibilidade de alteração
+                </p>
               </div>
             </div>
           </div>
@@ -546,7 +919,7 @@
         <div class="detail-section">
           <h4 class="detail-section-title">
             <span class="material-symbols-rounded">notes</span>
-            <span>Justificativa de Negócio</span>
+            <span>Por que o pedido é necessário</span>
           </h4>
           <div class="justification-text-card">
             <p>{{ req.descricao }}</p>
@@ -560,39 +933,76 @@
               <span class="material-symbols-rounded">attach_file</span>
               <span>Documentos Comprobatórios ({{ req.anexos.length }})</span>
             </h4>
-            <div class="attachments-list">
+            <ul class="detail-attachments-grid">
               @for (att of req.anexos; track att.id) {
-                <div class="attachment-item">
-                  <span class="material-symbols-rounded att-icon">{{ att.icone }}</span>
-                  <div class="att-info">
-                    <span class="att-name">{{ att.nome }}</span>
-                    <span class="att-size">{{ att.tamanho }}</span>
-                  </div>
-                  <button type="button" class="btn-att-download" title="Visualizar anexo">
-                    <span class="material-symbols-rounded">visibility</span>
-                  </button>
-                </div>
+                <li class="detail-att-card">
+                  <span class="material-symbols-rounded file-doc-icon" aria-hidden="true">{{ att.icone }}</span>
+                  <span class="att-name-group">
+                    <span class="att-filename" [title]="att.nome">{{ att.nome }}</span>
+                    <span class="att-meta-size">{{ att.tamanho }}</span>
+                  </span>
+                </li>
               }
-            </div>
+            </ul>
           </div>
         }
       </div>
     }
 
-    <div drawer-footer class="drawer-footer-actions">
-      @if (selectedRequest(); as req) {
-        @if (canEditRequest(req)) {
-          <button type="button" class="btn-drawer-edit" (click)="openEditModal(req)">
-            <span class="material-symbols-rounded">edit</span>
-            <span>Editar Solicitação</span>
-          </button>
+    <div modal-footer class="drawer-footer-actions">
+      @if (isCancelConfirmOpen() && selectedRequest(); as req) {
+        <div class="cancel-confirm" role="group" aria-labelledby="cancel-confirm-title">
+          <p id="cancel-confirm-title" class="cancel-confirm-title">
+            <span class="material-symbols-rounded" aria-hidden="true">warning</span>
+            Cancelar a solicitação {{ req.codigo }}?
+          </p>
+          <p class="cancel-confirm-text">
+            Ela passa a <strong>Rejeitada</strong> e não poderá ser reenviada. Nada é apagado: o cancelamento
+            fica registrado na trilha de auditoria.
+          </p>
+          <label class="cancel-confirm-label" for="cancel-motivo">Motivo (opcional)</label>
+          <input
+            id="cancel-motivo"
+            type="text"
+            class="cancel-confirm-input"
+            maxlength="300"
+            [ngModel]="cancelMotivo()"
+            (ngModelChange)="cancelMotivo.set($event)"
+          />
+          @if (cancelError()) {
+            <p class="cancel-confirm-error" role="alert">{{ cancelError() }}</p>
+          }
+          <div class="cancel-confirm-actions">
+            <button type="button" class="btn-drawer-cancel" (click)="abortCancel()" [disabled]="isCancelling()">
+              Voltar
+            </button>
+            <button type="button" class="btn-drawer-danger" (click)="confirmCancel()" [disabled]="isCancelling()">
+              <span class="material-symbols-rounded" aria-hidden="true">block</span>
+              {{ isCancelling() ? 'Cancelando...' : 'Confirmar cancelamento' }}
+            </button>
+          </div>
+        </div>
+      } @else {
+        @if (selectedRequest(); as req) {
+          @if (canCancelSelected()) {
+            <button type="button" class="btn-drawer-danger-outline" (click)="askCancel()">
+              <span class="material-symbols-rounded" aria-hidden="true">block</span>
+              <span>Cancelar solicitação</span>
+            </button>
+          }
+          @if (canEditRequest(req)) {
+            <button type="button" class="btn-drawer-edit" (click)="openEditModal(req)">
+              <span class="material-symbols-rounded">edit</span>
+              <span>Editar Solicitação</span>
+            </button>
+          }
         }
+        <button type="button" class="btn-drawer-cancel" (click)="closeDetailDrawer()">
+          Fechar
+        </button>
       }
-      <button type="button" class="btn-drawer-cancel" (click)="closeDetailDrawer()">
-        Fechar
-      </button>
     </div>
-  </app-right-drawer>
+  </app-dialog-modal>
 </div>
 
 <!-- ========================================================================= -->
@@ -614,7 +1024,7 @@
           <span class="material-symbols-rounded icon-edit">edit_note</span>
           <div>
             <h3 id="modal-edit-title">Editar Solicitação {{ editReq.codigo }}</h3>
-            <p class="edit-sub">Atualize os dados e reenvie a solicitação para a esteira de governança</p>
+            <p class="edit-sub">Corrija os dados e reenvie. O pedido volta para os aprovadores.</p>
           </div>
         </div>
         <button type="button" class="btn-close-sm" (click)="closeEditModal()" aria-label="Fechar">
@@ -693,7 +1103,7 @@
               (ngModelChange)="editFormCentroCustoId.set($event)"
             >
               @for (cc of availableCostCenters(); track cc.id) {
-                <option [value]="cc.id">{{ cc.code }} - {{ cc.nome }}</option>
+                <option [value]="cc.id">{{ cc.nome }}</option>
               }
             </select>
             @if (editFormErrors()['centroCusto']) {
@@ -765,8 +1175,8 @@
             <span class="material-symbols-rounded">post_add</span>
           </div>
           <div>
-            <h3 id="modal-create-title">Nova Solicitação de Compra & Despesa</h3>
-            <p class="create-sub">Preencha os dados e submeta diretamente para a esteira de governança</p>
+            <h3 id="modal-create-title">Nova solicitação</h3>
+            <p class="create-sub">Preencha os dados e envie. O pedido segue para aprovação.</p>
           </div>
         </div>
         <button type="button" class="btn-close-sm" (click)="closeCreateModal()" aria-label="Fechar">
@@ -804,7 +1214,7 @@
             <div class="form-row-2col" data-tour="solicitacao-classificacao">
               <div class="form-group">
                 <label for="createCcSelect" class="form-label">
-                  Centro de Custo <span class="required">*</span>
+                  Centro de custo <span class="required">*</span>
                 </label>
                 <select
                   id="createCcSelect"
@@ -814,7 +1224,7 @@
                   (ngModelChange)="formCentroCustoId.set($event)"
                 >
                   @for (cc of availableCostCenters(); track cc.id) {
-                    <option [value]="cc.id">{{ cc.code }} - {{ cc.nome }}</option>
+                    <option [value]="cc.id">{{ cc.nome }}</option>
                   }
                 </select>
                 @if (formErrors()['centroCusto']) {
@@ -824,7 +1234,7 @@
 
               <div class="form-group">
                 <label for="createCategoriaSelect" class="form-label">
-                  Categoria de Despesa <span class="required">*</span>
+                  Categoria <span class="required">*</span>
                 </label>
                 <select
                   id="createCategoriaSelect"
@@ -842,58 +1252,21 @@
               </div>
             </div>
 
-            <!-- Seletor de Prioridade -->
-            <div class="form-group" data-tour="solicitacao-prioridade">
-              <span class="form-label">Prioridade da Demanda</span>
-              <div class="priority-pill-selector" role="radiogroup" aria-label="Prioridade da Solicitação">
-                <button
-                  type="button"
-                  class="pill-btn"
-                  [class.is-active]="formPrioridade() === 'BAIXA'"
-                  (click)="setPriority('BAIXA')"
-                >
-                  <span class="dot low"></span>
-                  <span>Baixa</span>
-                </button>
-                <button
-                  type="button"
-                  class="pill-btn"
-                  [class.is-active]="formPrioridade() === 'MEDIA'"
-                  (click)="setPriority('MEDIA')"
-                >
-                  <span class="dot med"></span>
-                  <span>Média</span>
-                </button>
-                <button
-                  type="button"
-                  class="pill-btn"
-                  [class.is-active]="formPrioridade() === 'ALTA'"
-                  (click)="setPriority('ALTA')"
-                >
-                  <span class="dot high"></span>
-                  <span>Alta</span>
-                </button>
-                <button
-                  type="button"
-                  class="pill-btn"
-                  [class.is-active]="formPrioridade() === 'CRITICA'"
-                  (click)="setPriority('CRITICA')"
-                >
-                  <span class="dot crit"></span>
-                  <span>Crítica</span>
-                </button>
-              </div>
-            </div>
-
-            <!-- Justificativa de Governança -->
+            <!-- Justificativa -->
             <div class="form-group" data-tour="solicitacao-justificativa">
               <div class="label-row-counter">
                 <label for="createJustificativaInput" class="form-label">
-                  Justificativa de Negócio & SoD <span class="required">*</span>
+                  Por que este pedido é necessário? <span class="required">*</span>
                 </label>
-                <span class="char-count" [class.is-valid]="formJustificativa().length >= 30">
-                  {{ formJustificativa().length }} / min 30 caracteres
-                </span>
+                @if (exigeJustificativaLonga()) {
+                  <span
+                    class="char-count"
+                    data-testid="contador-justificativa"
+                    [class.is-valid]="formJustificativa().trim().length >= justificativaMinima"
+                  >
+                    {{ formJustificativa().trim().length }} / mín. {{ justificativaMinima }} caracteres
+                  </span>
+                }
               </div>
               <textarea
                 id="createJustificativaInput"
@@ -901,13 +1274,20 @@
                 rows="3"
                 [ngModel]="formJustificativa()"
                 (ngModelChange)="formJustificativa.set($event)"
-                placeholder="Descreva detalhadamente a necessidade do pedido e os impactos esperados na operação..."
+                placeholder="Explique em poucas palavras para que serve e o que muda se não for comprado."
                 [class.has-error]="formErrors()['justificativa']"
               ></textarea>
               @if (formErrors()['justificativa']) {
                 <span class="error-msg">{{ formErrors()['justificativa'] }}</span>
               } @else {
-                <span class="field-hint">Esta fundamentação recebe carimbo de tempo inviolável na trilha SHA-256.</span>
+                @if (exigeJustificativaLonga()) {
+                  <span class="field-hint" data-testid="dica-justificativa-longa">
+                    O valor passa de {{ limiteBaseDaCategoria() | currency }}, o limite desta categoria.
+                    Detalhe o motivo com pelo menos {{ justificativaMinima }} caracteres.
+                  </span>
+                } @else {
+                  <span class="field-hint">Registrada junto com o pedido, para os aprovadores lerem.</span>
+                }
               }
             </div>
           </div>
@@ -916,7 +1296,7 @@
           <div class="column-preview">
             <!-- Card de Valor -->
             <div class="value-input-card" data-tour="solicitacao-valor">
-              <span class="card-caption">Valor Previsto</span>
+              <span class="card-caption">Valor previsto</span>
               <div class="money-wrapper" [class.has-error]="formErrors()['valor']">
                 <span class="currency-tag">R$</span>
                 <input
@@ -931,71 +1311,35 @@
               </div>
               @if (formErrors()['valor']) {
                 <span class="error-msg">{{ formErrors()['valor'] }}</span>
+              } @else if (valorEscrito(); as extenso) {
+                <span class="valor-extenso" data-testid="valor-por-extenso">{{ extenso }}</span>
               }
             </div>
 
-            <!-- Painel de Envio de Documentos Comprobatórios (Abaixo do Preço) -->
-            <div class="documents-upload-card" data-tour="solicitacao-documentos">
-              <div class="card-header-row">
-                <span class="card-caption">Documentos Comprobatórios</span>
-                <span class="files-count-badge">{{ formAnexos().length }} anexo(s)</span>
-              </div>
-              <p class="documents-hint">Anexe orçamentos comparativos, cotações, notas ou fotos de materiais.</p>
-
-              <!-- Painel de Drag and Drop -->
+            <!-- Pré-aviso: quantas aprovações o pedido vai ter (a API é quem decide de fato) -->
+            @if (previaAprovacao(); as previa) {
               <div
-                class="drag-drop-zone"
-                [class.is-dragging]="isDraggingFiles()"
-                (dragover)="onDragOver($event)"
-                (dragleave)="onDragLeave($event)"
-                (drop)="onFileDrop($event)"
-                (click)="fileInput.click()"
-                tabindex="0"
-                role="button"
-                aria-label="Arrastar e soltar arquivos ou clicar para selecionar"
+                class="approval-preview"
+                [class.is-warning]="previa.acimaDoTeto"
+                data-testid="pre-aviso-aprovacao"
+                role="status"
               >
-                <input
-                  #fileInput
-                  type="file"
-                  class="hidden-file-input"
-                  multiple
-                  accept=".pdf,.png,.jpg,.jpeg,.docx,.xlsx"
-                  (change)="onFilesSelected($event)"
-                />
-                <div class="drag-icon-circle">
-                  <span class="material-symbols-rounded">cloud_upload</span>
-                </div>
-                <div class="drag-texts">
-                  <span class="drag-title">Arraste seus arquivos aqui</span>
-                  <span class="drag-sub">ou clique para procurar no computador</span>
-                </div>
-                <span class="drag-formats">PDF, PNG, JPG, DOCX ou XLSX até 15MB</span>
-              </div>
-
-              <!-- Lista de Arquivos Anexados -->
-              @if (formAnexos().length > 0) {
-                <div class="attached-files-list">
-                  @for (anexo of formAnexos(); track $index) {
-                    <div class="attached-file-pill">
-                      <span class="material-symbols-rounded file-icon">{{ anexo.icone }}</span>
-                      <div class="file-details">
-                        <span class="file-name" [title]="anexo.nome">{{ anexo.nome }}</span>
-                        <span class="file-size">{{ anexo.tamanho }}</span>
-                      </div>
-                      <button
-                        type="button"
-                        class="btn-remove-file"
-                        (click)="removeAnexo($index); $event.stopPropagation()"
-                        title="Remover anexo"
-                        aria-label="Remover anexo"
-                      >
-                        <span class="material-symbols-rounded">close</span>
-                      </button>
-                    </div>
+                <span class="material-symbols-rounded" aria-hidden="true">
+                  {{ previa.acimaDoTeto ? 'warning' : 'how_to_reg' }}
+                </span>
+                <div>
+                  @if (previa.acimaDoTeto) {
+                    <strong>Valor acima do limite{{ previa.teto ? ' de ' + (previa.teto | currency) : '' }}</strong>
+                    <p>O pedido volta para você ajustar antes de ir aos aprovadores.</p>
+                  } @else {
+                    <strong>
+                      {{ previa.aprovadores.length === 1 ? '1 aprovação' : previa.aprovadores.length + ' aprovações' }}
+                    </strong>
+                    <p>{{ previa.aprovadores.join(' → ') }}</p>
                   }
                 </div>
-              }
-            </div>
+              </div>
+            }
           </div>
         </div>
       </div>
@@ -1019,6 +1363,158 @@
           } @else {
             <span class="material-symbols-rounded">send</span>
             <span>Submeter para Aprovação</span>
+          }
+        </button>
+      </div>
+    </div>
+  </div>
+}
+
+<!-- ========================================================================= -->
+<!-- MODAL DE CONFIRMAÇÃO DE MUDANÇA DE STATUS VIA KANBAN                      -->
+<!-- ========================================================================= -->
+@if (isKanbanDecisionModalOpen() && kanbanDecisionRequest(); as kdReq) {
+  <div class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="modal-kanban-decision-title">
+    <button
+      type="button"
+      class="modal-backdrop"
+      (click)="closeKanbanDecisionModal()"
+      tabindex="-1"
+      aria-label="Fechar modal de confirmação"
+    ></button>
+
+    <div class="modal-card-edit modal-kanban-decision">
+      <div class="modal-edit-header">
+        <div class="title-row">
+          <span
+            class="material-symbols-rounded icon-decision"
+            [class.is-adjust]="kanbanDecisionAction() === 'ajuste'"
+            [class.is-reject]="kanbanDecisionAction() === 'rejeitar'"
+            [class.is-approve]="kanbanDecisionAction() === 'aprovar'"
+          >
+            {{
+              kanbanDecisionAction() === 'ajuste'
+                ? 'edit_note'
+                : kanbanDecisionAction() === 'rejeitar'
+                  ? 'cancel'
+                  : 'verified'
+            }}
+          </span>
+          <div>
+            <h3 id="modal-kanban-decision-title">
+              {{
+                kanbanDecisionAction() === 'ajuste'
+                  ? 'Solicitar Ajustes — ' + kdReq.codigo
+                  : kanbanDecisionAction() === 'rejeitar'
+                    ? 'Reprovar / Negar — ' + kdReq.codigo
+                    : 'Confirmar Aprovação — ' + kdReq.codigo
+              }}
+            </h3>
+            <p class="edit-sub">
+              {{
+                kanbanDecisionAction() === 'ajuste'
+                  ? 'Registre o motivo da devolução para que o solicitante corrija e reenvie o pedido.'
+                  : kanbanDecisionAction() === 'rejeitar'
+                    ? 'Explique o motivo da reprovação. Ele fica registrado no histórico do pedido.'
+                    : 'Confirme a aprovação. Ela fica registrada no histórico do pedido.'
+              }}
+            </p>
+          </div>
+        </div>
+        <button type="button" class="btn-close-sm" (click)="closeKanbanDecisionModal()" aria-label="Fechar">
+          <span class="material-symbols-rounded">close</span>
+        </button>
+      </div>
+
+      <div class="modal-edit-body">
+        <div class="kanban-decision-summary">
+          <div class="summary-main">
+            <strong class="summary-title">{{ kdReq.titulo }}</strong>
+            <span class="summary-meta">
+              {{ kdReq.solicitante.nome }} · {{ kdReq.centroCustoNome }}
+            </span>
+          </div>
+          <strong class="summary-value">{{ kdReq.valor | currency:'BRL':'symbol':'1.2-2' }}</strong>
+        </div>
+
+        @if (kanbanDecisionError()) {
+          <div class="alert-error" role="alert">
+            <span class="error-msg">{{ kanbanDecisionError() }}</span>
+          </div>
+        }
+
+        <div class="form-group">
+          <div class="label-row-counter">
+            <label for="kanbanDecisionMotivoInput" class="form-label">
+              {{ kanbanDecisionAction() === 'aprovar' ? 'Parecer / Observação (opcional)' : 'Motivo do Registro' }}
+              @if (kanbanDecisionAction() !== 'aprovar') {
+                <span class="required">*</span>
+              }
+            </label>
+            @if (kanbanDecisionAction() !== 'aprovar') {
+              <span class="char-count" [class.is-valid]="kanbanDecisionMotivo().trim().length >= motivoMinimo">
+                {{ kanbanDecisionMotivo().trim().length }} / min {{ motivoMinimo }} caracteres
+              </span>
+            }
+          </div>
+          <textarea
+            id="kanbanDecisionMotivoInput"
+            class="form-textarea"
+            rows="3"
+            [ngModel]="kanbanDecisionMotivo()"
+            (ngModelChange)="kanbanDecisionMotivo.set($event)"
+            [placeholder]="
+              kanbanDecisionAction() === 'ajuste'
+                ? 'Descreva o que precisa ser ajustado ou anexado pelo solicitante...'
+                : kanbanDecisionAction() === 'rejeitar'
+                  ? 'Informe o motivo formal da negativa / reprovação...'
+                  : 'Observação opcional para a trilha de auditoria...'
+            "
+          ></textarea>
+        </div>
+      </div>
+
+      <div class="modal-edit-footer">
+        <button
+          type="button"
+          class="btn-edit-cancel"
+          (click)="closeKanbanDecisionModal()"
+          [disabled]="isKanbanDeciding()"
+        >
+          Cancelar
+        </button>
+
+        <button
+          type="button"
+          class="btn-kanban-confirm"
+          [class.is-adjust]="kanbanDecisionAction() === 'ajuste'"
+          [class.is-reject]="kanbanDecisionAction() === 'rejeitar'"
+          [class.is-approve]="kanbanDecisionAction() === 'aprovar'"
+          (click)="confirmKanbanDecision()"
+          [disabled]="isKanbanDeciding()"
+        >
+          @if (isKanbanDeciding()) {
+            <span class="material-symbols-rounded spin-icon">progress_activity</span>
+            <span>Registrando...</span>
+          } @else {
+            <span class="material-symbols-rounded">
+              {{
+                kanbanDecisionAction() === 'ajuste'
+                  ? 'edit_note'
+                  : kanbanDecisionAction() === 'rejeitar'
+                    ? 'cancel'
+                    : 'check_circle'
+              }}
+            </span>
+            <span>
+              {{
+                kanbanDecisionAction() === 'ajuste'
+                  ? 'Registrar Ajuste'
+                  : kanbanDecisionAction() === 'rejeitar'
+                    ? 'Confirmar Reprovação'
+                    : 'Confirmar Aprovação'
+              }}
+            </span>
           }
         </button>
       </div>

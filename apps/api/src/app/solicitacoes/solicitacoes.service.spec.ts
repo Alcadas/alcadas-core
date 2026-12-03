@@ -1,10 +1,11 @@
-import { NotFoundException } from '@nestjs/common';
+import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { SolicitacoesService } from './solicitacoes.service';
 import { SolicitacaoValidator } from './solicitacao.validator';
 import { SOLICITACOES_REPOSITORY } from './solicitacoes.repository';
 import { CriarSolicitacaoDto } from './dto/criar-solicitacao.dto';
 import { FirestoreService } from '../database/firestore.service';
+import { previaDeAprovadores } from '@alcadas-core/models';
 
 describe('SolicitacoesService', () => {
   let service: SolicitacoesService;
@@ -108,6 +109,17 @@ describe('SolicitacoesService', () => {
       expect(result.aprovadorEsperadoPapel).toBe('APROVADOR_N1');
     });
 
+    it.each([500, 1000, 1000.01, 5000, 5000.01, 15000])(
+      '#179: a prévia de aprovadores do navegador bate com as etapas gravadas pela API (R$ %s)',
+      async (valor) => {
+        const dto = { centroCustoId: 'CC-01', valor, categoria: 'EQUIPAMENTOS' } as CriarSolicitacaoDto;
+
+        const result = await service.criarSolicitacao(dto, 'tenant-123', 'user-456');
+
+        expect(previaDeAprovadores(valor)).toHaveLength(result.totalEtapas);
+      },
+    );
+
     it('impede solicitante do RH de criar solicitação para centro de custo de outra área (HTTP 403)', async () => {
       const dto = {
         centroCustoId: 'CC-FIN-01',
@@ -177,7 +189,10 @@ describe('SolicitacoesService', () => {
     let comFluxos: SolicitacoesService;
 
     beforeEach(async () => {
-      const firestoreMock = { listTenantCollection: jest.fn().mockResolvedValue(fluxos) };
+      const firestoreMock = {
+        listTenantCollection: jest.fn().mockResolvedValue(fluxos),
+        getTenantDocument: jest.fn().mockResolvedValue({ active: true }),
+      };
       const module: TestingModule = await Test.createTestingModule({
         providers: [
           SolicitacoesService,
@@ -241,6 +256,126 @@ describe('SolicitacoesService', () => {
 
       expect(result.fluxoId).toBe('ALC-102');
     });
+
+    it('interpreta os nós do fluxo: faixa de valor define aprovador, etapasFluxo, quórum e SLA', async () => {
+      const fluxosComNos = [
+        {
+          id: 'ALC-TI-NOS',
+          title: 'Equipamentos TI Inteligente',
+          status: 'ACTIVE',
+          category: 'EQUIPAMENTOS',
+          department: 'Tecnologia & Infraestrutura',
+          nodes: [
+            { id: 'n1', type: 'CONDITION_VALUE', title: 'Teto Faixa 1', config: { operator: '<=', valueMin: 0, valueMax: 15000 } },
+            { id: 'n2', type: 'APPROVER', title: 'Gerente', config: { approverRole: 'GERENTE', quorum: 'DUPLO' } },
+            { id: 'n3', type: 'CONDITION_VALUE', title: 'Teto Faixa 2', config: { operator: '<=', valueMin: 15000.01, valueMax: 50000 } },
+            { id: 'n4', type: 'APPROVER', title: 'Diretor', config: { approverRole: 'DIRETOR', quorum: 'DUPLO' } },
+            { id: 'n5', type: 'SLA_TIMER', title: 'SLA 48h', config: { slaHours: 48 } },
+          ],
+        },
+      ];
+      const firestoreNosMock = {
+        listTenantCollection: jest.fn().mockResolvedValue(fluxosComNos),
+        getTenantDocument: jest.fn().mockResolvedValue({ active: true, department: 'Tecnologia & Infraestrutura' }),
+      };
+      const module = await Test.createTestingModule({
+        providers: [
+          SolicitacoesService,
+          { provide: SolicitacaoValidator, useValue: validadorMock },
+          { provide: SOLICITACOES_REPOSITORY, useValue: repositoryMock },
+          { provide: FirestoreService, useValue: firestoreNosMock },
+        ],
+      }).compile();
+      const svc = module.get(SolicitacoesService);
+
+      const ate15k = await svc.criarSolicitacao(
+        { centroCustoId: 'CC-TI-01', valor: 10000, categoria: 'EQUIPAMENTOS' } as CriarSolicitacaoDto,
+        'tenant-123',
+        'user-456',
+      );
+      expect(ate15k.status).toBe('PENDENTE');
+      expect(ate15k.totalEtapas).toBe(1);
+      expect(ate15k.aprovadorEsperadoPapel).toBe('APROVADOR_N2');
+      expect(ate15k.aprovadorEsperadoNivel).toBe('N2');
+      expect(ate15k.etapasFluxo).toEqual(['APROVADOR_N2']);
+      expect(ate15k.quorumFluxo).toBe('DUPLO');
+      expect(ate15k.slaHoras).toBe(48);
+
+      const acima15k = await svc.criarSolicitacao(
+        { centroCustoId: 'CC-TI-01', valor: 25000, categoria: 'EQUIPAMENTOS' } as CriarSolicitacaoDto,
+        'tenant-123',
+        'user-456',
+      );
+      expect(acima15k.status).toBe('PENDENTE');
+      expect(acima15k.totalEtapas).toBe(2);
+      expect(acima15k.etapasFluxo).toEqual(['APROVADOR_N2', 'DIRETOR_CFO']);
+
+      const acima50k = await svc.criarSolicitacao(
+        { centroCustoId: 'CC-TI-01', valor: 60000, categoria: 'EQUIPAMENTOS' } as CriarSolicitacaoDto,
+        'tenant-123',
+        'user-456',
+      );
+      expect(acima50k.status).toBe('EM_AJUSTE');
+      expect(acima50k.tetoMaximo).toBe(50000);
+    });
+  });
+
+  describe('CA-02.1: centro de custo precisa existir e estar ativo no tenant (#169)', () => {
+    const centros: Record<string, Record<string, unknown>> = {
+      'cc-ativo': { id: 'cc-ativo', active: true },
+      'cc-cadastro-inativo': { id: 'cc-cadastro-inativo', isActive: false },
+      'cc-sync-inativo': { id: 'cc-sync-inativo', active: false },
+    };
+    let comCentros: SolicitacoesService;
+    let getTenantDocument: jest.Mock;
+
+    beforeEach(async () => {
+      getTenantDocument = jest.fn(async (_tenant: string, colecao: string, id: string) =>
+        colecao === 'cost_centers' ? (centros[id] ?? null) : null,
+      );
+      const module: TestingModule = await Test.createTestingModule({
+        providers: [
+          SolicitacoesService,
+          { provide: SolicitacaoValidator, useValue: validadorMock },
+          { provide: SOLICITACOES_REPOSITORY, useValue: repositoryMock },
+          {
+            provide: FirestoreService,
+            useValue: { listTenantCollection: jest.fn().mockResolvedValue([]), getTenantDocument },
+          },
+        ],
+      }).compile();
+      comCentros = module.get(SolicitacoesService);
+    });
+
+    const dto = (centroCustoId: string) =>
+      ({ centroCustoId, valor: 500, categoria: 'MATERIAL_ESCRITORIO' }) as CriarSolicitacaoDto;
+
+    it('aceita um centro de custo ativo do próprio tenant', async () => {
+      const result = await comCentros.criarSolicitacao(dto('cc-ativo'), 'tenant-123', 'user-456');
+
+      expect(result.centroCustoId).toBe('cc-ativo');
+      expect(getTenantDocument).toHaveBeenCalledWith('tenant-123', 'cost_centers', 'cc-ativo');
+    });
+
+    it('recusa com 400 um centro de custo que não existe no tenant e não grava nada', async () => {
+      await expect(
+        comCentros.criarSolicitacao(dto('cc-inventado'), 'tenant-123', 'user-456'),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      await expect(
+        comCentros.criarSolicitacao(dto('cc-inventado'), 'tenant-123', 'user-456'),
+      ).rejects.toThrow(/centroCustoId/);
+      expect(repositoryMock.salvarComTrilha).not.toHaveBeenCalled();
+    });
+
+    it.each(['cc-cadastro-inativo', 'cc-sync-inativo'])(
+      'recusa com 400 o centro de custo inativo %s',
+      async (centro) => {
+        await expect(
+          comCentros.criarSolicitacao(dto(centro), 'tenant-123', 'user-456'),
+        ).rejects.toThrow('O centro de custo informado está inativo (CA-02.1).');
+        expect(repositoryMock.salvarComTrilha).not.toHaveBeenCalled();
+      },
+    );
   });
 
   describe('obterPorId (BUG-002 / RNF07)', () => {

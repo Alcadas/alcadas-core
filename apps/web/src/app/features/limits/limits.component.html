@@ -1,125 +1,58 @@
 <!-- 1. Header Global Componentizado (Tier 2 oculto para maximizar espaço das ferramentas) -->
 <app-page-header
   breadcrumbRoot="Alçadas & Tetos"
+  breadcrumbRootRoute="/alcadas/minhas-alcadas"
   breadcrumbCurrent="Editor de Fluxo"
   searchPlaceholder="Buscar nós no fluxo..."
   [showTier2]="false"
 >
 </app-page-header>
 
-<!-- 2. Barra de Metadados e Edição Rápida do Fluxo (Abaixo do Header, Acima dos Painéis) -->
+<!-- 2. Barra de Metadados e Edição Rápida do Fluxo (2 linhas com 5 colunas iguais) -->
 <div class="flow-meta-toolbar" role="toolbar" aria-label="Edição e Metadados do Fluxo">
-  <!-- Lado Esquerdo: Nome do Fluxo Editável Inline e ID -->
-  <div class="toolbar-left-group">
-    <div class="flow-title-edit-wrap">
-      <span class="material-symbols-rounded edit-flow-icon">edit_document</span>
-      <input
-        type="text"
-        class="flow-name-input"
-        [ngModel]="currentRuleTitle()"
-        (ngModelChange)="currentRuleTitle.set($event)"
-        placeholder="Digite o nome do fluxo..."
-        title="Clique para editar o nome do fluxo"
-      />
-    </div>
-    <span class="flow-code-chip">#{{ currentRuleId() || 'FLX-104' }}</span>
-    <span class="version-chip">{{ flowVersion() }}</span>
-  </div>
-
-  <!-- Centro: Seletores de Departamento, Empresa e Categoria -->
-  <div class="toolbar-center-group">
-    <!-- Departamento -->
-    <div class="meta-field">
-      <label for="flowDeptSelect" class="meta-field-label">
-        <span class="material-symbols-rounded meta-icon">domain</span>
-        <span>Departamento:</span>
-      </label>
-      <select
-        id="flowDeptSelect"
-        class="meta-select"
-        [ngModel]="flowDepartment()"
-        (ngModelChange)="flowDepartment.set($event)"
-      >
-        @for (dept of availableDepartments(); track dept) {
-          <option [value]="dept">{{ dept }}</option>
-        }
-      </select>
+  <!-- Linha 1: Título + ID à esquerda; ações com altura uniforme à direita -->
+  <div class="toolbar-row-top">
+    <div class="toolbar-left-group">
+      <div class="flow-title-edit-wrap">
+        <span class="material-symbols-rounded edit-flow-icon">edit_document</span>
+        <input
+          type="text"
+          class="flow-name-input"
+          [ngModel]="currentRuleTitle()"
+          (ngModelChange)="currentRuleTitle.set($event)"
+          placeholder="Digite o nome do fluxo..."
+          title="Clique para editar o nome do fluxo"
+        />
+      </div>
+      <span class="flow-code-chip">#{{ currentRuleId() || 'FLX-104' }}</span>
+      <span class="version-chip">{{ flowVersion() }}</span>
     </div>
 
-    <!-- Empresa / Unidade -->
-    <div class="meta-field">
-      <label for="flowCompSelect" class="meta-field-label">
-        <span class="material-symbols-rounded meta-icon">apartment</span>
-        <span>Unidade:</span>
-      </label>
-      <select
-        id="flowCompSelect"
-        class="meta-select"
-        [ngModel]="flowCompany()"
-        (ngModelChange)="onCompanyChange($event)"
-      >
-        @for (comp of companiesList; track comp) {
-          <option [value]="comp">{{ comp }}</option>
-        }
-      </select>
-    </div>
+    <div class="flow-actions-wrap">
+      <div class="editor-mode-switch" role="tablist" aria-label="Modo de edição do fluxo">
+        <button
+          type="button"
+          role="tab"
+          data-testid="btn-mode-simple"
+          [class.active]="editorMode() === 'simple'"
+          [attr.aria-selected]="editorMode() === 'simple'"
+          (click)="switchEditorMode('simple')"
+        >
+          Simples
+        </button>
+        <button
+          type="button"
+          role="tab"
+          data-testid="btn-mode-advanced"
+          [class.active]="editorMode() === 'advanced'"
+          [attr.aria-selected]="editorMode() === 'advanced'"
+          (click)="switchEditorMode('advanced')"
+        >
+          Avançado
+        </button>
+      </div>
 
-    <!-- Categoria / Finalidade -->
-    <div class="meta-field">
-      <label for="flowCatSelect" class="meta-field-label">
-        <span class="material-symbols-rounded meta-icon">category</span>
-        <span>Categoria:</span>
-      </label>
-      <select
-        id="flowCatSelect"
-        class="meta-select"
-        [ngModel]="flowCategory()"
-        (ngModelChange)="flowCategory.set($event)"
-      >
-        @for (cat of categoriesList; track cat.id) {
-          <option [value]="cat.id">{{ cat.label }}</option>
-        }
-      </select>
-    </div>
-
-    <!-- Status do Fluxo -->
-    <div class="meta-field">
-      <label for="flowStatusSelect" class="meta-field-label">
-        <span class="material-symbols-rounded meta-icon">tune</span>
-        <span>Status:</span>
-      </label>
-      <select
-        id="flowStatusSelect"
-        class="meta-select status-select"
-        [class.is-active]="flowStatus() === 'ATIVO'"
-        [class.is-draft]="flowStatus() === 'RASCUNHO'"
-        [ngModel]="flowStatus()"
-        (ngModelChange)="flowStatus.set($event)"
-      >
-        <option value="ATIVO">● Ativo</option>
-        <option value="RASCUNHO">● Rascunho</option>
-        <option value="HOMOLOGACAO">● Homologação</option>
-      </select>
-    </div>
-  </div>
-
-  <!-- Lado Direito: Controles do Canvas (Zoom e Pan) -->
-  <div class="toolbar-right-group">
-    <div class="canvas-controls">
-      <button type="button" class="btn-ctrl" (click)="zoomOut()" title="Diminuir Zoom">
-        <span class="material-symbols-rounded">remove</span>
-      </button>
-      <button type="button" class="zoom-indicator" (click)="resetZoom()" title="Resetar Zoom">{{ zoomLevel() }}%</button>
-      <button type="button" class="btn-ctrl" (click)="zoomIn()" title="Aumentar Zoom">
-        <span class="material-symbols-rounded">add</span>
-      </button>
-      <button type="button" class="btn-ctrl" (click)="centerCanvas()" title="Centralizar Visualização">
-        <span class="material-symbols-rounded">center_focus_strong</span>
-      </button>
-    </div>
-
-    <div class="flow-actions-wrap" style="display: flex; gap: 0.5rem; align-items: center">
-      <button type="button" class="btn-header-outline" (click)="goBack()" title="Voltar para Minhas Alçadas">
+      <button type="button" class="btn-header-outline" (click)="goBack()" title="Voltar para Meus Fluxos">
         <span class="material-symbols-rounded">arrow_back</span>
         <span>Voltar</span>
       </button>
@@ -141,19 +74,103 @@
         class="btn-header-outline"
         [class.active]="isLibraryExpanded()"
         (click)="toggleLibrary()"
-        title="Expandir/Recolher Modelos de Regras"
+        title="Expandir/Recolher Regras"
       >
-        <span class="material-symbols-rounded">widgets</span>
-        <span>Modelos</span>
+        <span class="material-symbols-rounded">rule</span>
+        <span>Regras</span>
         <span class="lib-badge">{{ ruleTemplates().length }}</span>
       </button>
 
-      <button type="button" class="btn-header-primary" (click)="saveWorkflow()">
+      <button
+        type="button"
+        class="btn-header-primary"
+        [disabled]="!!activeConflict()"
+        (click)="saveWorkflow()"
+      >
         <span class="material-symbols-rounded">save</span>
         <span>Salvar Fluxo</span>
       </button>
     </div>
   </div>
+
+  <!-- Linha 2: Grid de 5 colunas iguais -->
+  <div class="toolbar-row-fields" data-testid="flow-meta-grid">
+    <div class="meta-field">
+      <label for="flowDeptSelect" class="meta-field-label">Departamento</label>
+      <select
+        id="flowDeptSelect"
+        class="meta-select"
+        [ngModel]="flowDepartment()"
+        (ngModelChange)="flowDepartment.set($event)"
+      >
+        <option [value]="DEPARTAMENTO_TODOS">Todos os departamentos</option>
+        @for (dept of availableDepartments(); track dept) {
+          <option [value]="dept">{{ dept }}</option>
+        }
+      </select>
+    </div>
+
+    <div class="meta-field">
+      <label for="flowCompSelect" class="meta-field-label">Unidade</label>
+      <select
+        id="flowCompSelect"
+        class="meta-select"
+        [ngModel]="flowCompany()"
+        (ngModelChange)="onCompanyChange($event)"
+      >
+        @for (comp of companiesList; track comp) {
+          <option [value]="comp">{{ comp }}</option>
+        }
+      </select>
+    </div>
+
+    <div class="meta-field">
+      <label for="flowCatSelect" class="meta-field-label">Categoria</label>
+      <select
+        id="flowCatSelect"
+        class="meta-select"
+        [ngModel]="flowCategory()"
+        (ngModelChange)="flowCategory.set($event)"
+      >
+        @for (cat of categoriesList; track cat.id) {
+          <option [value]="cat.id">{{ cat.label }}</option>
+        }
+      </select>
+    </div>
+
+    <div class="meta-field">
+      <label for="flowStatusSelect" class="meta-field-label">Status</label>
+      <select
+        id="flowStatusSelect"
+        class="meta-select status-select"
+        [class.is-active]="flowStatus() === 'ATIVO'"
+        [class.is-draft]="flowStatus() === 'RASCUNHO'"
+        [ngModel]="flowStatus()"
+        (ngModelChange)="flowStatus.set($event)"
+      >
+        <option value="ATIVO">● Ativo</option>
+        <option value="RASCUNHO">● Rascunho</option>
+        <option value="HOMOLOGACAO">● Homologação</option>
+      </select>
+    </div>
+
+    <div class="meta-field">
+      <span class="meta-field-label">Teto calculado</span>
+      <div class="meta-readonly-value" data-testid="flow-calculated-ceiling">
+        {{ calculatedCeiling() > 0 ? formatCurrency(calculatedCeiling()) : 'Sem teto fixo' }}
+      </div>
+    </div>
+  </div>
+
+  @if (activeConflict(); as conflict) {
+    <div class="toolbar-conflict-banner" role="alert">
+      <span class="material-symbols-rounded">warning</span>
+      <span>
+        Já existe um fluxo ativo ("{{ conflict.title }}") para esta categoria e departamento.
+        Altere o departamento/categoria ou salve como Rascunho.
+      </span>
+    </div>
+  }
 </div>
 
 <!-- Tela de Carregamento da Esteira do Fluxo -->
@@ -223,13 +240,13 @@
         </div>
       </div>
     } @else {
-      <!-- Modo Expandido: Catálogo Completo com Busca e Cards Detalhados -->
+      <!-- Modo Expandido: Catálogo de Regras com Busca -->
       <div class="library-expanded-content">
         <div class="library-header">
           <div class="library-title-wrap">
             <div class="lib-title-group">
-              <span class="material-symbols-rounded lib-icon">widgets</span>
-              <h2 class="library-title">Modelos de Regras</h2>
+              <span class="material-symbols-rounded lib-icon">rule</span>
+              <h2 class="library-title">Regras</h2>
             </div>
             <button
               type="button"
@@ -241,144 +258,65 @@
             </button>
           </div>
           <p class="library-subtitle">
-            @if (libraryTab() === 'market') {
-              Aplique um modelo pronto de mercado para preencher toda a esteira de aprovação.
-            } @else if (pendingInsertIndex() !== null) {
-              Clique em um nó para inserir na posição selecionada.
+            @if (pendingInsertIndex() !== null) {
+              Clique em uma regra para inserir na posição selecionada.
             } @else {
-              Selecione para incluir ao final da esteira de aprovação.
+              Selecione uma regra padrão ou personalizada para adicionar à esteira.
             }
           </p>
-
-          <!-- Abas de Navegação da Biblioteca -->
-          <div class="lib-tabs-strip">
-            <button
-              type="button"
-              class="lib-tab-btn"
-              [class.active]="libraryTab() === 'market'"
-              (click)="libraryTab.set('market')"
-            >
-              <span class="material-symbols-rounded tab-mini-icon">auto_awesome</span>
-              <span>Modelos Prontos</span>
-              <span class="tab-chip">{{ marketModels.length }}</span>
-            </button>
-
-            <button
-              type="button"
-              class="lib-tab-btn"
-              [class.active]="libraryTab() === 'elements'"
-              (click)="libraryTab.set('elements')"
-            >
-              <span class="material-symbols-rounded tab-mini-icon">layers</span>
-              <span>Nós / Etapas</span>
-              <span class="tab-chip">{{ ruleTemplates().length }}</span>
-            </button>
-          </div>
 
           <div class="library-search">
             <span class="material-symbols-rounded search-icon">search</span>
             <input
               type="text"
-              placeholder="Filtrar modelos ou etapas..."
+              placeholder="Buscar regra..."
               [value]="templateSearch()"
               (input)="templateSearch.set($any($event.target).value)"
             />
           </div>
         </div>
 
-        <div class="templates-list">
-          @if (libraryTab() === 'market') {
-            <!-- 1. MODELOS DE MERCADO PRÉ-DEFINIDOS (#69 / CP2) -->
-            @for (modelo of filteredMarketModels(); track modelo.id) {
-              <div class="market-template-card">
-                <div class="market-top">
-                  <div class="market-icon-badge">
-                    <span class="material-symbols-rounded market-icon">{{ modelo.icone }}</span>
-                    <span class="category-chip">{{ modelo.categoria }}</span>
-                  </div>
-                  <span class="quorum-chip">{{ modelo.quorum }} · SLA {{ modelo.slaHoras }}h</span>
-                </div>
-
-                <h3 class="market-name">{{ modelo.nome }}</h3>
-                <p class="market-desc">{{ modelo.descricao }}</p>
-
-                <div class="market-cc-info">
-                  <span class="material-symbols-rounded cc-icon">domain</span>
-                  <span>{{ modelo.centroCustoSugerido }}</span>
-                </div>
-
-                <!-- Lista resumida de faixas do modelo -->
-                <div class="market-tiers-preview">
-                  <span class="tiers-preview-title">Alçadas Sugeridas ({{ modelo.faixas.length }} faixas):</span>
-                  <ul class="tiers-preview-list">
-                    @for (f of modelo.faixas; track f.id; let i = $index) {
-                      <li>
-                        @if (f.valorMaximo !== null) {
-                          <span>Até {{ formatCurrency(f.valorMaximo) }}:</span>
-                        } @else {
-                          <span>Acima de {{ formatCurrency(f.valorMinimo || 0) }}:</span>
-                        }
-                        <strong>{{ f.papelAprovador }}</strong>
-                        @if (f.aprovacaoTecnica) { <em class="tech-tag">+ TI</em> }
-                      </li>
-                    }
-                  </ul>
-                </div>
-
-                <button
-                  type="button"
-                  class="btn-apply-market-model"
-                  (click)="applyMarketModel(modelo)"
-                >
-                  <span class="material-symbols-rounded">play_circle</span>
-                  <span>Aplicar Modelo à Esteira</span>
-                </button>
-              </div>
-            }
-          } @else {
-            <!-- 2. NÓS E ETAPAS INDIVIDUAIS -->
-            @for (template of filteredTemplates(); track template.title) {
-              <div
-                class="template-card"
-                tabindex="0"
-                role="button"
-                (click)="addNode(template)"
-                (keydown.enter)="addNode(template)"
-                (keydown.space)="addNode(template)"
-              >
-                <div class="template-top">
-                  <span class="template-icon-wrap" [style.color]="template.badgeColor">
-                    <span class="material-symbols-rounded">{{ template.icon }}</span>
-                  </span>
-                  <span class="template-badge" [style.background-color]="template.badgeColor + '18'" [style.color]="template.badgeColor">
-                    {{ template.badge }}
-                  </span>
-                </div>
-
-                <h3 class="template-name">{{ template.title }}</h3>
-                <p class="template-desc">{{ template.description }}</p>
-
-                <span class="btn-add-to-flow">
-                  <span class="material-symbols-rounded">add</span>
-                  <span>
-                    @if (pendingInsertIndex() !== null) {
-                      Inserir Nesta Posição
-                    } @else {
-                      Adicionar ao Fluxo
-                    }
-                  </span>
+        <div class="templates-list" data-testid="rules-only-library">
+          @for (template of filteredTemplates(); track template.title) {
+            <div
+              class="template-card"
+              tabindex="0"
+              role="button"
+              (click)="addNode(template)"
+              (keydown.enter)="addNode(template)"
+              (keydown.space)="addNode(template)"
+            >
+              <div class="template-top">
+                <span class="template-icon-wrap" [style.color]="template.badgeColor">
+                  <span class="material-symbols-rounded">{{ template.icon }}</span>
+                </span>
+                <span class="template-badge" [style.background-color]="template.badgeColor + '18'" [style.color]="template.badgeColor">
+                  {{ template.badge }}
                 </span>
               </div>
-            }
+
+              <h3 class="template-name">{{ template.title }}</h3>
+              <p class="template-desc">{{ template.description }}</p>
+
+              <span class="btn-add-to-flow">
+                <span class="material-symbols-rounded">add</span>
+                <span>
+                  @if (pendingInsertIndex() !== null) {
+                    Inserir Nesta Posição
+                  } @else {
+                    Adicionar ao Fluxo
+                  }
+                </span>
+              </span>
+            </div>
           }
 
-          <!-- Botão para acessar o catálogo e criar nova regra via IA / Documento / Manual -->
           <button
             type="button"
             class="btn-new-custom-template-link"
             (click)="goToRulesCatalog()"
           >
-            <span class="material-symbols-rounded">auto_awesome</span>
+            <span class="material-symbols-rounded">rule</span>
             <span>Abrir Catálogo de Regras</span>
           </button>
         </div>
@@ -386,24 +324,168 @@
     }
   </aside>
 
-  <!-- PAINEL CENTRAL / FUNDO DE TELA CHEIA: Canvas Interativo Pan & Zoom -->
-  <main
-    class="flow-canvas"
-    [class.dragging]="isDragging()"
-    (mousedown)="onCanvasMouseDown($event)"
-    (mousemove)="onCanvasMouseMove($event)"
-    (mouseup)="onCanvasMouseUp()"
-    (mouseleave)="onCanvasMouseUp()"
-    (wheel)="onCanvasWheel($event)"
-  >
-    <!-- Camada Transladável e Escalável (Pan & Zoom) -->
-    <div
-      class="canvas-pan-layer"
-      [style.transform]="'translate(' + panX() + 'px, ' + panY() + 'px) scale(' + zoomLevel() / 100 + ')'"
-    >
-      <div class="flow-pipeline">
-        @for (node of workflowNodes(); track node.id; let idx = $index; let isLast = $last) {
-          <!-- Card de Etapa do Fluxo (com destaque dashed se for regra nova recém-criada) -->
+  <!-- PAINEL CENTRAL: Modo Simples (padrão) ou Modo Avançado (Coluna Vertical de Nós) -->
+  @if (editorMode() === 'simple') {
+    <main class="flow-canvas flow-simple-scroll" data-testid="flow-simple-editor">
+      <div class="simple-editor-container">
+        <!-- Simulador ao vivo -->
+        <section class="simple-card simple-simulator" data-testid="editor-live-simulator">
+          <div class="simple-card-header">
+            <div>
+              <h3>Simulador ao vivo</h3>
+              <p>Teste um valor para ver imediatamente o que a API fará com um pedido desta categoria.</p>
+            </div>
+          </div>
+
+          <div class="simple-sim-row">
+            <label for="editorSimValue">Valor do pedido (R$)</label>
+            <input
+              id="editorSimValue"
+              type="number"
+              min="1"
+              step="500"
+              class="simple-input sim-input"
+              [ngModel]="simulatorAmount()"
+              (ngModelChange)="simulatorAmount.set(+$event || 0)"
+            />
+            @if (simulationResult(); as sim) {
+              <div class="simple-sim-result" [class.is-violated]="sim.violouTeto">
+                @if (sim.violouTeto) {
+                  <span class="material-symbols-rounded">edit_note</span>
+                  <span>Acima do teto ({{ formatCurrency(sim.teto!) }}): vai para <strong>EM AJUSTE</strong></span>
+                } @else {
+                  <span class="material-symbols-rounded">check_circle</span>
+                  <span>Vai para <strong>{{ simulationApproversLabel() }}</strong></span>
+                }
+              </div>
+            }
+          </div>
+        </section>
+
+        <!-- Faixas de valor e aprovadores -->
+        <section class="simple-card">
+          <div class="simple-card-header">
+            <div>
+              <h3>Faixas de valor e aprovadores</h3>
+              <p>Defina até qual valor cada nível aprova. Deixe o teto em branco na última faixa para não bloquear valores maiores.</p>
+            </div>
+            <button type="button" class="btn-header-outline" data-testid="btn-add-simple-faixa" (click)="addSimpleFaixa()">
+              <span class="material-symbols-rounded">add</span>
+              <span>Adicionar faixa</span>
+            </button>
+          </div>
+
+          <div class="simple-faixas-list">
+            @for (faixa of simpleFaixas(); track faixa.id; let i = $index) {
+              <div class="simple-faixa-row" data-testid="simple-faixa-row">
+                <div class="simple-field">
+                  <label [for]="'sf-min-' + i">De (R$)</label>
+                  <input
+                    [id]="'sf-min-' + i"
+                    type="number"
+                    min="0"
+                    step="100"
+                    class="simple-input"
+                    [ngModel]="faixa.valorMinimo"
+                    (ngModelChange)="updateSimpleFaixa(i, { valorMinimo: $event === '' || $event === null ? 0 : +$event })"
+                  />
+                </div>
+
+                <div class="simple-field">
+                  <label [for]="'sf-max-' + i">Até (R$ — vazio = sem limite)</label>
+                  <input
+                    [id]="'sf-max-' + i"
+                    type="number"
+                    min="0"
+                    step="500"
+                    class="simple-input"
+                    placeholder="Sem limite"
+                    [ngModel]="faixa.valorMaximo"
+                    (ngModelChange)="updateSimpleFaixa(i, { valorMaximo: $event === '' || $event === null ? null : +$event })"
+                  />
+                </div>
+
+                <div class="simple-field">
+                  <label [for]="'sf-role-' + i">Quem aprova</label>
+                  <select
+                    [id]="'sf-role-' + i"
+                    class="simple-input"
+                    [ngModel]="faixa.papelAprovador"
+                    (ngModelChange)="updateSimpleFaixa(i, { papelAprovador: $event })"
+                  >
+                    @for (role of approverRoles; track role.id) {
+                      <option [value]="role.id">{{ role.label }}</option>
+                    }
+                  </select>
+                </div>
+
+                @if (simpleFaixas().length > 1) {
+                  <button
+                    type="button"
+                    class="btn-node-action btn-delete"
+                    title="Remover faixa"
+                    (click)="removeSimpleFaixa(i)"
+                  >
+                    <span class="material-symbols-rounded">delete</span>
+                  </button>
+                }
+              </div>
+            }
+          </div>
+        </section>
+
+        <!-- Controles rápidos -->
+        <section class="simple-card simple-controls-grid">
+          <div class="simple-control-item">
+            <div>
+              <strong>Dupla aprovação (2 pessoas)</strong>
+              <p>Exige quórum duplo antes de concluir a etapa.</p>
+            </div>
+            <input
+              type="checkbox"
+              aria-label="Dupla aprovação"
+              [checked]="simpleDuplaAprovacao()"
+              (change)="setSimpleDuplaAprovacao($any($event.target).checked)"
+            />
+          </div>
+
+          <div class="simple-control-item">
+            <div>
+              <strong>Bloquear fracionamento (30 dias)</strong>
+              <p>Ativa o motor preventivo anti-fracionamento e duplicidade.</p>
+            </div>
+            <input
+              type="checkbox"
+              aria-label="Bloquear fracionamento"
+              [checked]="simpleAntiFracionamento()"
+              (change)="setSimpleAntiFracionamento($any($event.target).checked)"
+            />
+          </div>
+
+          <div class="simple-control-item sla-control">
+            <div>
+              <strong>Prazo máximo de resposta (SLA)</strong>
+              <p>Escalona automaticamente após o prazo escolhido.</p>
+            </div>
+            <div class="sla-chips">
+              <button type="button" class="sla-chip" [class.active]="simpleSlaHours() === null" (click)="setSimpleSlaHours(null)">Sem SLA</button>
+              @for (h of slaPresets; track h) {
+                <button type="button" class="sla-chip" [class.active]="simpleSlaHours() === h" (click)="setSimpleSlaHours(h)">{{ h }}h</button>
+              }
+            </div>
+          </div>
+        </section>
+      </div>
+    </main>
+  } @else {
+  <!-- PAINEL CENTRAL: Coluna Vertical Rolável Agrupada por Seções -->
+  <main class="flow-canvas flow-column-scroll" data-testid="flow-vertical-column">
+    <div class="flow-pipeline">
+      @for (node of workflowNodes(); track node.id; let idx = $index; let isLast = $last) {
+        @if (sectionLabelAt(idx); as sectionLabel) {
+          <div class="pipeline-section-label">{{ sectionLabel }}</div>
+        }
+        <!-- Card de Etapa do Fluxo (com destaque dashed se for regra nova recém-criada) -->
           <div
             class="flow-node-card"
             [id]="node.id"
@@ -505,14 +587,8 @@
           }
         }
       </div>
-    </div>
-
-    <!-- Dica Flutuante de Navegação do Canvas no Canto Inferior -->
-    <div class="canvas-navigation-hud" aria-hidden="true">
-      <span class="material-symbols-rounded hud-icon">pan_tool</span>
-      <span>Arraste para mover • Ctrl + Scroll para Zoom • {{ zoomLevel() }}%</span>
-    </div>
   </main>
+  }
 
   <!-- PAINEL DIREITO: Inspetor / Formulário (Fica recolhido de branco à direita e expande ao selecionar) -->
   <aside

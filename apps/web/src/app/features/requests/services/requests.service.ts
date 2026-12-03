@@ -14,6 +14,7 @@ import { mensagemDeErroDaApi } from '../../../core/http/api-error';
 import { SettingsService } from '../../settings/services/settings.service';
 import { avaliarSolicitacaoNoFluxo } from '../../limits/services/limits-workflow.utils';
 import { LimitsService } from '../../limits/services/limits.service';
+import { PreviaDeAprovacao, montarPreviaDeAprovacao } from '../previa-aprovacao';
 import {
   CATEGORY_OPTIONS,
   ContextoDoMapeamento,
@@ -42,13 +43,18 @@ export const TAMANHO_DA_PAGINA_DA_API = 50;
 
 export const STORAGE_KEY_REQUESTS = 'alcadas.requests.v1';
 
+/** Prefixo dos exemplos de teste; versões antigas da tela chegaram a gravá-los no navegador (#120). */
+const PREFIXO_DOS_EXEMPLOS = 'sol-seed-';
+
 export function lerRequestsDoStorage(): RequestItem[] | null {
   if (typeof window === 'undefined' || typeof localStorage === 'undefined') return null;
   try {
     const raw = localStorage.getItem(STORAGE_KEY_REQUESTS);
     if (!raw) return null;
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) && parsed.length > 0 ? parsed : null;
+    if (!Array.isArray(parsed)) return null;
+    const reais = parsed.filter((r: RequestItem) => !r?.id?.startsWith(PREFIXO_DOS_EXEMPLOS));
+    return reais.length > 0 ? reais : null;
   } catch {
     return null;
   }
@@ -348,13 +354,11 @@ export class RequestsService {
    */
   ensureLoaded(): void {
     this.syncCostCentersFromOrganization();
+    // Só dados reais: a lista começa vazia (estado "carregando") até a API responder (#120).
     if (this._requests().length === 0) {
       const stored = lerRequestsDoStorage();
-      if (stored && stored.length > 0) {
+      if (stored) {
         this._requests.set(stored);
-      } else {
-        this._requests.set(INITIAL_SEED_REQUESTS);
-        salvarRequestsNoStorage(INITIAL_SEED_REQUESTS);
       }
     }
     if (this.http && this.authService?.isAuthenticated?.()) {
@@ -629,6 +633,36 @@ export class RequestsService {
       );
   }
 
+  /**
+   * T06 — o autor desiste da solicitação EM_AJUSTE (#120). É exclusão lógica:
+   * ela fica REJEITADA e o cancelamento entra na trilha.
+   */
+  cancel(request: RequestItem, motivo?: string): Observable<RequestItem> {
+    if (!this.http) {
+      const cancelada: RequestItem = {
+        ...request,
+        status: 'REJEITADA',
+        statusLabel: 'Rejeitada',
+        statusIcon: 'cancel',
+        versao: request.versao + 1,
+      };
+      this._requests.update((lista) => lista.map((item) => (item.id === cancelada.id ? cancelada : item)));
+      return of(cancelada);
+    }
+    return this.http
+      .post<SolicitacaoResponseDto>(`${this.apiBaseUrl}/solicitacoes/${encodeURIComponent(request.id)}/cancelar`, {
+        versao: request.versao,
+        motivo: motivo || undefined,
+      })
+      .pipe(
+        map((resposta) => paraRequestItem(resposta, this.contexto())),
+        tap((atualizada) => {
+          this._requests.update((lista) => lista.map((item) => (item.id === atualizada.id ? atualizada : item)));
+          salvarRequestsNoStorage(this._requests());
+        }),
+      );
+  }
+
   /** US-07 — linha do tempo da trilha SHA-256 da solicitação. */
   loadTrail(id: string): Observable<ApprovalStep[]> {
     if (!this.http) {
@@ -638,6 +672,53 @@ export class RequestsService {
     return this.http
       .get<EloAuditoriaDto[]>(`${this.apiBaseUrl}/solicitacoes/${encodeURIComponent(id)}/trilha`)
       .pipe(map(etapasDaTrilha));
+  }
+
+  /** US-07 — elos brutos (com hashAtual/hashAnterior) para a tela de Auditoria. */
+  loadRawTrail(id: string): Observable<EloAuditoriaDto[]> {
+    if (!this.http) {
+      return of([]);
+    }
+    return this.http.get<EloAuditoriaDto[]>(
+      `${this.apiBaseUrl}/solicitacoes/${encodeURIComponent(id)}/trilha`,
+    );
+  }
+
+  /** US-08 — verificação determinística da cadeia criptográfica (< 1s). */
+  verifyTrail(id: string): Observable<{
+    status: 'INTEGRA' | 'INCONSISTENTE';
+    totalElos: number;
+    tempoProcessamentoMs: number;
+    eloInconsistente: number | null;
+    mensagem: string;
+  }> {
+    if (!this.http) {
+      return of({
+        status: 'INTEGRA' as const,
+        totalElos: 0,
+        tempoProcessamentoMs: 1,
+        eloInconsistente: null,
+        mensagem: 'Cadeia íntegra (modo local).',
+      });
+    }
+    return this.http.post<{
+      status: 'INTEGRA' | 'INCONSISTENTE';
+      totalElos: number;
+      tempoProcessamentoMs: number;
+      eloInconsistente: number | null;
+      mensagem: string;
+    }>(`${this.apiBaseUrl}/solicitacoes/${encodeURIComponent(id)}/trilha/verificar`, {});
+  }
+
+  /** US-13 / RF09 — exportação da trilha em JSON ou CSV. */
+  exportTrail(id: string, formato: 'json' | 'csv'): Observable<string> {
+    if (!this.http) {
+      return of(formato === 'json' ? '[]' : 'sequencia,tipoEvento\n');
+    }
+    return this.http.get(
+      `${this.apiBaseUrl}/solicitacoes/${encodeURIComponent(id)}/trilha/exportar?formato=${formato}`,
+      { responseType: 'text' },
+    );
   }
 
   getRequestById(id: string): RequestItem | undefined {
@@ -678,6 +759,21 @@ export class RequestsService {
       etapaAtualNome: avaliacao.etapaAtualNome,
       etapas: avaliacao.etapas,
     };
+  }
+
+  /** Prévia de quantas aprovações o pedido vai ter, para o aviso do formulário (#179). */
+  previaDeAprovacao(
+    valor: number | null,
+    centroCustoId?: string,
+    categoria?: string,
+  ): PreviaDeAprovacao | null {
+    if (!valor || valor <= 0) return null;
+    const centroInfo = this._costCenters().find((c) => c.id === centroCustoId);
+    const avaliacao = avaliarSolicitacaoNoFluxo(
+      { valor, categoria, centroCustoId, departamento: centroInfo?.departamento },
+      this.limitsService?.allRules?.() ?? [],
+    );
+    return montarPreviaDeAprovacao(valor, avaliacao);
   }
 
   createRequest(payload: CreateRequestFormPayload): RequestItem {

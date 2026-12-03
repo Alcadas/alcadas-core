@@ -6,6 +6,7 @@ import {
   SolicitacaoResponseDto,
   TipoEventoTrilha,
 } from '@alcadas-core/models';
+import { rotuloDoPapel } from '../../core/auth/roles';
 import {
   ApprovalStep,
   ApprovalStepStatus,
@@ -93,7 +94,11 @@ export function paraRequestItem(dto: SolicitacaoResponseDto, contexto: ContextoD
     categoriaColor: categoria?.color ?? VISUAL_PADRAO.color,
     centroCustoId: dto.centroCustoId,
     centroCustoNome: centroDeCusto?.nome ?? dto.centroCustoId,
-    departamento: centroDeCusto?.code ?? '',
+    // O código do centro (CC-CENTRO) não é departamento: sem um nome diferente, fica vazio (#180).
+    departamento:
+      centroDeCusto?.departamento && centroDeCusto.departamento !== centroDeCusto.nome
+        ? centroDeCusto.departamento
+        : '',
     valor: dto.valor,
     fornecedor: dto.fornecedor,
     prioridade: inferirPrioridade(dto.valor),
@@ -112,19 +117,17 @@ export function paraRequestItem(dto: SolicitacaoResponseDto, contexto: ContextoD
           : dto.solicitanteId),
       cargo: (dto as unknown as { solicitanteCargo?: string }).solicitanteCargo || 'Solicitante',
     },
-    anexos: [
-      {
-        id: `att-${dto.id}-1`,
-        nome: 'Cotacao_Comercial_Fornecedor.pdf',
-        tamanho: '1.2 MB',
-        tipo: 'application/pdf',
-        icone: 'picture_as_pdf',
-      },
-    ],
+    // A API ainda não armazena anexos: nada de arquivo inventado na tela (#120).
+    anexos: [],
     fluxoId: dto.fluxoId,
     fluxoNome: dto.fluxoNome,
     etapaAtual: dto.etapaAtual,
     totalEtapas: dto.totalEtapas,
+    etapasFluxo: dto.etapasFluxo ?? null,
+    quorumFluxo: dto.quorumFluxo ?? null,
+    aprovacoesEtapaAtual: dto.aprovacoesEtapaAtual ?? null,
+    slaHoras: dto.slaHoras ?? null,
+    slaExpiraEm: dto.slaExpiraEm ?? null,
     aprovadorEsperadoPapel: dto.aprovadorEsperadoPapel,
     aprovadorEsperadoNivel: dto.aprovadorEsperadoNivel,
     fluxoDestinado: {
@@ -132,6 +135,7 @@ export function paraRequestItem(dto: SolicitacaoResponseDto, contexto: ContextoD
         fluxoNome: dto.fluxoNome,
         etapaAtual: dto.etapaAtual,
         totalEtapas: dto.totalEtapas,
+        etapasFluxo: dto.etapasFluxo,
         aprovadorEsperadoPapel: dto.aprovadorEsperadoPapel,
         aprovadorEsperadoNivel: dto.aprovadorEsperadoNivel,
       }),
@@ -166,6 +170,7 @@ export function fluxoDaAlcada(
     fluxoNome?: string | null;
     etapaAtual?: number;
     totalEtapas?: number;
+    etapasFluxo?: string[] | null;
     aprovadorEsperadoPapel?: string | null;
     aprovadorEsperadoNivel?: string | null;
   },
@@ -179,6 +184,36 @@ export function fluxoDaAlcada(
       : 'Alçada a definir (tetos não configurados)';
 
   const etapaAtual = metadata?.etapaAtual ?? 1;
+
+  // Se a API gravou `etapasFluxo` reais a partir dos nós do fluxo da categoria, monta o stepper exato
+  if (Array.isArray(metadata?.etapasFluxo) && metadata.etapasFluxo.length > 0) {
+    const etapas: ApprovalStep[] = [
+      { numero: 1, nome: 'Submissão', papel: 'Solicitante', status: 'CONCLUIDA' },
+      ...metadata.etapasFluxo.map((papelSistema, idx) => {
+        const etapaNum = idx + 1;
+        const rotulo = rotuloDoPapel(papelSistema);
+        const stepStatus: ApprovalStep['status'] =
+          status === 'APROVADA' || etapaAtual > etapaNum
+            ? 'CONCLUIDA'
+            : etapaAtual === etapaNum
+              ? decisao.status
+              : 'PENDENTE';
+        return {
+          numero: etapaNum + 1,
+          nome: `Aprovação: ${rotulo}`,
+          papel: rotulo,
+          status: stepStatus,
+        };
+      }),
+    ];
+    return {
+      nome: nomeDoNivel,
+      totalEtapas: etapas.length,
+      etapaAtualNumero: status === 'APROVADA' ? etapas.length : Math.min(etapaAtual + 1, etapas.length),
+      etapaAtualNome: status === 'APROVADA' ? 'Aprovada' : decisao.atual,
+      etapas,
+    };
+  }
 
   // Se metadata trouxe totalEtapas explícito > 2
   if (metadata?.totalEtapas && metadata.totalEtapas > 2) {
@@ -212,11 +247,12 @@ export function fluxoDaAlcada(
     };
   }
 
-  // Padrão de 2 etapas (Submissão + Decisão do Nível)
+  // Padrão de 2 etapas (Submissão + Decisão do Nível). Aprovada ou rejeitada, a solicitação
+  // parou na etapa de decisão: "Etapa 1 de 2" num pedido rejeitado contradizia o status (#173).
   return {
     nome: nomeDoNivel,
     totalEtapas: 2,
-    etapaAtualNumero: status === 'APROVADA' ? 2 : 1,
+    etapaAtualNumero: status === 'APROVADA' || status === 'REJEITADA' ? 2 : 1,
     etapaAtualNome: decisao.atual,
     etapas: [
       { numero: 1, nome: 'Submissão', papel: 'Solicitante', status: 'CONCLUIDA' },
@@ -230,7 +266,7 @@ export function fluxoDaAlcada(
   };
 }
 
-/** Converte os elos da trilha SHA-256 (US-07) em etapas da linha do tempo. */
+/** Converte os elos da trilha (US-07) em etapas da linha do tempo. */
 export function etapasDaTrilha(elos: readonly EloAuditoriaDto[]): ApprovalStep[] {
   return [...elos]
     .sort((a, b) => a.sequencia - b.sequencia)
@@ -239,7 +275,10 @@ export function etapasDaTrilha(elos: readonly EloAuditoriaDto[]): ApprovalStep[]
       return {
         numero: elo.sequencia,
         nome: evento.nome,
-        papel: elo.authorRole ?? 'Usuário',
+        // Quem cria é sempre o solicitante, mesmo quando o elo não traz o papel.
+        papel: rotuloDoPapel(
+          elo.authorRole ?? (elo.tipoEvento === 'CRIACAO_SOLICITACAO' ? 'SOLICITANTE' : undefined),
+        ),
         responsavelNome: elo.authorId,
         status: evento.status,
         dataHora: formatarDataHora(elo.timestampUtc),

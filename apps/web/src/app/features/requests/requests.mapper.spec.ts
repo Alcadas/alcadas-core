@@ -18,12 +18,25 @@ describe('requests.mapper', () => {
       titulo: 'Manutenção do aparelho de raio-x da unidade Centro',
       categoriaLabel: 'Serviços de Terceiros',
       centroCustoNome: 'Clínica Centro',
-      departamento: 'CC-CENTRO',
+      departamento: '',
       status: 'PENDENTE',
       statusLabel: 'Em análise',
       versao: 1,
       solicitante: { id: 'ana', nome: 'Você' },
     });
+  });
+
+  it('#180: mostra o departamento do centro de custo, nunca o código', () => {
+    const comDepartamento = {
+      ...contexto,
+      centrosDeCusto: [{ id: 'cc-clinica-centro', code: 'CC-CENTRO', nome: 'Clínica Centro', departamento: 'Operações' }],
+    };
+    expect(paraRequestItem(solicitacaoDaApi(), comDepartamento).departamento).toBe('Operações');
+    expect(paraRequestItem(solicitacaoDaApi(), contexto).departamento).not.toBe('CC-CENTRO');
+  });
+
+  it('#120: não inventa anexos que a API não enviou', () => {
+    expect(paraRequestItem(solicitacaoDaApi(), contexto).anexos).toEqual([]);
   });
 
   it('usa o id quando o centro de custo não foi carregado', () => {
@@ -54,6 +67,17 @@ describe('requests.mapper', () => {
     expect(fluxoDaAlcada(3200, 'EM_AJUSTE', []).nome).toContain('tetos não configurados');
   });
 
+  it.each([
+    ['PENDENTE', 1],
+    ['EM_AJUSTE', 1],
+    ['APROVADA', 2],
+    ['REJEITADA', 2],
+  ] as const)('#173: no fluxo de 2 etapas, %s fica na etapa %i', (status, etapa) => {
+    const fluxo = fluxoDaAlcada(3200, status, tetos);
+    expect(fluxo.etapaAtualNumero).toBe(etapa);
+    expect(fluxo.totalEtapas).toBe(2);
+  });
+
   it('US-07: converte os elos da trilha em etapas ordenadas, com o motivo como comentário', () => {
     const etapas = etapasDaTrilha([
       eloDaApi({ sequencia: 2, tipoEvento: 'REJEICAO', authorId: 'carlos', authorRole: 'APROVADOR_N2', payload: { motivo: 'Fora do orçamento' } }),
@@ -61,8 +85,10 @@ describe('requests.mapper', () => {
     ]);
 
     expect(etapas.map((e) => e.nome)).toEqual(['Solicitação criada', 'Rejeição']);
-    expect(etapas[1]).toMatchObject({ status: 'REJEITADA', papel: 'APROVADOR_N2', responsavelNome: 'carlos', comentario: 'Fora do orçamento' });
+    expect(etapas[1]).toMatchObject({ status: 'REJEITADA', papel: 'Gerência', responsavelNome: 'carlos', comentario: 'Fora do orçamento' });
     expect(etapas[0].dataHora).toBeTruthy();
+    // #180: papel pelo nome; a criação sem papel no elo aparece como do solicitante.
+    expect(etapas[0].papel).toBe('Solicitante');
   });
 
   it('usa o catálogo de categorias compartilhado com a API', () => {

@@ -2,10 +2,17 @@ import { HttpClient } from '@angular/common/http';
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { Observable, throwError } from 'rxjs';
 import {
+  DEPARTAMENTO_TODOS,
   FaixaRegraAlcada,
   MODELOS_REGRAS_ALCADA,
   ModeloRegraAlcada,
   QuorumRegra,
+  RespostasQuestionario,
+  ehDepartamentoTodos,
+  gerarFaixasDoQuestionario,
+  gerarNosDoQuestionario,
+  normalizarCategoriaFluxo,
+  normalizarDepartamentoFluxo,
 } from '@alcadas-core/models';
 import { AuthService } from '../../../core/auth/auth.service';
 import { APP_CONFIG } from '../../../core/config/app-config';
@@ -20,10 +27,15 @@ import {
 
 export const STORAGE_KEY_WORKFLOWS = 'alcadas.workflows.v1';
 
-export function lerWorkflowsDoStorage(): LimitRuleItem[] | null {
+export function chaveStorageWorkflows(tenantId?: string | null): string {
+  const limpo = (tenantId ?? '').trim();
+  return limpo ? `${STORAGE_KEY_WORKFLOWS}.${limpo}` : STORAGE_KEY_WORKFLOWS;
+}
+
+export function lerWorkflowsDoStorage(tenantId?: string | null): LimitRuleItem[] | null {
   if (typeof window === 'undefined' || typeof localStorage === 'undefined') return null;
   try {
-    const raw = localStorage.getItem(STORAGE_KEY_WORKFLOWS);
+    const raw = localStorage.getItem(chaveStorageWorkflows(tenantId));
     if (!raw) return null;
     const parsed = JSON.parse(raw);
     return Array.isArray(parsed) ? parsed : null;
@@ -32,10 +44,13 @@ export function lerWorkflowsDoStorage(): LimitRuleItem[] | null {
   }
 }
 
-export function salvarWorkflowsNoStorage(workflows: LimitRuleItem[]): void {
+export function salvarWorkflowsNoStorage(
+  workflows: LimitRuleItem[],
+  tenantId?: string | null,
+): void {
   if (typeof window === 'undefined' || typeof localStorage === 'undefined') return;
   try {
-    localStorage.setItem(STORAGE_KEY_WORKFLOWS, JSON.stringify(workflows));
+    localStorage.setItem(chaveStorageWorkflows(tenantId), JSON.stringify(workflows));
   } catch {
     // ignora se localStorage estiver inacessível
   }
@@ -218,17 +233,116 @@ export class LimitsService {
     },
   ]);
 
+  readonly persistError = signal<string | null>(null);
+
+  private currentTenantId(): string | null {
+    return this.authService?.currentUser?.()?.tenantId ?? null;
+  }
+
+  private customRulesCatalogPayload(): RuleTemplateItem[] {
+    return this.ruleTemplatesState().filter((r) => r.category === 'CUSTOM');
+  }
+
   addRuleTemplate(template: RuleTemplateItem): void {
-    this.ruleTemplatesState.update((list) => [template, ...list]);
+    const withId: RuleTemplateItem = {
+      ...template,
+      id: template.id || `rule-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+    };
+    this.ruleTemplatesState.update((list) => [withId, ...list]);
+    this.persistWorkflowsToBackend(this.customRulesCatalogPayload());
+  }
+
+  /**
+   * Atualiza uma regra reutilizável e propaga os novos parâmetros para todos os fluxos vinculados
+   * via `regraCatalogoId` (ou título original em nós legados), recalculando teto e etapas.
+   */
+  updateRuleTemplate(
+    originalTitle: string,
+    updated: RuleTemplateItem,
+  ): { updatedFlowsCount: number } {
+    const existing = this.ruleTemplatesState().find((t) => t.title === originalTitle);
+    const stableId = existing?.id || updated.id || originalTitle;
+    const mergedRule: RuleTemplateItem = { ...updated, id: stableId };
+
+    this.ruleTemplatesState.update((list) =>
+      list.map((t) => (t.title === originalTitle ? mergedRule : t)),
+    );
+
+    const matchKeys = new Set(
+      [stableId, existing?.id, originalTitle].filter((k): k is string => Boolean(k)),
+    );
+    let updatedFlowsCount = 0;
+
+    this.rulesState.update((workflows) =>
+      workflows.map((wf) => {
+        if (!Array.isArray(wf.nodes) || wf.nodes.length === 0) return wf;
+        let touched = false;
+
+        const nextNodes = wf.nodes.map((node) => {
+          const refId = node.config?.regraCatalogoId;
+          const matches =
+            (refId && matchKeys.has(refId)) ||
+            (node.type === mergedRule.type && node.title === originalTitle);
+          if (!matches) return node;
+
+          touched = true;
+          return {
+            ...node,
+            title: mergedRule.title,
+            subtitle: mergedRule.description,
+            tag: mergedRule.badge,
+            tagColor: mergedRule.badgeColor,
+            icon: mergedRule.icon,
+            config: {
+              ...node.config,
+              ...mergedRule.defaultConfig,
+              regraCatalogoId: stableId,
+            },
+          };
+        });
+
+        if (!touched) return wf;
+        updatedFlowsCount++;
+        return {
+          ...wf,
+          nodes: nextNodes,
+          ceilingAmount: calculateCeilingFromNodes(nextNodes) || wf.ceilingAmount,
+          steps: extractStepsFromNodes(nextNodes),
+        };
+      }),
+    );
+
+    this.persistWorkflowsToBackend(this.customRulesCatalogPayload());
+    return { updatedFlowsCount };
   }
 
   deleteRuleTemplate(title: string): void {
+    const target = this.ruleTemplatesState().find((t) => t.title === title);
     this.ruleTemplatesState.update((list) => list.filter((t) => t.title !== title));
+    this.persistWorkflowsToBackend(this.customRulesCatalogPayload());
+    if (target?.id && this.http && this.authService?.isAuthenticated?.()) {
+      this.http
+        .delete(`${this.apiBaseUrl}/organizacao/regras/${encodeURIComponent(target.id)}`)
+        .subscribe({ error: () => undefined });
+    }
+  }
+
+  countFlowsUsingRule(ruleTitle: string, ruleId?: string): number {
+    const norm = ruleTitle.trim().toLowerCase();
+    if (!norm && !ruleId) return 0;
+    return this.rulesState().filter((wf) =>
+      (wf.nodes ?? []).some(
+        (n) =>
+          (ruleId && n.config?.regraCatalogoId === ruleId) ||
+          n.config?.regraCatalogoId === ruleTitle ||
+          (norm && n.title.toLowerCase().includes(norm)),
+      ),
+    ).length;
   }
 
   // Lista central de regras de alçada (inicia com fluxos salvos em storage ou padrão e sincroniza do Firestore via API)
   private readonly rulesState = signal<LimitRuleItem[]>(
-    lerWorkflowsDoStorage() ?? this.getInitialSeedRules(),
+    lerWorkflowsDoStorage(this.currentTenantId()) ?? this.getInitialSeedRules(),
   );
 
   readonly allRules = this.rulesState.asReadonly();
@@ -320,7 +434,7 @@ export class LimitsService {
   constructor() {
     if (typeof window !== 'undefined') {
       window.addEventListener('storage', (event: StorageEvent) => {
-        if (event.key === STORAGE_KEY_WORKFLOWS && event.newValue) {
+        if (event.key === chaveStorageWorkflows(this.currentTenantId()) && event.newValue) {
           try {
             const parsed = JSON.parse(event.newValue);
             if (Array.isArray(parsed)) {
@@ -340,6 +454,7 @@ export class LimitsService {
    */
   loadFromBackend(onRulesCatalogLoaded?: (catalog: unknown[]) => void): void {
     if (!this.http || !this.authService?.isAuthenticated?.()) return;
+    const tenantId = this.currentTenantId();
     this.http
       .get<{ workflows?: LimitRuleItem[]; rulesCatalog?: unknown[] }>(
         `${this.apiBaseUrl}/organizacao/fluxos`,
@@ -347,16 +462,36 @@ export class LimitsService {
       .subscribe({
         next: (res) => {
           if (Array.isArray(res?.workflows)) {
-            const stored = lerWorkflowsDoStorage();
+            const stored = lerWorkflowsDoStorage(tenantId);
             if (res.workflows.length > 0) {
               this.rulesState.set(res.workflows);
-              salvarWorkflowsNoStorage(res.workflows);
+              salvarWorkflowsNoStorage(res.workflows, tenantId);
             } else if (stored && stored.length === 0) {
               this.rulesState.set([]);
             }
           }
-          if (onRulesCatalogLoaded && Array.isArray(res?.rulesCatalog)) {
-            onRulesCatalogLoaded(res.rulesCatalog);
+          if (Array.isArray(res?.rulesCatalog)) {
+            const customRemotas = res.rulesCatalog.filter(
+              (item): item is RuleTemplateItem =>
+                Boolean(item && typeof item === 'object' && 'title' in item && 'type' in item),
+            );
+            if (customRemotas.length > 0) {
+              this.ruleTemplatesState.update((atual) => {
+                const padroes = atual.filter((r) => r.category !== 'CUSTOM');
+                const vistos = new Set<string>();
+                const customUnicas: RuleTemplateItem[] = [];
+                for (const item of customRemotas) {
+                  const chave = (item.id || item.title).toLowerCase();
+                  if (vistos.has(chave)) continue;
+                  vistos.add(chave);
+                  customUnicas.push({ ...item, category: 'CUSTOM' });
+                }
+                return [...customUnicas, ...padroes];
+              });
+            }
+            if (onRulesCatalogLoaded) {
+              onRulesCatalogLoaded(res.rulesCatalog);
+            }
           }
         },
         error: () => undefined,
@@ -364,14 +499,24 @@ export class LimitsService {
   }
 
   persistWorkflowsToBackend(rulesCatalog?: unknown[]): void {
-    salvarWorkflowsNoStorage(this.rulesState());
+    const tenantId = this.currentTenantId();
+    salvarWorkflowsNoStorage(this.rulesState(), tenantId);
     if (!this.http || !this.authService?.isAuthenticated?.()) return;
+    this.persistError.set(null);
     this.http
       .put(`${this.apiBaseUrl}/organizacao/fluxos`, {
         workflows: this.rulesState(),
         ...(rulesCatalog ? { rulesCatalog } : {}),
       })
-      .subscribe({ error: () => undefined });
+      .subscribe({
+        error: (err: unknown) => {
+          const msg =
+            (err as { error?: { message?: string }; message?: string })?.error?.message ||
+            (err as { message?: string })?.message ||
+            'Não foi possível sincronizar os fluxos com o servidor.';
+          this.persistError.set(msg);
+        },
+      });
   }
 
   /**
@@ -420,7 +565,7 @@ export class LimitsService {
 
   deleteRule(id: string): void {
     this.rulesState.update((list) => list.filter((r) => r.id !== id));
-    salvarWorkflowsNoStorage(this.rulesState());
+    salvarWorkflowsNoStorage(this.rulesState(), this.currentTenantId());
     this.persistWorkflowsToBackend();
     if (this.http && this.authService?.isAuthenticated?.()) {
       this.http
@@ -465,6 +610,115 @@ export class LimitsService {
       this.persistWorkflowsToBackend();
     }
     return updated;
+  }
+
+  /**
+   * Verifica se já existe um fluxo ATIVO com a mesma categoria e o mesmo departamento.
+   */
+  hasActiveConflict(
+    categoria: string | null | undefined,
+    departamento: string | null | undefined,
+    ignoreRuleId?: string | null,
+  ): LimitRuleItem | null {
+    const catNorm = normalizarCategoriaFluxo(categoria);
+    const depNorm = normalizarDepartamentoFluxo(departamento);
+    if (!catNorm || !depNorm) return null;
+
+    return (
+      this.rulesState().find((rule) => {
+        if (rule.status !== 'ACTIVE') return false;
+        if (ignoreRuleId && rule.id === ignoreRuleId) return false;
+        return (
+          normalizarCategoriaFluxo(rule.category) === catNorm &&
+          normalizarDepartamentoFluxo(rule.department) === depNorm
+        );
+      }) ?? null
+    );
+  }
+
+  /**
+   * Alterna rapidamente um fluxo entre Ativo e Rascunho, bloqueando ativação em caso de conflito.
+   */
+  toggleRuleStatus(ruleId: string): { ok: boolean; error?: string; rule?: LimitRuleItem } {
+    const target = this.getRuleById(ruleId);
+    if (!target) {
+      return { ok: false, error: 'Fluxo não encontrado.' };
+    }
+
+    if (target.status === 'ACTIVE') {
+      const updated = this.updateRule(ruleId, {
+        status: 'DRAFT',
+        statusLabel: 'Rascunho',
+        currentStepLabel: 'Rascunho',
+      });
+      return { ok: true, rule: updated };
+    }
+
+    const conflict = this.hasActiveConflict(target.category, target.department, target.id);
+    if (conflict) {
+      return {
+        ok: false,
+        error: `Já existe um fluxo ativo ("${conflict.title}") para esta categoria e departamento. Desative-o antes de ativar "${target.title}".`,
+      };
+    }
+
+    const updated = this.updateRule(ruleId, {
+      status: 'ACTIVE',
+      statusLabel: 'Ativo',
+      currentStepLabel: 'Esteira Ativa',
+    });
+    return { ok: true, rule: updated };
+  }
+
+  /**
+   * Cria um fluxo completo (com nós e faixas gerados deterministicamente) a partir do questionário.
+   */
+  createFlowFromQuestionnaire(
+    respostas: RespostasQuestionario,
+    ativar = true,
+  ): LimitRuleItem {
+    const newId = `ALC-${Math.floor(1000 + Math.random() * 9000)}`;
+    const categoriaNorm = normalizarCategoriaFluxo(respostas.categoria) ?? respostas.categoria;
+    const departamento = ehDepartamentoTodos(respostas.departamento)
+      ? DEPARTAMENTO_TODOS
+      : respostas.departamento.trim();
+    const departamentoLabel = ehDepartamentoTodos(departamento)
+      ? 'Todos os Departamentos'
+      : departamento;
+
+    const nodes = gerarNosDoQuestionario(respostas, this.ruleTemplatesState());
+    const faixas = gerarFaixasDoQuestionario(respostas);
+    const steps = extractStepsFromNodes(nodes);
+    const ceiling = calculateCeilingFromNodes(nodes);
+    const status: LimitRuleStatus = ativar ? 'ACTIVE' : 'DRAFT';
+
+    const newRule: LimitRuleItem = {
+      id: newId,
+      title: respostas.nome.trim(),
+      department: departamento,
+      assignedTo: `Gestores de ${departamentoLabel}`,
+      employmentType: 'Despesas Corporativas',
+      locationOrCenter: departamentoLabel,
+      channelOrOrigin: 'Questionário de Alçada',
+      status,
+      statusLabel: status === 'ACTIVE' ? 'Ativo' : 'Rascunho',
+      ceilingAmount: ceiling,
+      quorumLabel: respostas.duplaAprovacao ? 'Quórum Duplo' : '1 Aprovador',
+      slaHours: respostas.temSla && respostas.slaHoras ? respostas.slaHoras : 24,
+      sodEnforced: respostas.antiFracionamento,
+      createdAt: 'Hoje',
+      accentColor: '#644EF3',
+      steps,
+      currentStepLabel: status === 'ACTIVE' ? 'Esteira Ativa' : 'Rascunho',
+      faixas,
+      nodes,
+      company: 'Todas as Unidades (Global)',
+      category: categoriaNorm,
+    };
+
+    this.rulesState.update((list) => [newRule, ...list]);
+    this.persistWorkflowsToBackend();
+    return newRule;
   }
 
   createRuleFromModelo(

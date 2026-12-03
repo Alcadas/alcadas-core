@@ -1,13 +1,14 @@
 import {
-  CATEGORIAS_SOLICITACAO,
   descreverOrigemFluxo,
-  normalizarCategoriaFluxo,
   FaixaRegraAlcada,
   OrigemFluxo,
   resolverFluxoPorCategoria,
   ModeloRegraAlcada,
   QuorumRegra,
   rotuloPapelAprovador,
+  construirNosDeFaixas,
+  aplicarFluxo,
+  formatarMoedaBRL,
 } from '@alcadas-core/models';
 import { LimitRuleItem, LimitStep, WorkflowNode } from '../limits.models';
 
@@ -23,184 +24,26 @@ export interface BuildWorkflowNodesOptions {
 
 /** Formata número em moeda brasileira BRL sem decimal quando inteiro ou com 2 decimais. */
 export function formatCurrencyBRL(value: number): string {
-  return value.toLocaleString('pt-BR', {
-    style: 'currency',
-    currency: 'BRL',
-    minimumFractionDigits: Number.isInteger(value) ? 0 : 2,
-    maximumFractionDigits: 2,
-  });
+  return formatarMoedaBRL(value);
 }
 
 /**
  * Constrói determinística e visualmente o pipeline sequencial de nós do fluxo
- * a partir das faixas de alçada definidas em um modelo pré-definido (#69).
- *
- * Estrutura da esteira:
- * 1. TRIGGER: Início / Gatilho de entrada com centro de custo e categoria
- * 2. RISK_CHECK: Triagem de Risco, segregação de funções (SoD) e anti-fracionamento
- * 3. Para cada faixa:
- *    - CONDITION_VALUE: Limite monetário (ex.: <= R$ 500, <= R$ 2.000, ou > R$ 2.000)
- *    - APPROVER: Instância com competência (ex.: Coordenação, Gerência, Diretoria, etc.),
- *      quórum configurado e exigência de parecer técnico se marcada.
- * 4. SLA_TIMER: Prazo máximo de resposta com escalonamento automático
- * 5. TERMINAL: Homologação e gravação do elo criptográfico SHA-256
+ * a partir das faixas de alçada, delegando para a lib compartilhada (`@alcadas-core/models`).
  */
 export function buildWorkflowNodesFromFaixas(
   faixas: readonly FaixaRegraAlcada[] | undefined,
   options?: BuildWorkflowNodesOptions,
 ): WorkflowNode[] {
-  const safeFaixas = Array.isArray(faixas) && faixas.length > 0 ? faixas : [];
-  const costCenter = options?.costCenter?.trim() || 'CC-Geral · Matriz';
-  const category = options?.category?.trim() || 'Despesas Corporativas';
-  const quorum = options?.quorum || 'Aprovador Único';
-  const slaHours = options?.slaHours && options.slaHours > 0 ? options.slaHours : 24;
-  const isNew = options?.initialIsNew ?? false;
-
-  const quorumType: 'UNICO' | 'DUPLO' | 'UNANIME' =
-    quorum === 'Quórum Duplo' || quorum === 'DUPLO'
-      ? 'DUPLO'
-      : quorum === 'Quórum Unânime' || quorum === 'UNANIME'
-        ? 'UNANIME'
-        : 'UNICO';
-
-  const quorumLabel =
-    quorumType === 'DUPLO' ? 'Quórum Duplo' : quorumType === 'UNANIME' ? 'Quórum Unânime' : '1 Assinatura';
-
-  const nodes: WorkflowNode[] = [];
-
-  // 1. TRIGGER
-  nodes.push({
-    id: 'node-trigger',
-    type: 'TRIGGER',
-    title: `Início: ${options?.ruleTitle || 'Solicitação de Alçada'}`,
-    subtitle: `Gatilho disparado para o centro de custo ${costCenter}`,
-    tag: `Categoria: ${CATEGORIAS_SOLICITACAO.find((c) => c.id === normalizarCategoriaFluxo(category))?.label ?? category}`,
-    tagColor: '#3B82F6',
-    icon: 'play_arrow',
-    isNew,
-    config: {
-      costCenter,
-      category,
-    },
+  return construirNosDeFaixas(faixas, {
+    ruleTitle: options?.ruleTitle,
+    costCenter: options?.costCenter,
+    category: options?.category,
+    quorum: options?.quorum,
+    slaHours: options?.slaHours,
+    initialIsNew: options?.initialIsNew,
+    faixas: options?.faixas,
   });
-
-  // 2. RISK_CHECK
-  nodes.push({
-    id: 'node-risk',
-    type: 'RISK_CHECK',
-    title: 'Triagem de Risco & Segregação (SoD)',
-    subtitle: 'Bloqueio estrito de autorrequisição e verificação anti-fracionamento em janela de 30 dias',
-    tag: 'Motor de Risco',
-    tagColor: '#EC4899',
-    icon: 'security',
-    isNew,
-    config: {
-      riskWindowDays: 30,
-      checkDuplicate: true,
-      checkSplit: true,
-    },
-  });
-
-  // 3. FAIXAS -> CONDITION_VALUE + APPROVER
-  safeFaixas.forEach((faixa, index) => {
-    const idx = index + 1;
-    const maxVal = typeof faixa.valorMaximo === 'number' && Number.isFinite(faixa.valorMaximo) ? faixa.valorMaximo : null;
-    const hasMax = maxVal !== null;
-    const minVal = typeof faixa.valorMinimo === 'number' ? faixa.valorMinimo : 0;
-    const papel = faixa.papelAprovador || 'GERENTE';
-    const papelLabel = rotuloPapelAprovador(papel);
-    const techApproval = !!faixa.aprovacaoTecnica;
-
-    const conditionTitle = hasMax
-      ? `Teto Faixa ${idx} (${formatCurrencyBRL(maxVal)})`
-      : `Alçada Faixa ${idx} (Acima de ${formatCurrencyBRL(minVal)})`;
-
-    const conditionSubtitle = hasMax
-      ? `Solicitações entre ${formatCurrencyBRL(minVal)} e ${formatCurrencyBRL(maxVal)}`
-      : `Solicitações superiores a ${formatCurrencyBRL(minVal)} sem limite máximo`;
-
-    const conditionTag = hasMax
-      ? `Valor <= ${formatCurrencyBRL(maxVal)}`
-      : `Valor > ${formatCurrencyBRL(minVal)}`;
-
-    // Condição de Valor
-    nodes.push({
-      id: `node-cond-${idx}`,
-      type: 'CONDITION_VALUE',
-      title: conditionTitle,
-      subtitle: conditionSubtitle,
-      tag: conditionTag,
-      tagColor: '#644EF3',
-      icon: 'calculate',
-      isNew,
-      config: {
-        operator: hasMax ? '<=' : '>',
-        valueMin: minVal,
-        valueMax: hasMax ? maxVal : undefined,
-        currency: 'BRL',
-      },
-    });
-
-    // Aprovador
-    const approverTitle = techApproval
-      ? `Aprovação: ${papelLabel} (+ Parecer Técnico de TI)`
-      : `Aprovação: ${papelLabel}`;
-
-    const approverSubtitle = techApproval
-      ? `Exige chancela técnica prévia de TI e assinatura do ${papelLabel}`
-      : `Deliberação obrigatória por ${papelLabel} com assinatura digital e segregação SoD`;
-
-    const approverTag = techApproval
-      ? `${quorumLabel} · ${papelLabel} + TI`
-      : `${quorumLabel} · ${papelLabel}`;
-
-    nodes.push({
-      id: `node-app-${idx}`,
-      type: 'APPROVER',
-      title: approverTitle,
-      subtitle: approverSubtitle,
-      tag: approverTag,
-      tagColor: '#10B981',
-      icon: techApproval ? 'verified_user' : quorumType === 'DUPLO' ? 'group' : 'person_check',
-      isNew,
-      config: {
-        approverRole: papel as WorkflowNode['config']['approverRole'],
-        quorum: quorumType,
-        enforceSod: true,
-      },
-    });
-  });
-
-  // 4. SLA_TIMER
-  nodes.push({
-    id: 'node-sla',
-    type: 'SLA_TIMER',
-    title: `SLA de Decisão: ${slaHours} Horas`,
-    subtitle: 'Caso expire o prazo limite, escalona automaticamente para o superior imediato',
-    tag: `Tempo Máx: ${slaHours}h`,
-    tagColor: '#F59E0B',
-    icon: 'schedule',
-    isNew,
-    config: {
-      slaHours,
-      escalateTo: 'SUPERIOR_DIRETO',
-    },
-  });
-
-  // 5. TERMINAL
-  nodes.push({
-    id: 'node-terminal',
-    type: 'TERMINAL',
-    title: 'Homologação & Trilha SHA-256',
-    subtitle: 'Gravação determinística do elo criptográfico e liberação da despesa',
-    tag: 'Concluído',
-    tagColor: '#059669',
-    icon: 'verified',
-    isNew,
-    config: {},
-  });
-
-  return nodes;
 }
 
 /** Constrói os nós da esteira diretamente a partir de um ModeloRegraAlcada. */
@@ -327,6 +170,12 @@ export interface ResultadoAvaliacaoFluxo {
   alertaRisco: string | null;
   tetoMaximo?: number;
   regraViolada?: string;
+  /** Total de passos da regra que atendeu o pedido; é o que a API usa para contar as etapas (#179). */
+  etapasDaRegra?: number;
+  /** Aprovadores reais resolvidos pelos nós do fluxo para o valor informado. */
+  aprovadoresNomes?: string[];
+  quorum?: 'UNICO' | 'DUPLO' | 'UNANIME';
+  slaHoras?: number | null;
   etapaAtualNumero: number;
   etapaAtualNome: string;
   etapas: {
@@ -372,19 +221,24 @@ export function avaliarSolicitacaoNoFluxo(
   if (!fluxo) {
     const ccNorm = (input.centroCustoId || '').toLowerCase();
     const deptNorm = (input.departamento || '').toLowerCase();
-    const resolucao = resolverFluxoPorCategoria(regrasDisponiveis, input.categoria, (r) => {
-      const matchCenter =
-        Boolean(ccNorm) &&
-        (r.locationOrCenter?.toLowerCase().includes(ccNorm) ||
-          r.nodes?.some(
-            (n) =>
-              n.type === 'TRIGGER' &&
-              typeof n.config?.costCenter === 'string' &&
-              n.config.costCenter.toLowerCase().includes(ccNorm),
-          ));
-      const matchDept = Boolean(deptNorm) && r.department?.toLowerCase().includes(deptNorm);
-      return Boolean(matchCenter || matchDept);
-    });
+    const resolucao = resolverFluxoPorCategoria(
+      regrasDisponiveis,
+      input.categoria,
+      (r) => {
+        const matchCenter =
+          Boolean(ccNorm) &&
+          (r.locationOrCenter?.toLowerCase().includes(ccNorm) ||
+            r.nodes?.some(
+              (n) =>
+                n.type === 'TRIGGER' &&
+                typeof n.config?.costCenter === 'string' &&
+                n.config.costCenter.toLowerCase().includes(ccNorm),
+            ));
+        const matchDept = Boolean(deptNorm) && r.department?.toLowerCase().includes(deptNorm);
+        return Boolean(matchCenter || matchDept);
+      },
+      input.departamento,
+    );
     fluxo = resolucao.fluxo ?? undefined;
     origemFluxo = resolucao.origem;
   }
@@ -393,37 +247,38 @@ export function avaliarSolicitacaoNoFluxo(
   const fluxoNome = fluxo?.title || 'Esteira padrão de alçadas';
   const origemLabel = descreverOrigemFluxo(origemFluxo, input.categoria);
 
-  // 2. Extrai o teto e regras de valor do fluxo
-  let tetoMaximo: number | undefined = undefined;
-  let regraNome = 'Teto de Governança Orçamentária';
-
-  if (fluxo?.nodes && fluxo.nodes.length > 0) {
-    const conditionNodes = fluxo.nodes.filter(
-      (n) =>
-        n.type === 'CONDITION_VALUE' &&
-        typeof n.config?.valueMax === 'number' &&
-        Number.isFinite(n.config.valueMax) &&
-        n.config.valueMax > 0,
-    );
-    if (conditionNodes.length > 0) {
-      const cond = conditionNodes[0];
-      tetoMaximo = cond.config.valueMax;
-      regraNome = cond.title || 'Teto de Valor';
-    }
-  }
+  // 2. Interpreta os nós do fluxo com a mesma regra da API (`aplicarFluxo`)
+  const aplicado = fluxo?.nodes?.length ? aplicarFluxo(fluxo.nodes, valor) : null;
+  let tetoMaximo: number | undefined = aplicado?.teto ?? undefined;
+  let regraNome = aplicado?.regraViolada || 'Teto de Governança Orçamentária';
 
   if (tetoMaximo === undefined && typeof fluxo?.ceilingAmount === 'number' && fluxo.ceilingAmount > 0) {
     tetoMaximo = fluxo.ceilingAmount;
   }
 
-  // Identifica o papel do aprovador a partir dos nós APPROVER do fluxo
-  const approverNode = fluxo?.nodes?.find((n) => n.type === 'APPROVER');
-  const papelAprovador = approverNode
-    ? approverNode.title.replace('Aprovação: ', '').trim()
-    : fluxo?.assignedTo || 'Gerente Responsável';
+  if (fluxo?.nodes?.length && !aplicado?.regraViolada) {
+    const cond = fluxo.nodes.find((n) => n.type === 'CONDITION_VALUE' && n.title);
+    if (cond?.title) {
+      regraNome = cond.title;
+    }
+  }
+
+  // Identifica o(s) aprovador(es) conforme a faixa do valor
+  const aprovadoresNomes =
+    aplicado && aplicado.aprovadores.length > 0
+      ? aplicado.aprovadores.map((p) => rotuloPapelAprovador(p))
+      : undefined;
+  const papelAprovador = aprovadoresNomes
+    ? aprovadoresNomes.join(' → ')
+    : (() => {
+        const approverNode = fluxo?.nodes?.find((n) => n.type === 'APPROVER');
+        return approverNode
+          ? approverNode.title.replace('Aprovação: ', '').trim()
+          : fluxo?.assignedTo || 'Gerente Responsável';
+      })();
 
   // 3. Validação das Regras Automáticas
-  const violouTeto = typeof tetoMaximo === 'number' && valor > tetoMaximo;
+  const violouTeto = Boolean(aplicado?.violouTeto) || (typeof tetoMaximo === 'number' && valor > tetoMaximo);
 
   if (violouTeto) {
     const tetoFormatado = formatCurrencyBRL(tetoMaximo!);
@@ -442,6 +297,10 @@ export function avaliarSolicitacaoNoFluxo(
       alertaRisco,
       tetoMaximo,
       regraViolada: regraNome,
+      etapasDaRegra: fluxo?.steps?.length,
+      aprovadoresNomes,
+      quorum: aplicado?.quorum,
+      slaHoras: aplicado?.slaHoras ?? null,
       etapaAtualNumero: 2,
       etapaAtualNome: 'Aguardando ajuste do solicitante',
       etapas: [
@@ -485,6 +344,10 @@ export function avaliarSolicitacaoNoFluxo(
     statusIcon: 'hourglass_top',
     alertaRisco: null,
     tetoMaximo,
+    etapasDaRegra: fluxo?.steps?.length,
+    aprovadoresNomes,
+    quorum: aplicado?.quorum,
+    slaHoras: aplicado?.slaHoras ?? null,
     etapaAtualNumero: 3,
     etapaAtualNome: 'Aguardando aprovador',
     etapas: [

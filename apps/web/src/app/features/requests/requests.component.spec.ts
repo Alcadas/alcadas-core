@@ -1,5 +1,8 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { registerLocaleData } from '@angular/common';
+import localePt from '@angular/common/locales/pt';
+import { DEFAULT_CURRENCY_CODE, LOCALE_ID } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ActivatedRoute, Router } from '@angular/router';
 import { SolicitacaoResponseDto } from '@alcadas-core/models';
@@ -9,7 +12,11 @@ import { APP_CONFIG } from '../../core/config/app-config';
 import { eloDaApi, solicitacaoDaApi, tetoDaApi } from '../../core/testing/api-fixtures';
 import { CONFIG_DE_TESTE } from '../../core/testing/test-config';
 import { RequestsComponent } from './requests.component';
+import { RequestItem } from './requests.models';
+import { LimitsService } from '../limits/services/limits.service';
 import { RequestsService } from './services/requests.service';
+
+registerLocaleData(localePt, 'pt-BR');
 
 const URL_LISTA = '/api/solicitacoes?page=1&limit=50';
 
@@ -52,6 +59,8 @@ describe('RequestsComponent', () => {
         provideHttpClient(),
         provideHttpClientTesting(),
         { provide: APP_CONFIG, useValue: CONFIG_DE_TESTE },
+        { provide: LOCALE_ID, useValue: 'pt-BR' },
+        { provide: DEFAULT_CURRENCY_CODE, useValue: 'BRL' },
         { provide: AuthService, useValue: { currentUser: () => usuario } },
         {
           provide: Router,
@@ -350,7 +359,7 @@ describe('RequestsComponent', () => {
     });
   });
 
-  describe('Formatação Monetária e Upload de Documentos Comprobatórios', () => {
+  describe('Formatação monetária e envio do formulário', () => {
     it('formata valor monetário com vírgula e pontos ao digitar', () => {
       iniciar();
       responderCarga();
@@ -369,29 +378,7 @@ describe('RequestsComponent', () => {
       expect(component.formValorDisplay()).toBe('');
     });
 
-    it('permite anexar e remover arquivos comprobatórios', () => {
-      iniciar();
-      responderCarga();
-
-      component.formAnexos.set([]);
-      const filePdf = new File(['dummy content'], 'Orcamento_Dell.pdf', { type: 'application/pdf' });
-      const fileImg = new File(['dummy content'], 'Foto_Material.png', { type: 'image/png' });
-
-      component.addFiles([filePdf, fileImg]);
-
-      expect(component.formAnexos()).toHaveLength(2);
-      expect(component.formAnexos()[0].nome).toBe('Orcamento_Dell.pdf');
-      expect(component.formAnexos()[0].icone).toBe('picture_as_pdf');
-      expect(component.formAnexos()[1].nome).toBe('Foto_Material.png');
-      expect(component.formAnexos()[1].icone).toBe('image');
-
-      // Remove o primeiro anexo
-      component.removeAnexo(0);
-      expect(component.formAnexos()).toHaveLength(1);
-      expect(component.formAnexos()[0].nome).toBe('Foto_Material.png');
-    });
-
-    it('submete nova solicitação incluindo documentos comprobatórios anexados', () => {
+    it('submete a nova solicitação só com o que a API recebe: sem prioridade nem anexos (CA-02.2)', () => {
       iniciar();
       responderCarga();
 
@@ -402,9 +389,6 @@ describe('RequestsComponent', () => {
       component.formCategoria.set('EQUIPAMENTOS');
       component.formValor.set(2500);
       component.formJustificativa.set('Necessário para equipe de arquitetura e design com alta precisão.');
-      component.formAnexos.set([
-        { nome: 'Cotacao_Monitores.pdf', tamanho: '1.5 MB', tipo: 'application/pdf', icone: 'picture_as_pdf' },
-      ]);
 
       component.submitNewRequest();
 
@@ -416,11 +400,125 @@ describe('RequestsComponent', () => {
           valor: 2500,
         }),
       );
+      expect(req.request.body).not.toHaveProperty('prioridade');
+      expect(req.request.body).not.toHaveProperty('anexos');
       req.flush(solicitacaoDaApi({ id: 'sol-nova-01', codigo: '#SOL-NOVA-01', valor: 2500, status: 'PENDENTE' }));
       http.expectOne('/api/solicitacoes/sol-nova-01/trilha').flush([]);
 
       expect(component.toastMessage()).toContain('#SOL-NOVA-01 criada e enviada');
       expect(component.isCreateModalOpen()).toBe(false);
+    });
+  });
+
+  describe('modal de criação simples (#179, CA-02.2)', () => {
+    // As regras de alçada ficam no localStorage; cada teste começa das regras de exemplo.
+    beforeEach(() => localStorage.clear());
+    afterEach(() => localStorage.clear());
+
+    function abrirModal(): HTMLElement {
+      iniciar();
+      responderCarga();
+      component.openCreateModal();
+      http.match('/api/centros-custo').forEach((r) => r.flush([]));
+      fixture.detectChanges();
+      return fixture.nativeElement as HTMLElement;
+    }
+
+    function digitarValor(centavos: string): void {
+      const campo = (fixture.nativeElement as HTMLElement).querySelector<HTMLInputElement>('#createValorInput');
+      campo!.value = centavos;
+      campo!.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+    }
+
+    it('abre sem anexo pré-carregado nem seletor de prioridade', () => {
+      const modal = abrirModal();
+
+      expect(modal.textContent).not.toContain('Cotacao_Orcamento_Fornecedor.pdf');
+      expect(modal.textContent).not.toContain('Documentos Comprobatórios');
+      expect(modal.querySelector('.priority-pill-selector')).toBeNull();
+      expect(modal.querySelector('[data-tour="solicitacao-documentos"]')).toBeNull();
+      expect(modal.querySelector('[data-tour="solicitacao-prioridade"]')).toBeNull();
+    });
+
+    it('usa linguagem simples: sem SoD, SHA-256 nem código de centro de custo', () => {
+      const modal = abrirModal();
+      const texto = modal.querySelector('.modal-card-create')!.textContent ?? '';
+
+      expect(texto).toContain('Por que este pedido é necessário?');
+      expect(texto).not.toContain('SoD');
+      expect(texto).not.toContain('SHA-256');
+      expect(texto).toContain('Clínica Centro');
+      expect(texto).not.toContain('CC-CENTRO');
+    });
+
+    it('só mostra o contador de caracteres quando o valor passa do limite da categoria', () => {
+      const modal = abrirModal();
+      component.formCategoria.set('SERVICOS_TERCEIROS');
+
+      digitarValor('90000'); // R$ 900,00: abaixo do limite base de R$ 1.000
+      expect(modal.querySelector('[data-testid="contador-justificativa"]')).toBeNull();
+
+      digitarValor('150000'); // R$ 1.500,00: acima do limite base
+      const contador = modal.querySelector('[data-testid="contador-justificativa"]');
+      expect(contador?.textContent).toContain('0 / mín. 30 caracteres');
+      expect(modal.querySelector('[data-testid="dica-justificativa-longa"]')?.textContent).toMatch(/R\$\s1\.000,00/);
+
+      component.formJustificativa.set('Contrato de manutenção do ar-condicionado');
+      fixture.detectChanges();
+      expect(modal.querySelector('[data-testid="contador-justificativa"]')?.textContent).toContain('/ mín. 30');
+      expect(modal.querySelector('[data-testid="contador-justificativa"]')?.classList).toContain('is-valid');
+    });
+
+    it('escreve o valor por extenso para conferir a máscara de centavos', () => {
+      const modal = abrirModal();
+      expect(modal.querySelector('[data-testid="valor-por-extenso"]')).toBeNull();
+
+      digitarValor('600000');
+      expect(modal.querySelector('[data-testid="valor-por-extenso"]')?.textContent).toContain('seis mil reais');
+    });
+
+    it.each([
+      ['50000', '1 aprovação', 'Coordenação'],
+      ['300000', '2 aprovações', 'Coordenação → Gerência'],
+      ['600000', '3 aprovações', 'Coordenação → Gerência → Diretoria / CFO'],
+    ])('sem regra na categoria, avisa pela faixa de valor: %s centavos → %s', (centavos, titulo, caminho) => {
+      const modal = abrirModal();
+      expect(modal.querySelector('[data-testid="pre-aviso-aprovacao"]')).toBeNull();
+
+      // Sem regra ativa para a categoria, a API usa a esteira padrão por faixa de valor.
+      const limites = TestBed.inject(LimitsService);
+      limites.allRules().forEach((regra) => limites.deleteRule(regra.id));
+      component.formCategoria.set('MATERIAL_ESCRITORIO');
+      digitarValor(centavos);
+
+      const aviso = modal.querySelector('[data-testid="pre-aviso-aprovacao"]');
+      expect(aviso?.textContent).toContain(titulo);
+      expect(aviso?.textContent).toContain(caminho);
+      expect(aviso?.classList).not.toContain('is-warning');
+    });
+
+    it('com regra na categoria com nós, exibe os aprovadores reais da faixa, como na API', () => {
+      const modal = abrirModal();
+      component.formCategoria.set('MATERIAL_ESCRITORIO');
+      digitarValor('5000'); // R$ 50,00
+
+      const aviso = modal.querySelector('[data-testid="pre-aviso-aprovacao"]');
+      expect(aviso?.textContent).toContain('1 aprovação');
+      expect(aviso?.textContent).toContain('Gerência');
+    });
+
+    it('acima do teto da regra, avisa que o pedido volta para ajuste', () => {
+      const modal = abrirModal();
+      TestBed.inject(LimitsService).updateRule('ALC-103', { ceilingAmount: 800, nodes: [] });
+      component.formCategoria.set('MATERIAL_ESCRITORIO');
+      digitarValor('90000'); // R$ 900,00
+
+      const aviso = modal.querySelector('[data-testid="pre-aviso-aprovacao"]');
+      expect(aviso?.classList).toContain('is-warning');
+      expect(aviso?.textContent).toContain('Valor acima do limite de R$');
+      expect(aviso?.textContent).toContain('800,00');
+      expect(aviso?.textContent).toContain('volta para você ajustar');
     });
   });
 
@@ -492,6 +590,345 @@ describe('RequestsComponent', () => {
       expect(component.filteredRequests()[0].status).toBe('PENDENTE');
       expect(component.filteredRequests()[0].valor).toBe(9000);
       expect(component.toastMessage()).toContain('atualizada e reenviada com sucesso');
+    });
+  });
+
+  describe('Visão Principal Kanban & Drag-and-Drop', () => {
+    beforeEach(() => {
+      iniciar();
+      responderCarga();
+    });
+
+    const criarDragEvent = (id: string): DragEvent =>
+      ({
+        preventDefault: jest.fn(),
+        dataTransfer: {
+          effectAllowed: 'move',
+          dropEffect: 'move',
+          setData: jest.fn(),
+          getData: () => id,
+        },
+      }) as unknown as DragEvent;
+
+    it('inicia na visão em tabela por padrão para acompanhamento do solicitante e permite alternar para kanban', () => {
+      expect(component.viewMode()).toBe('table');
+      expect((fixture.nativeElement as HTMLElement).querySelector('.requests-table')).toBeTruthy();
+
+      component.setViewMode('kanban');
+      fixture.detectChanges();
+      expect(component.viewMode()).toBe('kanban');
+      const groups = component.kanbanGroups();
+      expect(groups.PENDENTE.map((r) => r.id)).toEqual(['sol-001']);
+      expect(groups.APROVADA.map((r) => r.id)).toEqual(['sol-002']);
+      expect(groups.EM_AJUSTE.map((r) => r.id)).toEqual(['sol-003']);
+      expect(groups.REJEITADA).toEqual([]);
+    });
+
+    it('abre o modal de confirmação ao arrastar para Em Ajustes e exige motivo mínimo de 10 caracteres', () => {
+      const pendente = component.kanbanGroups().PENDENTE[0];
+      component.onDragStart(criarDragEvent(pendente.id), pendente);
+      component.onDropOnColumn(criarDragEvent(pendente.id), 'EM_AJUSTE');
+      fixture.detectChanges();
+
+      expect(component.isKanbanDecisionModalOpen()).toBe(true);
+      expect(component.kanbanDecisionAction()).toBe('ajuste');
+
+      // Tenta confirmar sem motivo suficiente
+      component.kanbanDecisionMotivo.set('Curto');
+      component.confirmKanbanDecision();
+      expect(component.kanbanDecisionError()).toContain('pelo menos 10 caracteres');
+
+      // Confirma com motivo válido
+      component.kanbanDecisionMotivo.set('Favor anexar duas cotações comparativas atualizadas.');
+      component.confirmKanbanDecision();
+
+      const req = http.expectOne('/api/solicitacoes/sol-001/ajuste');
+      expect(req.request.method).toBe('POST');
+      expect(req.request.body).toMatchObject({
+        motivo: 'Favor anexar duas cotações comparativas atualizadas.',
+      });
+      req.flush(
+        solicitacaoDaApi({ id: 'sol-001', solicitanteId: 'ana', status: 'EM_AJUSTE', versao: 2 }),
+      );
+
+      expect(component.isKanbanDecisionModalOpen()).toBe(false);
+      expect(component.kanbanGroups().EM_AJUSTE.some((r) => r.id === 'sol-001')).toBe(true);
+    });
+
+    it('abre o modal de confirmação ao arrastar para Recusadas (Reprovado/Negado) e registra na API', () => {
+      const pendente = component.kanbanGroups().PENDENTE[0];
+      component.onDragStart(criarDragEvent(pendente.id), pendente);
+      component.onDropOnColumn(criarDragEvent(pendente.id), 'REJEITADA');
+      fixture.detectChanges();
+
+      expect(component.isKanbanDecisionModalOpen()).toBe(true);
+      expect(component.kanbanDecisionAction()).toBe('rejeitar');
+
+      component.kanbanDecisionMotivo.set('Despesa fora do orçamento aprovado do trimestre.');
+      component.confirmKanbanDecision();
+
+      const req = http.expectOne('/api/solicitacoes/sol-001/rejeitar');
+      expect(req.request.method).toBe('POST');
+      req.flush(
+        solicitacaoDaApi({ id: 'sol-001', solicitanteId: 'ana', status: 'REJEITADA', versao: 2 }),
+      );
+
+      expect(component.isKanbanDecisionModalOpen()).toBe(false);
+      expect(component.kanbanGroups().REJEITADA.some((r) => r.id === 'sol-001')).toBe(true);
+    });
+
+    it('abre o modal de confirmação ao arrastar para Aprovadas e aprova na API', () => {
+      const pendente = component.kanbanGroups().PENDENTE[0];
+      component.onDragStart(criarDragEvent(pendente.id), pendente);
+      component.onDropOnColumn(criarDragEvent(pendente.id), 'APROVADA');
+      fixture.detectChanges();
+
+      expect(component.isKanbanDecisionModalOpen()).toBe(true);
+      expect(component.kanbanDecisionAction()).toBe('aprovar');
+
+      component.confirmKanbanDecision();
+
+      const req = http.expectOne('/api/solicitacoes/sol-001/aprovar');
+      expect(req.request.method).toBe('POST');
+      req.flush(
+        solicitacaoDaApi({ id: 'sol-001', solicitanteId: 'ana', status: 'APROVADA', versao: 2 }),
+      );
+
+      expect(component.isKanbanDecisionModalOpen()).toBe(false);
+      expect(component.kanbanGroups().APROVADA.some((r) => r.id === 'sol-001')).toBe(true);
+    });
+
+    it('bloqueia movimentação via drag-and-drop para solicitante sem permissão de aprovação (SoD)', () => {
+      usuario = { id: 'ana', email: 'ana@startop.test', role: 'SOLICITANTE', tenantId: 'startop' };
+      const pendente = component.kanbanGroups().PENDENTE[0];
+
+      component.onDragStart(criarDragEvent(pendente.id), pendente);
+      component.onDropOnColumn(criarDragEvent(pendente.id), 'APROVADA');
+
+      expect(component.isKanbanDecisionModalOpen()).toBe(false);
+      expect(component.toastType()).toBe('warning');
+      expect(component.toastMessage()).toContain('SoD');
+    });
+  });
+
+  describe('modal de detalhes (#120)', () => {
+    let writeText: jest.Mock;
+
+    beforeEach(() => {
+      iniciar();
+      responderCarga();
+      writeText = jest.fn().mockResolvedValue(undefined);
+      Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    });
+
+    function abrir(): RequestItem {
+      const item = component.filteredRequests()[0];
+      component.openDetailDrawer(item);
+      http.expectOne(`/api/solicitacoes/${item.id}/trilha`).flush([]);
+      fixture.detectChanges();
+      return item;
+    }
+
+    it('#120: abre como dialog com o código da solicitação no título', () => {
+      const item = abrir();
+      const dialogo: HTMLElement = fixture.nativeElement.querySelector('[role="dialog"]');
+      const titulo = document.getElementById(dialogo.getAttribute('aria-labelledby')!);
+      expect(titulo?.textContent).toContain(item.codigo);
+    });
+
+    it('#120: copia o código e avisa no botão', async () => {
+      const item = abrir();
+      await component.copiarCodigo(item.codigo);
+      expect(writeText).toHaveBeenCalledWith(item.codigo);
+      expect(component.codigoCopiado()).toBe('ok');
+    });
+
+    it('#120: avisa quando o navegador não deixa copiar', async () => {
+      writeText.mockRejectedValue(new Error('negado'));
+      const item = abrir();
+      await component.copiarCodigo(item.codigo);
+      expect(component.codigoCopiado()).toBe('erro');
+    });
+  });
+
+  describe('pedido devolvido para ajuste (#180, US-11)', () => {
+    function abrirComTrilha(id: string, elos: ReturnType<typeof eloDaApi>[]): void {
+      const item = TestBed.inject(RequestsService).getRequestById(id)!;
+      component.openDetailDrawer(item);
+      http.expectOne(`/api/solicitacoes/${id}/trilha`).flush(elos);
+      fixture.detectChanges();
+    }
+
+    function banner(): HTMLElement | null {
+      return fixture.nativeElement.querySelector('[data-testid="banner-ajuste"]');
+    }
+
+    const pedidoDeAjuste = eloDaApi({
+      sequencia: 2,
+      tipoEvento: 'PEDIDO_AJUSTE',
+      authorId: 'carlos',
+      authorRole: 'APROVADOR_N2',
+      payload: { motivo: 'Anexar os três orçamentos comparativos' },
+    });
+
+    it('CA-12.3: o autor vê o motivo do aprovador no topo e "Corrigir pedido" abre a edição', () => {
+      usuario = { id: 'ana', email: 'ana@startop.test', role: 'SOLICITANTE', tenantId: 'startop' };
+      iniciar();
+      responderCarga();
+      abrirComTrilha('sol-003', [eloDaApi({ sequencia: 1 }), pedidoDeAjuste]);
+
+      expect(banner()?.textContent).toContain('O que precisa ser corrigido');
+      expect(banner()?.textContent).toContain('Anexar os três orçamentos comparativos');
+      expect(banner()?.textContent).toContain('Pedido por Gerência');
+      expect(texto()).not.toContain('APROVADOR_N2');
+
+      banner()!.querySelector<HTMLButtonElement>('.btn-adjust-fix')!.click();
+      fixture.detectChanges();
+      expect(component.isEditModalOpen()).toBe(true);
+      expect(component.editingRequest()?.id).toBe('sol-003');
+    });
+
+    it('CA-12.3: quem não é o autor vê o motivo, mas não o botão de corrigir', () => {
+      iniciar();
+      responderCarga();
+      abrirComTrilha('sol-003', [eloDaApi({ sequencia: 1 }), pedidoDeAjuste]);
+
+      expect(banner()?.textContent).toContain('Anexar os três orçamentos comparativos');
+      expect(banner()?.querySelector('.btn-adjust-fix')).toBeNull();
+    });
+
+    it('sem pedido de ajuste na trilha, usa o alerta gravado pela API (teto excedido)', () => {
+      usuario = { id: 'ana', email: 'ana@startop.test', role: 'SOLICITANTE', tenantId: 'startop' };
+      iniciar();
+      responderCarga([
+        solicitacaoDaApi({
+          id: 'sol-teto',
+          solicitanteId: 'ana',
+          status: 'EM_AJUSTE',
+          alertaRisco: 'Teto de alçada excedido para o fluxo X.',
+        }),
+      ]);
+      abrirComTrilha('sol-teto', [eloDaApi({ sequencia: 1 })]);
+
+      expect(banner()?.textContent).toContain('Teto de alçada excedido para o fluxo X.');
+      expect(banner()?.textContent).not.toContain('Pedido por');
+    });
+
+    it('pedido que não está em ajuste não mostra o banner, e o histórico fala sem jargão', () => {
+      iniciar();
+      responderCarga();
+      abrirComTrilha('sol-001', [eloDaApi({ sequencia: 1 })]);
+
+      expect(banner()).toBeNull();
+      expect(texto()).toContain('Histórico do pedido');
+      expect(texto()).not.toContain('SHA-256');
+    });
+  });
+
+  describe('cancelamento pelo autor (T06 / #120)', () => {
+    function abrirPorId(id: string): RequestItem {
+      const item = TestBed.inject(RequestsService).getRequestById(id)!;
+      component.openDetailDrawer(item);
+      http.expectOne(`/api/solicitacoes/${id}/trilha`).flush([]);
+      fixture.detectChanges();
+      return item;
+    }
+
+    function botaoCancelar(): HTMLButtonElement | null {
+      return fixture.nativeElement.querySelector('.btn-drawer-danger-outline');
+    }
+
+    it('autor de uma solicitação EM_AJUSTE confirma e ela vira REJEITADA', () => {
+      usuario = { id: 'ana', email: 'ana@startop.test', role: 'SOLICITANTE', tenantId: 'startop' };
+      iniciar();
+      responderCarga();
+      const item = abrirPorId('sol-003');
+
+      botaoCancelar()!.click();
+      fixture.detectChanges();
+      expect(texto()).toContain(`Cancelar a solicitação ${item.codigo}?`);
+      expect(texto()).toContain('Nada é apagado');
+
+      component.cancelMotivo.set('Compra não é mais necessária');
+      component.confirmCancel();
+      const req = http.expectOne('/api/solicitacoes/sol-003/cancelar');
+      expect(req.request.method).toBe('POST');
+      expect(req.request.body).toEqual({ versao: item.versao, motivo: 'Compra não é mais necessária' });
+      req.flush({ ...solicitacoes[2], status: 'REJEITADA', versao: item.versao + 1, decididoPorId: 'ana' });
+      http.expectOne('/api/solicitacoes/sol-003/trilha').flush([]);
+      fixture.detectChanges();
+
+      expect(component.selectedRequest()?.status).toBe('REJEITADA');
+      expect(component.isCancelConfirmOpen()).toBe(false);
+      expect(botaoCancelar()).toBeNull();
+      // #173: o card do fluxo não fica "em andamento" depois de a solicitação terminar.
+      expect(texto()).toContain('Fluxo Encerrado');
+      expect(texto()).not.toContain('Fluxo em Andamento');
+    });
+
+    it('não mostra o botão para solicitação PENDENTE nem para quem não é o autor', () => {
+      usuario = { id: 'ana', email: 'ana@startop.test', role: 'SOLICITANTE', tenantId: 'startop' };
+      iniciar();
+      responderCarga();
+      abrirPorId('sol-001');
+      expect(component.canCancelSelected()).toBe(false);
+      expect(botaoCancelar()).toBeNull();
+
+      usuario = { id: 'carlos', email: 'gerente@startop.test', role: 'APROVADOR_N2', tenantId: 'startop' };
+      abrirPorId('sol-003');
+      expect(component.canCancelSelected()).toBe(false);
+      expect(botaoCancelar()).toBeNull();
+    });
+
+    it('erro da API aparece na confirmação, que continua aberta', () => {
+      usuario = { id: 'ana', email: 'ana@startop.test', role: 'SOLICITANTE', tenantId: 'startop' };
+      iniciar();
+      responderCarga();
+      abrirPorId('sol-003');
+      component.askCancel();
+      component.confirmCancel();
+      http
+        .expectOne('/api/solicitacoes/sol-003/cancelar')
+        .flush({ message: 'Conflito de versão.' }, { status: 409, statusText: 'Conflict' });
+      fixture.detectChanges();
+
+      expect(component.isCancelConfirmOpen()).toBe(true);
+      expect(component.cancelError()).toBeTruthy();
+      expect(component.selectedRequest()?.status).toBe('EM_AJUSTE');
+    });
+  });
+
+  describe('Exportação CSV real e links cruzados', () => {
+    it('gera download CSV com BOM UTF-8 das solicitações filtradas e exibe toast de sucesso', () => {
+      iniciar();
+      responderCarga();
+
+      const origCreate = URL.createObjectURL;
+      const origRevoke = URL.revokeObjectURL;
+      const createSpy = jest.fn().mockReturnValue('blob:csv-mock');
+      const revokeSpy = jest.fn();
+      URL.createObjectURL = createSpy;
+      URL.revokeObjectURL = revokeSpy;
+      const clickSpy = jest.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
+
+      try {
+        component.exportarCsv();
+        expect(createSpy).toHaveBeenCalledTimes(1);
+        expect(clickSpy).toHaveBeenCalledTimes(1);
+        expect(revokeSpy).toHaveBeenCalledWith('blob:csv-mock');
+        expect(component.toastMessage()).toContain('exportada');
+      } finally {
+        URL.createObjectURL = origCreate;
+        URL.revokeObjectURL = origRevoke;
+        clickSpy.mockRestore();
+      }
+    });
+
+    it('exibe aviso quando não há solicitações visíveis para exportar', () => {
+      iniciar();
+      responderCarga([]);
+      component.exportarCsv();
+      expect(component.toastMessage()).toContain('Nenhuma solicitação visível');
     });
   });
 });

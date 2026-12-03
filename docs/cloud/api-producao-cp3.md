@@ -26,15 +26,15 @@ Qualquer outra origem fica sem `Access-Control-Allow-Origin`. Em produção `loc
 
 | Variável | Exemplo | Para quê |
 | :--- | :--- | :--- |
-| `WEB_URL` | `https://alcadas-app.web.app` | Origem oficial do frontend |
-| `FIREBASE_HOSTING_SITE` | `alcadas-app` | Site cujos canais de preview são aceitos |
+| `WEB_URL` | `https://alcadas-producao-f40ec.web.app` | Origem oficial do frontend |
+| `FIREBASE_HOSTING_SITE` | `alcadas-producao-f40ec` | Site cujos canais de preview são aceitos |
 
 ```bash
-curl -i -H "Origin: https://site-qualquer.com" https://<api>.onrender.com/api/healthz
+curl -i -H "Origin: https://site-qualquer.com" https://alcadas-core.onrender.com/api/healthz
 # sem o cabeçalho Access-Control-Allow-Origin
 
-curl -i -H "Origin: https://alcadas-app--pr12-abc123.web.app" https://<api>.onrender.com/api/healthz
-# Access-Control-Allow-Origin: https://alcadas-app--pr12-abc123.web.app
+curl -i -H "Origin: https://alcadas-producao-f40ec--pr-48-abc123.web.app" https://alcadas-core.onrender.com/api/healthz
+# Access-Control-Allow-Origin: https://alcadas-producao-f40ec--pr-48-abc123.web.app
 ```
 
 ---
@@ -78,7 +78,7 @@ credencial válida. Nesse caso `/api/healthz` responde 200 (processo vivo) e `/a
 até a credencial ser corrigida.
 
 ```bash
-curl -i https://<api>.onrender.com/api/readyz
+curl -i https://alcadas-core.onrender.com/api/readyz
 # 200 {"status":"ok","firestore":"ok"}
 # 503 {"statusCode":503,"error":"NAO_PRONTO","message":"Firestore indisponível.", ...}
 ```
@@ -140,6 +140,37 @@ e `createdAt` são sempre os já gravados pela plataforma.
 O papel vem exclusivamente das claims do token verificado; cabeçalhos como `x-user-role` são ignorados.
 
 ```bash
-curl -i https://<api>.onrender.com/api/saas/tenants                                   # 401
-curl -i -H "Authorization: Bearer <token de colaborador>" https://<api>.onrender.com/api/saas/tenants   # 403
+curl -i https://alcadas-core.onrender.com/api/saas/tenants                                   # 401
+curl -i -H "Authorization: Bearer <token de colaborador>" https://alcadas-core.onrender.com/api/saas/tenants   # 403
 ```
+
+---
+## Smoke test da URL publicada (Gate do Checkpoint 3)
+
+[`scripts/smoke-test.sh`](../../scripts/smoke-test.sh) confere a produção em poucas chamadas:
+
+| # | Checagem | Esperado |
+| :--- | :--- | :--- |
+| 1 | `GET /api/healthz` (até 2 tentativas de 90 s, por causa da hibernação do Render) | 200 `status: ok` |
+| 2 | `GET /api/readyz` | 200 `firestore: ok` |
+| 3 | `GET /api/solicitacoes` sem token | 401 |
+| 4 | Login no Firebase Auth (`accounts:signInWithPassword`), como o frontend faz | `idToken` |
+| 5 | `GET /api/solicitacoes?limit=1` com o token | 200 |
+| 6 | Frontend publicado e `Access-Control-Allow-Origin` para ele (só com `SMOKE_WEB_URL`) | 200 / origem liberada |
+
+```bash
+export SMOKE_API_URL=https://alcadas-core.onrender.com/api
+export SMOKE_WEB_URL=https://alcadas-producao-f40ec.web.app
+export SMOKE_EMAIL=<usuário de teste do seed>
+export SMOKE_PASSWORD='<senha>'
+bash scripts/smoke-test.sh
+```
+
+- No Windows, rode pelo **Git Bash**.
+- A chave Web do Firebase é lida de `$SMOKE_WEB_URL/__/firebase/init.json`, do mesmo jeito que o
+  frontend faz. Para usar outra chave, defina `FIREBASE_API_KEY`.
+- Sai com código `0` só se todas as checagens passarem. Quando uma falha, o script mostra o
+  `X-Request-Id` para você procurar nos logs do Render.
+- **Cota:** só leituras, sem laços. São no máximo ~3 leituras do Firestore por execução.
+- Senha e token não aparecem na saída nem na linha de comando do `curl`. Use um dos usuários do
+  seed de produção, de preferência o Solicitante.

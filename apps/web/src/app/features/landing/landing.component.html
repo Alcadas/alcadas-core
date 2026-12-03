@@ -1,0 +1,243 @@
+<div class="landing-page">
+  <!-- 1. Navbar Flutuante (estilo pílula centralizada) -->
+  <header class="landing-nav-wrap">
+    <nav class="landing-navbar" aria-label="Navegação principal do produto">
+      <div class="nav-brand">
+        <img src="/alcadas.png" alt="Alçadas" class="brand-icon" />
+        <span class="brand-name">Alçadas</span>
+      </div>
+
+      <div class="nav-links">
+        <button type="button" class="nav-link-btn" (click)="scrollToSection('funcionalidades')">
+          Funcionalidades
+        </button>
+        <button type="button" class="nav-link-btn" (click)="scrollToSection('como-funciona')">
+          Como Funciona
+        </button>
+        <button type="button" class="nav-link-btn" (click)="scrollToSection('sobre-projeto')">
+          Sobre o Projeto
+        </button>
+      </div>
+
+      <button type="button" class="btn-nav-cta" (click)="goToSystem()">
+        <span>Ir para o Sistema</span>
+        <span class="material-symbols-rounded">chevron_right</span>
+      </button>
+    </nav>
+  </header>
+
+  <!-- 2. Hero Section com Fluxo Animado de Cubos (Cinzas/Amarelos -> Motor Central -> Verdes/Vermelhos) -->
+  <section class="hero-section">
+    <!-- Camada SVG + Cubos em Movimento (Entrada à esquerda -> Centro -> Saída à direita) -->
+    <div class="flow-stage" aria-hidden="true">
+      <svg class="flow-lines-svg" viewBox="0 0 1440 520" preserveAspectRatio="none">
+        <!-- Linhas convergentes da esquerda (Solicitações entrando no fluxo) -->
+        <path class="flow-path path-in" d="M -20 90 C 260 90, 440 245, 720 260" />
+        <path class="flow-path path-in" d="M -20 175 C 240 175, 430 250, 720 260" />
+        <path class="flow-path path-in" d="M -20 260 C 250 260, 460 260, 720 260" />
+        <path class="flow-path path-in" d="M -20 345 C 240 345, 430 270, 720 260" />
+        <path class="flow-path path-in" d="M -20 430 C 260 430, 440 275, 720 260" />
+
+        <!-- Linhas divergentes da direita (Aprovadas em verde / Recusadas em vermelho) -->
+        <path class="flow-path path-out-green" d="M 720 260 C 1000 245, 1180 95, 1460 95" />
+        <path class="flow-path path-out-green" d="M 720 260 C 1000 252, 1180 185, 1460 185" />
+        <path class="flow-path path-out-red" d="M 720 260 C 1000 268, 1180 335, 1460 335" />
+        <path class="flow-path path-out-red" d="M 720 260 C 1000 275, 1180 425, 1460 425" />
+      </svg>
+
+      <!-- Cubos Cinzas (Novas Solicitações) -->
+      <div class="cube cube-gray cube-in-1" title="Solicitação Criada">
+        <span class="material-symbols-rounded">receipt_long</span>
+      </div>
+      <div class="cube cube-gray cube-in-2" title="Solicitação Criada">
+        <span class="material-symbols-rounded">description</span>
+      </div>
+      <div class="cube cube-gray cube-in-3" title="Solicitação Criada">
+        <span class="material-symbols-rounded">inventory_2</span>
+      </div>
+
+      <!-- Cubos Amarelos (Em Análise / Validação de Regras) -->
+      <div class="cube cube-amber cube-in-4" title="Em Análise na Alçada">
+        <span class="material-symbols-rounded">hourglass_top</span>
+      </div>
+      <div class="cube cube-amber cube-in-5" title="Em Validação">
+        <span class="material-symbols-rounded">rule</span>
+      </div>
+      <div class="cube cube-amber cube-in-6" title="Aguardando Gestor">
+        <span class="material-symbols-rounded">pending_actions</span>
+      </div>
+
+      <!-- Cubos Verdes (Solicitações Aprovadas saindo à direita) -->
+      <div class="cube cube-green cube-out-1" title="Aprovada">
+        <span class="material-symbols-rounded">check</span>
+      </div>
+      <div class="cube cube-green cube-out-2" title="Assinada & Liberada">
+        <span class="material-symbols-rounded">verified</span>
+      </div>
+      <div class="cube cube-green cube-out-3" title="Aprovada">
+        <span class="material-symbols-rounded">done_all</span>
+      </div>
+
+      <!-- Cubos Vermelhos (Recusadas / Bloqueadas pelo Motor) -->
+      <div class="cube cube-red cube-out-4" title="Recusada / Fora do Teto">
+        <span class="material-symbols-rounded">close</span>
+      </div>
+      <div class="cube cube-red cube-out-5" title="Bloqueada">
+        <span class="material-symbols-rounded">block</span>
+      </div>
+    </div>
+
+    <!-- Conteúdo Central do Hero -->
+    <div class="hero-content">
+      <div class="hero-badge">
+        <span class="material-symbols-rounded badge-bolt">bolt</span>
+        <span>Governança Corporativa &amp; Trilha SHA-256</span>
+      </div>
+
+      <h1 class="hero-title">
+        <span class="title-highlight">Alçadas Inteligentes</span> para<br />
+        Decisões Corporativas
+      </h1>
+
+      <p class="hero-subtitle">
+        Centralize solicitações de compra, automatize fluxos de aprovação por departamento e garanta auditoria criptográfica do pedido até a assinatura final.
+      </p>
+
+      <div class="hero-actions">
+        <button type="button" class="btn-hero-primary" (click)="goToSystem()">
+          <span>Ir para o Sistema</span>
+          <span class="material-symbols-rounded">chevron_right</span>
+        </button>
+
+        <button type="button" class="btn-hero-secondary" (click)="scrollToSection('como-funciona')">
+          <span>Ver como o fluxo funciona</span>
+          <span class="material-symbols-rounded">arrow_forward</span>
+        </button>
+      </div>
+
+      <!-- Legenda do Movimento dos Cubos -->
+      <div class="flow-legend">
+        <span class="legend-item">
+          <span class="legend-cube gray"></span>
+          <span>Criadas</span>
+        </span>
+        <span class="legend-arrow">→</span>
+        <span class="legend-item">
+          <span class="legend-cube amber"></span>
+          <span>Em Fluxo / Alçada</span>
+        </span>
+        <span class="legend-arrow">→</span>
+        <span class="legend-item">
+          <span class="legend-cube green"></span>
+          <span>Aprovadas</span>
+        </span>
+        <span class="legend-sep">/</span>
+        <span class="legend-item">
+          <span class="legend-cube red"></span>
+          <span>Recusadas</span>
+        </span>
+      </div>
+    </div>
+
+    <!-- Faixa de Pilares (inspirada na barra inferior da referência) -->
+    <div class="trust-strip">
+      <p class="trust-caption">Construído com arquitetura corporativa de ponta a ponta</p>
+      <div class="trust-logos">
+        <span class="trust-pill">
+          <span class="material-symbols-rounded">verified_user</span>
+          Segregação de Funções (SoD)
+        </span>
+        <span class="trust-pill">
+          <span class="material-symbols-rounded">enhanced_encryption</span>
+          Auditoria SHA-256
+        </span>
+        <span class="trust-pill">
+          <span class="material-symbols-rounded">account_tree</span>
+          Fluxos Configuráveis
+        </span>
+        <span class="trust-pill">
+          <span class="material-symbols-rounded">domain</span>
+          Isolamento Multi-Tenant
+        </span>
+      </div>
+    </div>
+  </section>
+
+  <!-- 3. Como Funciona o Fluxo -->
+  <section id="como-funciona" class="section-block how-it-works">
+    <div class="section-header">
+      <span class="section-eyebrow">Fluxo Automatizado</span>
+      <h2 class="section-title">Da solicitação à aprovação sem gargalos</h2>
+      <p class="section-desc">
+        Cada pedido percorre regras automáticas de orçamento antes de chegar ao aprovador competente.
+      </p>
+    </div>
+
+    <div class="steps-grid">
+      <div class="step-card">
+        <div class="step-cube gray-step">1</div>
+        <h3>Solicitação Padronizada</h3>
+        <p>O colaborador preenche valor, centro de custo, justificativa e anexa orçamentos via drag &amp; drop.</p>
+      </div>
+      <div class="step-card">
+        <div class="step-cube amber-step">2</div>
+        <h3>Validação no Motor de Regras</h3>
+        <p>O fluxo verifica tetos por departamento e categoria. Pedidos fora do padrão voltam automaticamente para ajuste.</p>
+      </div>
+      <div class="step-card">
+        <div class="step-cube green-step">3</div>
+        <h3>Deliberação &amp; Assinatura</h3>
+        <p>Somente pedidos conformes chegam ao gestor ou diretor, que aprova com assinatura digital e hash SHA-256.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- 4. Funcionalidades do Produto -->
+  <section id="funcionalidades" class="section-block features-section">
+    <div class="section-header">
+      <span class="section-eyebrow">Funcionalidades</span>
+      <h2 class="section-title">Tudo o que sua governança financeira precisa</h2>
+    </div>
+
+    <div class="features-grid">
+      @for (feat of features; track feat.title) {
+        <article class="feature-card">
+          <div class="feat-icon-box" [style.background-color]="feat.accent + '18'" [style.color]="feat.accent">
+            <span class="material-symbols-rounded">{{ feat.icon }}</span>
+          </div>
+          <h3 class="feat-title">{{ feat.title }}</h3>
+          <p class="feat-desc">{{ feat.description }}</p>
+        </article>
+      }
+    </div>
+  </section>
+
+  <!-- 5. Sobre o Projeto & Propósito -->
+  <section id="sobre-projeto" class="section-block about-section">
+    <div class="about-card">
+      <div class="about-text">
+        <span class="section-eyebrow">Sobre o Projeto</span>
+        <h2 class="about-title">Por que o Alçadas foi criado?</h2>
+        <p class="about-p">
+          Em muitas empresas, aprovações de compras e despesas acontecem por e-mails soltos, planilhas ou mensagens sem rastreabilidade. Isso sobrecarrega gestores com pedidos fora de política e dificulta auditorias.
+        </p>
+        <p class="about-p">
+          O <strong>Alçadas</strong> nasce para automatizar a triagem orçamentária: regras claras filtram o que está dentro do limite, fluxos visuais definem quem precisa assinar e cada evento fica registrado de forma imutável.
+        </p>
+      </div>
+
+      <div class="about-cta-panel">
+        <h3>Pronto para acessar o ambiente?</h3>
+        <p>Entre com sua conta corporativa ou acesse o ambiente de demonstração para testar os fluxos.</p>
+        <button type="button" class="btn-hero-primary" (click)="goToSystem()">
+          <span>Ir para o Sistema</span>
+          <span class="material-symbols-rounded">login</span>
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <footer class="landing-footer">
+    <span>Alçadas · Governança Corporativa, Fluxos &amp; Auditoria SHA-256</span>
+  </footer>
+</div>

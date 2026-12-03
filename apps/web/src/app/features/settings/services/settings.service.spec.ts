@@ -1,5 +1,5 @@
 import { provideHttpClient } from '@angular/common/http';
-import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { APP_CONFIG } from '../../../core/config/app-config';
 import { CONFIG_DE_TESTE } from '../../../core/testing/test-config';
@@ -176,6 +176,50 @@ describe('SettingsService - RBAC & SoD (RN03 / RF01 / ADR-007)', () => {
       expect(mapearRoleParaLimitePadrao('APROVADOR_N2')).toBe(75000);
       expect(mapearRoleParaLimitePadrao('DIRETOR_CFO')).toBe(200000);
       expect(mapearRoleParaLimitePadrao('CFO')).toBe(1000000);
+    });
+  });
+
+  describe('#163: carga de tenants só para o SUPER_USER (ADR-007)', () => {
+    let http: HttpTestingController;
+
+    beforeEach(() => {
+      http = TestBed.inject(HttpTestingController);
+    });
+
+    afterEach(() => {
+      http.verify();
+    });
+
+    it.each(['SOLICITANTE', 'APROVADOR_N2', 'AUDITOR', 'ADMIN'])(
+      '%s não chama GET /saas/tenants (evita 403 a cada carregamento)',
+      (role) => {
+        service.syncSessionContext({
+          email: `${role.toLowerCase()}@startop.test`,
+          tenantId: 'startop',
+          name: role,
+          role,
+        });
+
+        service.carregarOuSincronizarTenantsComBackend();
+
+        http.expectNone((req) => req.url.endsWith('/saas/tenants'));
+      },
+    );
+
+    it('SUPER_USER carrega os tenants da API', () => {
+      service.syncSessionContext({
+        email: 'super@alcadas.test',
+        tenantId: 'startop',
+        name: 'Super',
+        role: 'SUPER_USER',
+      });
+
+      service.carregarOuSincronizarTenantsComBackend();
+
+      const req = http.expectOne((r) => r.url.endsWith('/saas/tenants'));
+      expect(req.request.method).toBe('GET');
+      req.flush({ items: [] });
+      http.expectOne((r) => r.url.endsWith('/saas/tenants/sync')).flush({});
     });
   });
 

@@ -2,25 +2,15 @@
 <!-- 1. HEADER COMPONENTIZADO (Padrão Unificado com a Tela de Requests)         -->
 <!-- ========================================================================= -->
 <app-page-header
-  breadcrumbRoot="Aprovações"
-  breadcrumbCurrent="Minhas Aprovações"
-  searchPlaceholder="Search..."
+  breadcrumbRoot="Início"
+  breadcrumbRootRoute="/dashboard"
+  breadcrumbCurrent="Aprovações"
+  searchPlaceholder="Buscar por título, solicitante ou centro de custo..."
   [searchQuery]="searchQuery()"
   (searchQueryChange)="setSearchQuery($event)"
-  [contextSubtitle]="pendingCount() + ' para deliberar · ' + (pendingTotalValue() | currency:'BRL':'symbol':'1.2-2') + ' retido'"
-  [tabs]="headerTabs()"
-  [activeTab]="currentTab()"
-  (tabChange)="setTab($any($event))"
+  [showTier2]="false"
   [hasUnreadAlerts]="adjustmentCount() > 0"
-  [showTier2]="true"
->
-  <div tier2-actions class="tier2-actions-group">
-    <div class="table-records-counter">
-      <span class="material-symbols-rounded count-icon">table_rows</span>
-      <span><strong>{{ filteredRequests().length }}</strong> registros</span>
-    </div>
-  </div>
-</app-page-header>
+></app-page-header>
 
 <!-- ========================================================================= -->
 <!-- 2. CONTAINER DE CONTEÚDO (Abaixo do Header, onde o drawer lateral fica)    -->
@@ -97,14 +87,50 @@
             <option value="recentes">Mais Recentes</option>
             <option value="maior_valor">Maior Valor (R$)</option>
             <option value="menor_valor">Menor Valor (R$)</option>
-            <option value="prioridade">Maior Prioridade</option>
           </select>
         </div>
+
+        @if (hasActiveFilters()) {
+          <button
+            type="button"
+            class="btn-header-outline"
+            data-testid="approvals-clear-filters"
+            (click)="clearFilters()"
+          >
+            <span class="material-symbols-rounded">filter_alt_off</span>
+            <span>Limpar filtros</span>
+          </button>
+        }
       </div>
 
       <div class="table-actions-strip">
+        <div class="view-switcher-tabs" role="tablist" aria-label="Modo de visualização das aprovações">
+          <button
+            type="button"
+            role="tab"
+            class="view-tab-btn"
+            [class.is-active]="viewMode() === 'kanban'"
+            [attr.aria-selected]="viewMode() === 'kanban'"
+            (click)="setViewMode('kanban')"
+          >
+            <span class="material-symbols-rounded">view_kanban</span>
+            <span>Kanban</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            class="view-tab-btn"
+            [class.is-active]="viewMode() === 'list'"
+            [attr.aria-selected]="viewMode() === 'list'"
+            (click)="setViewMode('list')"
+          >
+            <span class="material-symbols-rounded">view_list</span>
+            <span>Lista</span>
+          </button>
+        </div>
+
         <div class="counter-indicator">
-          <span>Exibindo <strong>{{ paginatedRequests().length }}</strong> de <strong>{{ filteredRequests().length }}</strong> solicitações</span>
+          <span><strong>{{ filteredRequests().length }}</strong> solicitações</span>
         </div>
 
         <button
@@ -151,212 +177,279 @@
     }
 
     <!-- ========================================================================= -->
-    <!-- VISUALIZAÇÃO EM TABELA SAAS (Padrão exato da tela de Requests)              -->
+    <!-- LISTA AGRUPADA POR ESTADO (ESTILO NAGOYA / PRODUCT BACKLOG)               -->
     <!-- ========================================================================= -->
-    <section class="table-container-card">
-      <div class="table-responsive-wrapper">
-        <table class="requests-table">
-          <thead>
-            <tr>
-              <th class="th-checkbox">
-                <input
-                  type="checkbox"
-                  class="custom-checkbox"
-                  [checked]="isAllSelected()"
-                  (change)="toggleSelectAll()"
-                  aria-label="Selecionar todas as solicitações"
-                />
-              </th>
-              <th class="th-code">Código</th>
-              <th class="th-title">Finalidade & Categoria</th>
-              <th class="th-requester">Solicitante</th>
-              <th class="th-cost-center">Centro de Custo</th>
-              <th class="th-value">Valor</th>
-              <th class="th-workflow">Fluxo & Etapa Atual</th>
-              <th class="th-status">Status</th>
-              <th class="th-actions">Ações de Deliberação</th>
-            </tr>
-          </thead>
-
-          <tbody>
-            @if (paginatedRequests().length === 0) {
-              <tr>
-                <td colspan="9" class="td-empty">
-                  <div class="empty-state-box">
-                    <span class="material-symbols-rounded empty-icon">search_off</span>
-                    <h3 class="empty-title">Nenhuma solicitação encontrada</h3>
-                    <p class="empty-desc">Tente alterar os filtros selecionados ou digite outros termos de pesquisa.</p>
-                    <button
-                      type="button"
-                      class="btn-header-outline"
-                      (click)="setTab('todas'); setSearchQuery(''); setDepartmentFilter('TODOS'); setCategoryFilter('TODAS'); setCostCenterFilter('TODOS')"
-                    >
-                      Limpar Filtros
-                    </button>
-                  </div>
-                </td>
-              </tr>
-            } @else {
-              @for (req of paginatedRequests(); track req.id) {
-                <tr
-                  class="request-table-row"
-                  tabindex="0"
-                  [class.is-selected]="selectedIds().has(req.id)"
-                  (click)="openDetailDrawer(req)"
-                  (keydown.enter)="openDetailDrawer(req)"
+    @if (filteredRequests().length === 0) {
+      <section class="table-container-card empty-standalone">
+        <div class="empty-state-box">
+          <span class="material-symbols-rounded empty-icon">search_off</span>
+          <h3 class="empty-title">Nenhuma solicitação encontrada</h3>
+          <p class="empty-desc">Tente alterar os filtros selecionados ou digite outros termos de pesquisa.</p>
+          <button
+            type="button"
+            class="btn-header-outline"
+            (click)="setTab('todas'); setSearchQuery(''); setDepartmentFilter('TODOS'); setCategoryFilter('TODAS'); setCostCenterFilter('TODOS')"
+          >
+            Limpar Filtros
+          </button>
+        </div>
+      </section>
+    } @else if (viewMode() === 'kanban') {
+      <!-- ========================================================================= -->
+      <!-- VISÃO PRINCIPAL DE DELIBERAÇÃO: KANBAN ARRASTÁVEL                         -->
+      <!-- ========================================================================= -->
+      <section class="kanban-board" aria-label="Quadro Kanban de Aprovações">
+        @for (group of statusGroups; track group.status) {
+          @let colItems = groupedRequests()[group.status];
+          <div
+            class="kanban-column"
+            [class.is-drag-over]="dragOverColumn() === group.status"
+            [attr.data-status]="group.status"
+            (dragover)="onDragOverColumn($event, group.status)"
+            (dragleave)="onDragLeaveColumn($event, group.status)"
+            (drop)="onDropOnColumn($event, group.status)"
+          >
+            <header class="kanban-col-header">
+              <div class="col-title-group">
+                <span class="col-dot" [style.background-color]="group.dotColor"></span>
+                <h2 class="col-title">{{ group.title }}</h2>
+                <span
+                  class="col-count-pill"
+                  [style.background-color]="group.headerBg"
+                  [style.color]="group.titleColor"
                 >
-                  <td class="td-checkbox" (click)="$event.stopPropagation()">
-                    <input
-                      type="checkbox"
-                      class="custom-checkbox"
-                      [checked]="selectedIds().has(req.id)"
-                      (change)="toggleSelect(req.id)"
-                      aria-label="Selecionar solicitação {{ req.codigo }}"
-                    />
-                  </td>
+                  {{ colItems.length }}
+                </span>
+              </div>
+            </header>
 
-                  <td class="td-code">
-                    <span class="req-code">{{ req.codigo }}</span>
-                    <span class="priority-pill" [ngClass]="getPriorityBadgeClass(req.prioridade)">
-                      {{ req.prioridade }}
-                    </span>
-                  </td>
-
-                  <td class="td-title">
-                    <span class="req-title-text" [title]="req.titulo">{{ req.titulo }}</span>
-                    <span class="req-category-tag" [style.color]="req.categoriaColor">
-                      <span class="material-symbols-rounded tag-icon">{{ req.categoriaIcon }}</span>
-                      <span>{{ req.categoriaLabel }}</span>
-                    </span>
-                  </td>
-
-                  <td class="td-requester">
-                    <div class="requester-cell">
-                      <span class="requester-name">{{ req.solicitante.nome }}</span>
-                      <span class="requester-role">{{ req.solicitante.cargo }}</span>
-                    </div>
-                  </td>
-
-                  <td class="td-cost-center">
-                    <span class="cost-center-name">{{ req.centroCustoNome }}</span>
-                    <span class="department-name">{{ req.departamento }}</span>
-                  </td>
-
-                  <td class="td-value">
-                    <strong class="value-highlight">{{ req.valor | currency:'BRL':'symbol':'1.2-2' }}</strong>
-                  </td>
-
-                  <td class="td-workflow">
-                    <div class="workflow-cell">
-                      <span class="workflow-name">{{ req.fluxoDestinado.nome }}</span>
-                      <span class="step-current-pill">
-                        <span class="step-dot"></span>
-                        <span>{{ req.fluxoDestinado.etapaAtualNome }}</span>
+            <div class="kanban-col-cards">
+              @if (colItems.length === 0) {
+                <div class="kanban-empty-dropzone">
+                  <span class="material-symbols-rounded">drag_indicator</span>
+                  <span>Arraste uma solicitação para cá</span>
+                </div>
+              } @else {
+                @for (req of colItems; track req.id) {
+                  @let prio = getPriorityMeta(req.prioridade);
+                  @let progress = getWorkflowProgress(req);
+                  <article
+                    class="kanban-card"
+                    [ngClass]="prio.className"
+                    [class.is-dragging]="draggedRequestId() === req.id"
+                    draggable="true"
+                    tabindex="0"
+                    (dragstart)="onDragStart($event, req)"
+                    (dragend)="onDragEnd()"
+                    (click)="openDetailDrawer(req)"
+                    (keydown.enter)="openDetailDrawer(req)"
+                  >
+                    <div class="kcard-top-row">
+                      <span class="kcard-priority-pill" [ngClass]="prio.className">
+                        <span class="prio-dot"></span>
+                        <span>{{ prio.label }}</span>
                       </span>
-                    </div>
-                  </td>
 
-                  <td class="td-status">
-                    <span class="status-pill" [ngClass]="getStatusBadgeClass(req.status)">
-                      <span class="status-dot"></span>
-                      <span>{{ req.statusLabel }}</span>
-                    </span>
-                  </td>
-
-                  <td class="td-actions" (click)="$event.stopPropagation()">
-                    <div class="action-select-wrapper">
-                      <select
-                        #actionSelect
-                        class="action-select-input"
-                        [attr.aria-label]="'Ações de deliberação para ' + req.codigo"
-                        (change)="onActionSelect(req, actionSelect)"
-                      >
-                        <option value="" disabled selected>Ações...</option>
-                        @if (req.status === 'PENDENTE') {
-                          <option value="aprovar">✓ Aprovar Compra</option>
-                          <option value="revisar">✎ Solicitar Ajuste</option>
-                          <option value="rejeitar">✕ Recusar / Rejeitar</option>
-                        }
-                        <option value="trilha">👁 Ver Trilha & Detalhes</option>
-                      </select>
-                      <span class="material-symbols-rounded select-chevron" aria-hidden="true">expand_more</span>
+                      <div class="kcard-top-right">
+                        <span class="kcard-code">{{ req.codigo }}</span>
+                      </div>
                     </div>
-                  </td>
-                </tr>
+
+                    <div class="kcard-body">
+                      <span class="kcard-category" [style.color]="req.categoriaColor">
+                        <span class="material-symbols-rounded cat-ico">{{ req.categoriaIcon }}</span>
+                        <span>{{ req.categoriaLabel }}</span>
+                      </span>
+
+                      <h3 class="kcard-title" [title]="req.titulo">{{ req.titulo }}</h3>
+                      <p class="kcard-desc">{{ req.descricao }}</p>
+                    </div>
+
+                    <div class="kcard-metrics">
+                      <div class="kcard-value-row">
+                        <strong class="kcard-value">{{ req.valor | currency:'BRL':'symbol':'1.2-2' }}</strong>
+                        <span class="kcard-cc" [title]="req.centroCustoNome">{{ req.centroCustoNome }}</span>
+                      </div>
+
+                      <div class="kcard-progress-block">
+                        <div class="progress-labels">
+                          <span class="wf-name" [title]="req.fluxoDestinado.nome">{{ req.fluxoDestinado.nome }}</span>
+                          <span class="wf-pct">{{ req.fluxoDestinado.etapaAtualNumero }}/{{ req.fluxoDestinado.totalEtapas }}</span>
+                        </div>
+                        <div class="progress-track">
+                          <div
+                            class="progress-fill"
+                            [style.width.%]="progress"
+                            [style.background-color]="group.dotColor"
+                          ></div>
+                        </div>
+                      </div>
+                    </div>
+
+                    <footer class="kcard-footer">
+                      <div class="kcard-requester" [title]="req.solicitante.nome">
+                        <span class="requester-avatar">{{ getInitials(req.solicitante.nome) }}</span>
+                        <span class="requester-short">{{ req.solicitante.nome }}</span>
+                      </div>
+
+                      <div class="action-select-wrapper">
+                        <select
+                          #actionSelect
+                          class="action-select-input"
+                          [attr.aria-label]="'Ações de deliberação para ' + req.codigo"
+                          (click)="$event.stopPropagation()"
+                          (change)="onActionSelect(req, actionSelect)"
+                        >
+                          <option value="" disabled selected>Ações...</option>
+                          @if (req.status === 'PENDENTE') {
+                            <option value="aprovar">✓ Aprovar Compra</option>
+                            <option value="revisar">✎ Solicitar Ajuste</option>
+                            <option value="rejeitar">✕ Recusar / Rejeitar</option>
+                          }
+                          <option value="trilha">👁 Ver Trilha</option>
+                        </select>
+                        <span class="material-symbols-rounded select-chevron" aria-hidden="true">expand_more</span>
+                      </div>
+                    </footer>
+                  </article>
+                }
+              }
+            </div>
+          </div>
+        }
+      </section>
+    } @else {
+      <section class="grouped-list-container" aria-label="Lista de aprovações agrupadas por estado">
+        @for (group of statusGroups; track group.status) {
+          @let groupItems = groupedRequests()[group.status];
+          @let isCollapsed = isGroupCollapsed(group.status);
+          <div class="status-group-section">
+            <!-- Barra de Cabeçalho do Grupo (estilo pill colorida + seta retrátil) -->
+            <button
+              type="button"
+              class="group-header-row"
+              [attr.aria-expanded]="!isCollapsed"
+              (click)="toggleGroup(group.status)"
+            >
+              <span class="material-symbols-rounded group-chevron">
+                {{ isCollapsed ? 'chevron_right' : 'expand_more' }}
+              </span>
+
+              <div class="group-header-bar" [style.background-color]="group.headerBg">
+                <span class="group-pill">
+                  <span class="group-dot" [style.background-color]="group.dotColor"></span>
+                  <span class="group-title" [style.color]="group.titleColor">{{ group.title }}</span>
+                  <span class="group-count">{{ groupItems.length }}</span>
+                </span>
+              </div>
+            </button>
+
+            @if (!isCollapsed) {
+              @if (groupItems.length === 0) {
+                <div class="group-empty-row">
+                  <span>Nenhuma solicitação neste estado.</span>
+                </div>
+              } @else {
+                <div class="group-table-wrap">
+                  <table class="group-table">
+                    <thead>
+                      <tr>
+                        <th class="col-check"></th>
+                        <th class="col-name">Solicitação</th>
+                        <th class="col-requester">Solicitante & Depto</th>
+                        <th class="col-value">Valor</th>
+                        <th class="col-date">Data</th>
+                        <th class="col-priority">Prioridade</th>
+                        <th class="col-actions">Ações</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      @for (req of groupItems; track req.id) {
+                        @let flag = getPriorityFlagInfo(req.prioridade);
+                        <tr
+                          class="group-row"
+                          tabindex="0"
+                          [class.is-selected]="selectedIds().has(req.id)"
+                          (click)="openDetailDrawer(req)"
+                          (keydown.enter)="openDetailDrawer(req)"
+                        >
+                          <td class="td-check" (click)="$event.stopPropagation()">
+                            <input
+                              type="checkbox"
+                              class="custom-checkbox"
+                              [checked]="selectedIds().has(req.id)"
+                              (change)="toggleSelect(req.id)"
+                              aria-label="Selecionar solicitação {{ req.codigo }}"
+                            />
+                          </td>
+
+                          <td class="td-name">
+                            <div class="name-cell-main">
+                              <span class="req-title-text" [title]="req.titulo">{{ req.titulo }}</span>
+                              <div class="name-sub-meta">
+                                <span class="req-code-inline">{{ req.codigo }}</span>
+                                <span class="dot-sep">·</span>
+                                <span class="req-category-inline" [style.color]="req.categoriaColor">
+                                  {{ req.categoriaLabel }}
+                                </span>
+                                <span class="dot-sep">·</span>
+                                <span class="req-workflow-inline">{{ req.fluxoDestinado.nome }}</span>
+                              </div>
+                            </div>
+                          </td>
+
+                          <td class="td-requester-col">
+                            <div class="requester-cell">
+                              <span class="requester-name">{{ req.solicitante.nome }}</span>
+                              <span class="requester-role">{{ req.departamento }} · {{ req.centroCustoNome }}</span>
+                            </div>
+                          </td>
+
+                          <td class="td-value-col">
+                            <strong class="value-highlight">{{ req.valor | currency:'BRL':'symbol':'1.2-2' }}</strong>
+                          </td>
+
+                          <td class="td-date-col">
+                            <span class="date-text">{{ req.dataCriacao | date:'dd/MM/yyyy' }}</span>
+                          </td>
+
+                          <td class="td-priority-col">
+                            <span class="priority-flag-cell" [ngClass]="flag.className">
+                              <span class="material-symbols-rounded flag-icon">flag</span>
+                              <span>{{ flag.label }}</span>
+                            </span>
+                          </td>
+
+                          <td class="td-actions-col" (click)="$event.stopPropagation()">
+                            <div class="action-select-wrapper">
+                              <select
+                                #actionSelect
+                                class="action-select-input"
+                                [attr.aria-label]="'Ações de deliberação para ' + req.codigo"
+                                (change)="onActionSelect(req, actionSelect)"
+                              >
+                                <option value="" disabled selected>Ações...</option>
+                                @if (req.status === 'PENDENTE') {
+                                  <option value="aprovar">✓ Aprovar Compra</option>
+                                  <option value="revisar">✎ Solicitar Ajuste</option>
+                                  <option value="rejeitar">✕ Recusar / Rejeitar</option>
+                                }
+                                <option value="trilha">👁 Ver Trilha & Detalhes</option>
+                              </select>
+                              <span class="material-symbols-rounded select-chevron" aria-hidden="true">expand_more</span>
+                            </div>
+                          </td>
+                        </tr>
+                      }
+                    </tbody>
+                  </table>
+                </div>
               }
             }
-          </tbody>
-        </table>
-      </div>
-    </section>
-
-    <!-- Rodapé de Paginação (Padrão de Requests) -->
-    <footer class="pagination-footer">
-      <div class="pagination-info">
-        <span>Página <strong>{{ currentPage() }}</strong> de <strong>{{ totalPages() }}</strong> ({{ filteredRequests().length }} no total)</span>
-        <div class="page-size-selector">
-          <label for="pageSizeSelect">Itens:</label>
-          <select
-            id="pageSizeSelect"
-            class="page-size-select"
-            [ngModel]="pageSize()"
-            (ngModelChange)="setPageSize($event)"
-          >
-            <option [value]="5">5 por página</option>
-            <option [value]="10">10 por página</option>
-            <option [value]="20">20 por página</option>
-          </select>
-        </div>
-      </div>
-
-      <div class="pagination-nav">
-        <button
-          type="button"
-          class="page-btn"
-          [disabled]="currentPage() === 1"
-          (click)="setPage(1)"
-          title="Primeira página"
-          aria-label="Primeira página"
-        >
-          <span class="material-symbols-rounded">first_page</span>
-        </button>
-
-        <button
-          type="button"
-          class="page-btn"
-          [disabled]="currentPage() === 1"
-          (click)="setPage(currentPage() - 1)"
-          title="Página anterior"
-          aria-label="Página anterior"
-        >
-          <span class="material-symbols-rounded">chevron_left</span>
-        </button>
-
-        <span class="page-num">{{ currentPage() }}</span>
-
-        <button
-          type="button"
-          class="page-btn"
-          [disabled]="currentPage() === totalPages()"
-          (click)="setPage(currentPage() + 1)"
-          title="Próxima página"
-          aria-label="Próxima página"
-        >
-          <span class="material-symbols-rounded">chevron_right</span>
-        </button>
-
-        <button
-          type="button"
-          class="page-btn"
-          [disabled]="currentPage() === totalPages()"
-          (click)="setPage(totalPages())"
-          title="Última página"
-          aria-label="Última página"
-        >
-          <span class="material-symbols-rounded">last_page</span>
-        </button>
-      </div>
-    </footer>
+          </div>
+        }
+      </section>
+    }
   </main>
 
   <!-- ========================================================================= -->
@@ -373,19 +466,38 @@
   >
     @if (selectedRequest(); as req) {
       <div class="detail-container">
-        <!-- Card de Resumo de Valor e Solicitante -->
+        <!-- Card de Prioridade: Nome, Valor, Solicitante e Data -->
         <div class="detail-summary-card">
-          <div class="summary-top">
-            <div class="summary-value-box">
-              <span class="summary-value-label">Valor da Solicitação</span>
-              <strong class="summary-value-amount">
-                {{ req.valor | currency:'BRL':'symbol':'1.2-2' }}
-              </strong>
+          <div class="drawer-priority-header">
+            <div class="priority-title-block">
+              <span class="summary-value-label">Nome da Solicitação</span>
+              <h3 class="drawer-req-title">{{ req.titulo }}</h3>
             </div>
             <span class="status-pill" [ngClass]="getStatusBadgeClass(req.status)">
               <span class="status-dot"></span>
               <span>{{ req.statusLabel }}</span>
             </span>
+          </div>
+
+          <div class="summary-priority-grid">
+            <div class="priority-stat-box">
+              <span class="meta-label">Valor</span>
+              <strong class="summary-value-amount">
+                {{ req.valor | currency:'BRL':'symbol':'1.2-2' }}
+              </strong>
+            </div>
+
+            <div class="priority-stat-box">
+              <span class="meta-label">Solicitante</span>
+              <strong class="priority-val-strong">{{ req.solicitante.nome }}</strong>
+              <span class="priority-sub">{{ req.solicitante.cargo }}</span>
+            </div>
+
+            <div class="priority-stat-box">
+              <span class="meta-label">Dia da Solicitação</span>
+              <strong class="priority-val-strong">{{ req.dataCriacao | date:'dd/MM/yyyy' }}</strong>
+              <span class="priority-sub">{{ req.dataCriacao | date:'HH:mm' }}</span>
+            </div>
           </div>
 
           <div class="summary-meta-grid">
@@ -401,17 +513,32 @@
               <span class="meta-label">Categoria</span>
               <span class="meta-val">{{ req.categoriaLabel }}</span>
             </div>
-            <div class="meta-item">
-              <span class="meta-label">Prioridade</span>
-              <span class="meta-val font-semibold">{{ req.prioridade }}</span>
+          </div>
+        </div>
+
+        <!-- Card Dedicado: Fluxo, Procedimento e Etapa Atual -->
+        <div class="drawer-workflow-status-card">
+          <div class="wf-card-header">
+            <div class="wf-title-wrap">
+              <span class="material-symbols-rounded wf-icon">account_tree</span>
+              <div>
+                <span class="wf-eyebrow">{{ req.status === 'APROVADA' || req.status === 'REJEITADA' ? 'Fluxo Encerrado' : 'Fluxo em Andamento' }}</span>
+                <strong class="wf-name">{{ req.fluxoDestinado.nome }}</strong>
+              </div>
             </div>
-            <div class="meta-item">
-              <span class="meta-label">Solicitante</span>
-              <span class="meta-val font-semibold">{{ req.solicitante.nome }}</span>
+          </div>
+
+          <div class="wf-details-grid">
+            <div class="wf-detail-item">
+              <span class="wf-detail-label">Procedimento do Fluxo</span>
+              <strong class="wf-detail-value">{{ req.fluxoDestinado.etapaAtualNome }}</strong>
             </div>
-            <div class="meta-item">
-              <span class="meta-label">Cargo do Solicitante</span>
-              <span class="meta-val">{{ req.solicitante.cargo }}</span>
+
+            <div class="wf-detail-item">
+              <span class="wf-detail-label">Etapa Atual</span>
+              <strong class="wf-detail-value">
+                Etapa {{ req.fluxoDestinado.etapaAtualNumero }} de {{ req.fluxoDestinado.totalEtapas }}
+              </strong>
             </div>
           </div>
         </div>

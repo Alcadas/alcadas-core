@@ -3,62 +3,20 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import {
-  CategoriaRegraAlcada,
-  ErroFaixaRegra,
-  FaixaRegraAlcada,
-  MODELOS_REGRAS_ALCADA,
-  ModeloRegraAlcada,
   PAPEIS_APROVADOR_REGRA,
   PapelAprovadorRegra,
-  QUORUNS_REGRA,
-  QuorumRegra,
-  proximaFaixaRegra,
+  formatarMoedaBRL,
   rotuloPapelAprovador,
-  validarFaixasRegra,
 } from '@alcadas-core/models';
-import { mensagemDeErroDaApi } from '../../../../core/http/api-error';
-import { PageHeaderComponent, PageHeaderTab } from '../../../../shared/components/page-header/page-header.component';
-import { RuleTemplateItem } from '../../limits.models';
+import {
+  PageHeaderComponent,
+  PageHeaderTab,
+} from '../../../../shared/components/page-header/page-header.component';
+import { NodeType, RuleTemplateItem } from '../../limits.models';
 import { LimitsService } from '../../services/limits.service';
-import { modeloExemploDaRegra } from './rule-template-examples';
 
-export type RuleCategoryType = CategoriaRegraAlcada;
-export type CreationMethodType = 'prompt' | 'manual' | 'document';
-export type CatalogSubTab = 'rules' | 'templates' | 'editor';
-/** Passos do wizard de criação: escolha → (modelo → configuração) | do zero. */
-export type WizardStep = 'choose' | 'template' | 'configure' | 'scratch';
-
-const CATEGORY_META: Record<
-  RuleCategoryType,
-  { label: string; icon: string; variant: RuleListItem['typeVariant'] }
-> = {
-  CAPEX: { label: 'Capex & TI', icon: 'sensors', variant: 'live' },
-  OPERATIONAL: { label: 'Operacional', icon: 'calendar_today', variant: 'event' },
-  GOVERNANCE: { label: 'Governança & Jurídico', icon: 'workspace_premium', variant: 'tournament' },
-  CONTRACTS: { label: 'Contratos & Viagens', icon: 'link', variant: 'link' },
-  AUDIT: { label: 'Auditoria & Risco', icon: 'article', variant: 'neutral' },
-};
-
-export interface RuleListItem {
-  id: string;
-  name: string;
-  type: RuleCategoryType;
-  typeLabel: string;
-  typeIcon: string;
-  typeVariant: 'live' | 'event' | 'tournament' | 'link' | 'neutral';
-  propertyScope: string;
-  isActive: boolean;
-  creationMethod: CreationMethodType;
-  ceilingAmount?: number;
-  approverRole?: string;
-  quorum?: string;
-  slaHours?: number;
-  description?: string;
-  /** Preenchidos quando a regra é criada pelo construtor a partir de um modelo (#69). */
-  modeloId?: string;
-  centroCusto?: string;
-  faixas?: FaixaRegraAlcada[];
-}
+export type ReusableRuleKind = 'CONDITION_VALUE' | 'APPROVER' | 'SLA_TIMER';
+export type CatalogFilterType = 'ALL' | ReusableRuleKind;
 
 @Component({
   selector: 'app-rules-catalog',
@@ -71,788 +29,238 @@ export class RulesCatalogComponent {
   private readonly router = inject(Router);
   protected readonly limitsService = inject(LimitsService);
 
-  // Sub-abas principais: Lista de Regras (Imagem 2), Modelos Predefinidos, Editor da Regra Selecionada
-  readonly activeCatalogTab = signal<CatalogSubTab>('rules');
+  readonly approverRoles = PAPEIS_APROVADOR_REGRA;
+  readonly slaPresets = [12, 24, 48, 72] as const;
 
-  readonly headerTabs = computed<PageHeaderTab[]>(() => [
-    {
-      id: 'rules',
-      label: 'Regras Cadastradas',
-      icon: 'rule',
-      badge: this.filteredRulesList().length,
-      badgeVariant: 'primary',
-    },
-    {
-      id: 'templates',
-      label: 'Modelos Predefinidos',
-      icon: 'auto_awesome',
-      badge: this.limitsService.ruleTemplatesState().length,
-      badgeVariant: 'neutral',
-    },
-  ]);
+  readonly searchQuery = signal('');
+  readonly activeFilter = signal<CatalogFilterType>('ALL');
+  readonly onlyCustom = signal(false);
 
-  // Filtros da barra de ferramentas (Imagem 2)
-  readonly seeOnlyActive = signal<boolean>(false);
-  readonly searchQuery = signal<string>('');
-  readonly selectedScopeFilter = signal<string>('TODOS');
+  // Modal enxuto de criação / edição (1 passo)
+  readonly isModalOpen = signal(false);
+  readonly editingOriginalTitle = signal<string | null>(null);
+  readonly formKind = signal<ReusableRuleKind>('CONDITION_VALUE');
+  readonly formTitle = signal('');
+  readonly formDescription = signal('');
+  readonly formValueMax = signal<number>(25000);
+  readonly formApproverRole = signal<PapelAprovadorRegra>('DIRETOR');
+  readonly formQuorum = signal<'UNICO' | 'DUPLO'>('UNICO');
+  readonly formSlaHours = signal<number>(24);
+  readonly formError = signal<string | null>(null);
 
-  // Lista de Regras Cadastradas (inicia vazia e sincroniza com o Firestore)
-  readonly rulesList = signal<RuleListItem[]>([]);
+  readonly allRules = this.limitsService.ruleTemplatesState;
 
-  seedForTesting(): void {
-    this.rulesList.set([
+  readonly filteredRules = computed(() => {
+    const q = this.searchQuery().trim().toLowerCase();
+    const filter = this.activeFilter();
+    const customOnly = this.onlyCustom();
+
+    return this.allRules().filter((rule) => {
+      if (customOnly && rule.category !== 'CUSTOM') return false;
+      if (filter !== 'ALL' && rule.type !== filter) return false;
+      if (q) {
+        const match =
+          rule.title.toLowerCase().includes(q) ||
+          rule.description.toLowerCase().includes(q) ||
+          rule.badge.toLowerCase().includes(q);
+        if (!match) return false;
+      }
+      return true;
+    });
+  });
+
+  readonly headerTabs = computed<PageHeaderTab[]>(() => {
+    const all = this.allRules();
+    return [
+      { id: 'ALL', label: 'Todas', icon: 'rule', badge: all.length, badgeVariant: 'primary' },
       {
-        id: 'rule-01',
-      name: 'Alçada de Capex & TI e Infraestrutura Cloud',
-      type: 'CAPEX',
-      typeLabel: 'Capex & TI',
-      typeIcon: 'sensors',
-      typeVariant: 'live',
-      propertyScope: 'TI & Engenharia',
-      isActive: true,
-      creationMethod: 'prompt',
-      ceilingAmount: 85000,
-      approverRole: 'Diretor de Tecnologia & CTO',
-      quorum: 'Quórum Duplo',
-      slaHours: 24,
-      description: 'Compras de servidores, licenças cloud e hardware corporativo acima de R$ 50.000.',
-    },
-    {
-      id: 'rule-02',
-      name: 'Compras Operacionais & Suprimentos Contínuos',
-      type: 'OPERATIONAL',
-      typeLabel: 'Operacional',
-      typeIcon: 'calendar_today',
-      typeVariant: 'event',
-      propertyScope: 'Todos os Departamentos',
-      isActive: true,
-      creationMethod: 'manual',
-      ceilingAmount: 15000,
-      approverRole: 'Gerente Administrativo',
-      quorum: 'Aprovador Único',
-      slaHours: 12,
-      description: 'Aquisição de materiais de consumo, expediente e insumos operacionais.',
-    },
-    {
-      id: 'rule-03',
-      name: 'Contratação de Consultoria Especializada & Jurídico',
-      type: 'GOVERNANCE',
-      typeLabel: 'Governança & Jurídico',
-      typeIcon: 'workspace_premium',
-      typeVariant: 'tournament',
-      propertyScope: 'Financeiro & Jurídico',
-      isActive: true,
-      creationMethod: 'prompt',
-      ceilingAmount: 150000,
-      approverRole: 'Diretoria Executiva & CFO',
-      quorum: 'Quórum Unânime',
-      slaHours: 48,
-      description: 'Auditorias externas, assessorias jurídicas e pareceres regulatórios da ANS/CVM.',
-    },
-    {
-      id: 'rule-04',
-      name: 'Despesas de Viagens, Hospedagem e Representação',
-      type: 'CONTRACTS',
-      typeLabel: 'Contratos & Viagens',
-      typeIcon: 'link',
-      typeVariant: 'link',
-      propertyScope: 'Todos os Departamentos',
-      isActive: false,
-      creationMethod: 'document',
-      ceilingAmount: 12000,
-      approverRole: 'Gerente da Unidade',
-      quorum: 'Aprovador Único',
-      slaHours: 24,
-      description: 'Passagens aéreas, estadias e deslocamentos corporativos para congressos.',
-    },
-    {
-      id: 'rule-05',
-      name: 'Manutenção Predial & Calibração Hospitalar',
-      type: 'OPERATIONAL',
-      typeLabel: 'Operacional',
-      typeIcon: 'calendar_today',
-      typeVariant: 'event',
-      propertyScope: 'Operações Médicas',
-      isActive: true,
-      creationMethod: 'manual',
-      ceilingAmount: 25000,
-      approverRole: 'Supervisor de Operações',
-      quorum: 'Aprovador Único',
-      slaHours: 8,
-      description: 'Calibração semestral de tomografia, raio-X e reparos estruturais em clínicas.',
-    },
-    {
-      id: 'rule-06',
-      name: 'Verba Emergencial de TI & Resposta a Incidentes',
-      type: 'CAPEX',
-      typeLabel: 'Capex & TI',
-      typeIcon: 'sensors',
-      typeVariant: 'live',
-      propertyScope: 'TI & Engenharia',
-      isActive: true,
-      creationMethod: 'prompt',
-      ceilingAmount: 50000,
-      approverRole: 'Head de Infraestrutura',
-      quorum: 'Aprovador Único',
-      slaHours: 4,
-      description: 'Fast-track para restauração de backups e contenção de incidentes de segurança.',
-    },
-    {
-      id: 'rule-07',
-      name: 'Aquisição de Imobilizado & Maquinário Fabril',
-      type: 'AUDIT',
-      typeLabel: 'Auditoria & Risco',
-      typeIcon: 'article',
-      typeVariant: 'neutral',
-      propertyScope: 'Engenharia & Produção',
-      isActive: false,
-      creationMethod: 'document',
-      ceilingAmount: 350000,
-      approverRole: 'Conselho de Administração',
-      quorum: 'Quórum Qualificado',
-      slaHours: 72,
-        description: 'Aquisição de máquinas pesadas e investimentos de capital (Capex fabril).',
+        id: 'CONDITION_VALUE',
+        label: 'Teto de Valor',
+        icon: 'calculate',
+        badge: all.filter((r) => r.type === 'CONDITION_VALUE').length,
       },
-    ]);
-  }
-
-  // Lista Filtrada reativa para a tabela da Imagem 2
-  readonly filteredRulesList = computed(() => {
-    let list = this.rulesList();
-    const onlyActive = this.seeOnlyActive();
-    const query = this.searchQuery().trim().toLowerCase();
-    const scope = this.selectedScopeFilter();
-
-    if (onlyActive) {
-      list = list.filter((r) => r.isActive);
-    }
-
-    if (scope !== 'TODOS') {
-      list = list.filter((r) => r.propertyScope.includes(scope));
-    }
-
-    if (query) {
-      list = list.filter(
-        (r) =>
-          r.name.toLowerCase().includes(query) ||
-          r.typeLabel.toLowerCase().includes(query) ||
-          r.propertyScope.toLowerCase().includes(query)
-      );
-    }
-
-    return list;
+      {
+        id: 'APPROVER',
+        label: 'Aprovação Extra',
+        icon: 'person_check',
+        badge: all.filter((r) => r.type === 'APPROVER').length,
+      },
+      {
+        id: 'SLA_TIMER',
+        label: 'Prazo / SLA',
+        icon: 'schedule',
+        badge: all.filter((r) => r.type === 'SLA_TIMER').length,
+      },
+    ];
   });
-
-  readonly activeRulesCount = computed(() => this.rulesList().filter((r) => r.isActive).length);
-  readonly totalRulesCount = computed(() => this.rulesList().length);
-
-  // =========================================================================
-  // ESTADO DO MODAL DE CRIAÇÃO (IMAGEM 1 DE REFERÊNCIA)
-  // =========================================================================
-  readonly isCreateModalOpen = signal<boolean>(false);
-  readonly modalScope = signal<'global' | 'department'>('global');
-  readonly modalCreationMethod = signal<CreationMethodType>('prompt');
-  readonly modalRuleName = signal<string>('');
-  readonly modalActivateImmediately = signal<boolean>(true);
-  readonly modalErrorMessage = signal<string | null>(null);
-
-  // =========================================================================
-  // WIZARD: CRIAR A PARTIR DE MODELO PRÉ-DEFINIDO (#69)
-  // =========================================================================
-  readonly modelos = MODELOS_REGRAS_ALCADA;
-  readonly papeisAprovador = PAPEIS_APROVADOR_REGRA;
-  readonly quoruns = QUORUNS_REGRA;
-  readonly categoryMeta = CATEGORY_META;
-  readonly rotuloPapel = rotuloPapelAprovador;
-
-  readonly wizardStep = signal<WizardStep>('choose');
-  readonly selectedModelo = signal<ModeloRegraAlcada | null>(null);
-  readonly wizardName = signal<string>('');
-  readonly wizardCostCenter = signal<string>('');
-  readonly wizardQuorum = signal<QuorumRegra>('Aprovador Único');
-  readonly wizardSlaHours = signal<number | null>(24);
-  readonly wizardDescription = signal<string>('');
-  readonly wizardFaixas = signal<FaixaRegraAlcada[]>([]);
-  /**
-   * IDs das faixas cujo "Máximo" foi apagado pelo usuário. No modelo, `valorMaximo: null`
-   * significa "sem limite"; este conjunto distingue o campo em branco (continua editável)
-   * do "sem limite" marcado de propósito no checkbox.
-   */
-  readonly faixasMaximoEmBranco = signal<ReadonlySet<string>>(new Set());
-  readonly wizardSaving = signal<boolean>(false);
-  readonly wizardSaveError = signal<string | null>(null);
-  private faixaSeq = 0;
-
-  readonly costCenterSuggestions = computed(() => {
-    const fromOrg = this.limitsService
-      .departments()
-      .map((d) => (d.costCenter ? `${d.costCenter} · ${d.name}` : d.name));
-    const fromModels = this.modelos.map((m) => m.centroCustoSugerido);
-    return Array.from(new Set([...fromOrg, ...fromModels]));
-  });
-
-  readonly wizardFaixaErrors = computed<ErroFaixaRegra[]>(() => {
-    const faixas = this.wizardFaixas();
-    const emBranco = this.faixasMaximoEmBranco();
-    const indicesEmBranco = new Set(
-      faixas
-        .map((f, i) => (f.valorMaximo === null && emBranco.has(f.id) ? i : -1))
-        .filter((i) => i >= 0),
-    );
-    // Para o campo em branco, troca o erro de "sem limite" por um pedido de preenchimento
-    const erros = validarFaixasRegra(faixas).filter(
-      (e) => !(e.campo === 'valorMaximo' && e.indice !== null && indicesEmBranco.has(e.indice)),
-    );
-    const errosEmBranco = [...indicesEmBranco].map(
-      (indice) =>
-        ({ indice, campo: 'valorMaximo', mensagem: 'Informe o valor máximo.' }) as ErroFaixaRegra,
-    );
-    return [...erros, ...errosEmBranco];
-  });
-
-  readonly wizardNameError = computed(() =>
-    this.wizardName().trim() ? null : 'Informe o nome da regra.',
-  );
-
-  readonly wizardSlaError = computed(() => {
-    const sla = this.wizardSlaHours();
-    return typeof sla === 'number' && sla > 0 ? null : 'O SLA deve ser maior que zero.';
-  });
-
-  readonly canSaveWizard = computed(
-    () =>
-      !this.wizardNameError() &&
-      !this.wizardSlaError() &&
-      this.wizardFaixaErrors().length === 0 &&
-      !this.wizardSaving(),
-  );
-
-  /** Maior teto finito entre as faixas (usado como teto de referência da regra). */
-  readonly wizardCeiling = computed(() => {
-    const maximos = this.wizardFaixas()
-      .map((f) => f.valorMaximo)
-      .filter((v): v is number => typeof v === 'number' && Number.isFinite(v));
-    return maximos.length ? Math.max(...maximos) : 0;
-  });
-
-  // =========================================================================
-  // ESTADO DO EDITOR DA REGRA (ABA DEPOIS QUE CRIA OU EDITA)
-  // =========================================================================
-  readonly editingRule = signal<RuleListItem | null>(null);
-  readonly editingMode = signal<CreationMethodType>('prompt');
-
-  // Estado do Editor: Chat / IA (Prompt)
-  readonly chatPrompt = signal<string>('');
-  readonly isAiThinking = signal<boolean>(false);
-  readonly chatMessages = signal<
-    Array<{ sender: 'user' | 'assistant'; text: string; generatedRule?: Partial<RuleListItem> }>
-  >([
-    {
-      sender: 'assistant',
-      text: 'Olá! Sou o assistente de governança por IA. Descreva a regra em linguagem natural (ex: "Compras de TI acima de R$ 30.000 precisam de aprovação do Diretor de TI em até 24h") e eu estruturo as alçadas automaticamente.',
-    },
-  ]);
-
-  // Estado do Editor: Manual
-  readonly manualType = signal<RuleCategoryType>('OPERATIONAL');
-  readonly manualRole = signal<string>('GERENTE');
-  readonly manualAmount = signal<number>(25000);
-  readonly manualQuorum = signal<string>('Aprovador Único');
-  readonly manualSlaHours = signal<number>(24);
-  readonly manualScope = signal<string>('Todos os Departamentos');
-  readonly manualDescription = signal<string>('');
-
-  // Estado do Editor: Documento
-  readonly isDocUploading = signal<boolean>(false);
-  readonly uploadedDocName = signal<string | null>(null);
-  readonly extractedClauses = signal<
-    Array<{ clause: string; ceiling: number; approver: string; sla: number }>
-  >([]);
-
-  // Toast de feedback
-  readonly toast = signal<{ title: string; message: string; type: 'success' | 'info' | 'warning' } | null>(null);
 
   constructor() {
-    this.limitsService.loadFromBackend((catalog) => {
-      this.rulesList.set(catalog as RuleListItem[]);
-    });
+    this.limitsService.loadFromBackend();
   }
 
-  // =========================================================================
-  // AÇÕES DO MODAL (IMAGEM 1)
-  // =========================================================================
-  openCreateModal(): void {
-    this.modalRuleName.set('');
-    this.modalCreationMethod.set('manual');
-    this.modalScope.set('global');
-    this.modalActivateImmediately.set(true);
-    this.modalErrorMessage.set(null);
-    this.wizardStep.set('choose');
-    this.selectedModelo.set(null);
-    this.wizardSaveError.set(null);
-    this.isCreateModalOpen.set(true);
-  }
-
-  // --- Wizard (#69) ---------------------------------------------------------
-  startFromTemplate(): void {
-    this.wizardStep.set('template');
-  }
-
-  startFromScratch(): void {
-    this.wizardStep.set('scratch');
-  }
-
-  /** Pré-preenche valores, centro de custo e alçadas a partir do modelo escolhido. */
-  selectTemplate(modelo: ModeloRegraAlcada): void {
-    this.selectedModelo.set(modelo);
-    this.wizardName.set(modelo.nome);
-    this.wizardCostCenter.set(modelo.centroCustoSugerido);
-    this.wizardQuorum.set(modelo.quorum);
-    this.wizardSlaHours.set(modelo.slaHoras);
-    this.wizardDescription.set(modelo.descricao);
-    this.wizardFaixas.set(modelo.faixas.map((f) => ({ ...f, id: this.nextFaixaId() })));
-    this.faixasMaximoEmBranco.set(new Set());
-    this.wizardSaveError.set(null);
-    this.wizardStep.set('configure');
-  }
-
-  /** Usa um dos modelos predefinidos (catálogo do LimitsService) e abre o passo de configuração. */
-  useRuleTemplate(template: RuleTemplateItem): void {
-    if (!this.isCreateModalOpen()) {
-      this.openCreateModal();
-    }
-    this.selectTemplate(modeloExemploDaRegra(template.title) ?? this.toModeloRegra(template));
-  }
-
-  /** Converte um modelo do catálogo de regras no formato do wizard (faixas, quórum, SLA). */
-  private toModeloRegra(template: RuleTemplateItem): ModeloRegraAlcada {
-    const cfg: RuleTemplateItem['defaultConfig'] = template.defaultConfig ?? {};
-    const papeisValidos = PAPEIS_APROVADOR_REGRA.map((p) => p.id) as string[];
-    const papel = (
-      cfg.approverRole && papeisValidos.includes(cfg.approverRole) ? cfg.approverRole : 'GERENTE'
-    ) as PapelAprovadorRegra;
-    const categoriaPorTipo: Record<string, CategoriaRegraAlcada> = {
-      CONDITION_VALUE: 'OPERATIONAL',
-      APPROVER: 'GOVERNANCE',
-      SLA_TIMER: 'OPERATIONAL',
-      RISK_CHECK: 'AUDIT',
-      TRIGGER: 'CONTRACTS',
-    };
-    const teto = typeof cfg.valueMax === 'number' && cfg.valueMax > 0 ? cfg.valueMax : null;
-
-    return {
-      id: template.id ?? template.title,
-      nome: template.title,
-      descricao: template.description,
-      icone: template.icon,
-      categoria: categoriaPorTipo[template.type] ?? 'OPERATIONAL',
-      centroCustoSugerido: cfg.costCenter ?? '',
-      quorum: cfg.quorum === 'DUPLO' ? 'Quórum Duplo' : 'Aprovador Único',
-      slaHoras: cfg.slaHours ?? 24,
-      faixas: teto
-        ? [
-            { id: 'f1', valorMinimo: cfg.valueMin ?? 0, valorMaximo: teto, papelAprovador: papel },
-            { id: 'f2', valorMinimo: teto + 0.01, valorMaximo: null, papelAprovador: 'DIRETOR' },
-          ]
-        : [{ id: 'f1', valorMinimo: 0, valorMaximo: null, papelAprovador: papel }],
-    };
-  }
-
-  wizardBack(): void {
-    const step = this.wizardStep();
-    this.wizardStep.set(step === 'configure' ? 'template' : 'choose');
-  }
-
-  updateFaixa(index: number, patch: Partial<FaixaRegraAlcada>): void {
-    this.wizardFaixas.update((list) =>
-      list.map((f, i) => (i === index ? { ...f, ...patch } : f)),
-    );
-  }
-
-  /** Converte o valor do input numérico (vazio vira null). */
-  updateFaixaValor(index: number, campo: 'valorMinimo' | 'valorMaximo', raw: unknown): void {
-    const valor = raw === '' || raw === null || raw === undefined ? null : Number(raw);
-    if (campo === 'valorMaximo') {
-      const id = this.wizardFaixas()[index]?.id;
-      if (id) this.marcarMaximoEmBranco(id, valor === null);
-    }
-    this.updateFaixa(index, { [campo]: valor } as Partial<FaixaRegraAlcada>);
-  }
-
-  /** O máximo está vazio porque o usuário apagou o valor (não porque marcou "sem limite"). */
-  isMaximoEmBranco(faixa: FaixaRegraAlcada): boolean {
-    return faixa.valorMaximo === null && this.faixasMaximoEmBranco().has(faixa.id);
-  }
-
-  private marcarMaximoEmBranco(id: string, emBranco: boolean): void {
-    this.faixasMaximoEmBranco.update((atual) => {
-      if (atual.has(id) === emBranco) return atual;
-      const novo = new Set(atual);
-      if (emBranco) novo.add(id);
-      else novo.delete(id);
-      return novo;
-    });
-  }
-
-  toggleSemLimite(index: number): void {
-    const faixa = this.wizardFaixas()[index];
-    if (!faixa) return;
-    if (this.isMaximoEmBranco(faixa)) {
-      // Campo apagado + checkbox marcado: vira "sem limite" de verdade
-      this.marcarMaximoEmBranco(faixa.id, false);
-      return;
-    }
-    if (faixa.valorMaximo === null) {
-      const base = typeof faixa.valorMinimo === 'number' ? faixa.valorMinimo : 0;
-      this.updateFaixa(index, { valorMaximo: base + 1000 });
-    } else {
-      this.updateFaixa(index, { valorMaximo: null });
-    }
-  }
-
-  addFaixa(): void {
-    this.wizardFaixas.update((list) => {
-      // A faixa que era "sem limite" deixa de ser a última: recebe um teto para não invalidar
-      const ajustada = list.map((f, i) =>
-        i === list.length - 1 && f.valorMaximo === null
-          ? { ...f, valorMaximo: (typeof f.valorMinimo === 'number' ? f.valorMinimo : 0) + 1000 }
-          : f,
-      );
-      return [...ajustada, proximaFaixaRegra(ajustada, this.nextFaixaId())];
-    });
-  }
-
-  removeFaixa(index: number): void {
-    this.wizardFaixas.update((list) => list.filter((_, i) => i !== index));
-  }
-
-  faixaError(index: number, campo: ErroFaixaRegra['campo']): string | null {
-    return (
-      this.wizardFaixaErrors().find((e) => e.indice === index && e.campo === campo)?.mensagem ??
-      null
-    );
-  }
-
-  faixaErrors(index: number): string[] {
-    return this.wizardFaixaErrors()
-      .filter((e) => e.indice === index)
-      .map((e) => e.mensagem);
-  }
-
-  saveRuleFromTemplate(): void {
-    if (!this.canSaveWizard()) return;
-
-    const modelo = this.selectedModelo();
-    const categoria: RuleCategoryType = modelo?.categoria ?? 'OPERATIONAL';
-    const meta = CATEGORY_META[categoria];
-    const faixas = this.wizardFaixas().map((f) => ({ ...f }));
-    const topo = faixas[faixas.length - 1];
-    const centroCusto = this.wizardCostCenter().trim();
-
-    const newRule: RuleListItem = {
-      id: `rule-${Date.now()}`,
-      name: this.wizardName().trim(),
-      type: categoria,
-      typeLabel: meta.label,
-      typeIcon: meta.icon,
-      typeVariant: meta.variant,
-      propertyScope: centroCusto || 'Todos os Departamentos',
-      isActive: this.modalActivateImmediately(),
-      creationMethod: 'manual',
-      ceilingAmount: this.wizardCeiling(),
-      approverRole: rotuloPapelAprovador(topo?.papelAprovador ?? ''),
-      quorum: this.wizardQuorum(),
-      slaHours: this.wizardSlaHours() ?? 24,
-      description: this.wizardDescription().trim(),
-      ...(modelo ? { modeloId: modelo.id } : {}),
-      centroCusto,
-      faixas,
-    };
-
-    this.wizardSaving.set(true);
-    this.wizardSaveError.set(null);
-    this.limitsService.saveRuleCatalogEntry(newRule).subscribe({
-      next: () => {
-        this.wizardSaving.set(false);
-        this.rulesList.update((list) => [newRule, ...list]);
-        this.closeCreateModal();
-        this.activeCatalogTab.set('rules');
-        this.triggerToast(
-          'Regra Criada a partir do Modelo',
-          `A regra "${newRule.name}" foi salva com ${faixas.length} faixa(s) de alçada.`,
-          'success',
-        );
-      },
-      error: (erro: unknown) => {
-        this.wizardSaving.set(false);
-        this.wizardSaveError.set(mensagemDeErroDaApi(erro));
-      },
-    });
-  }
-
-  private nextFaixaId(): string {
-    this.faixaSeq += 1;
-    return `faixa-${this.faixaSeq}`;
-  }
-
-  closeCreateModal(): void {
-    this.isCreateModalOpen.set(false);
-  }
-
-  selectModalMethod(method: CreationMethodType): void {
-    this.modalCreationMethod.set(method);
-  }
-
-  selectModalScope(scope: 'global' | 'department'): void {
-    this.modalScope.set(scope);
-  }
-
-  confirmCreateRule(): void {
-    const name = this.modalRuleName().trim();
-    if (!name) {
-      this.modalErrorMessage.set('Por favor, informe o nome para esta regra.');
-      return;
-    }
-
-    const method = this.modalCreationMethod();
-    const scopeLabel =
-      this.modalScope() === 'global' ? 'Todos os Departamentos' : 'Departamento Específico';
-
-    // Cria a nova regra na lista
-    const newRule: RuleListItem = {
-      id: `rule-${Date.now()}`,
-      name,
-      type: method === 'prompt' ? 'GOVERNANCE' : method === 'document' ? 'AUDIT' : 'OPERATIONAL',
-      typeLabel: method === 'prompt' ? 'Governança IA' : method === 'document' ? 'Documento' : 'Operacional',
-      typeIcon: method === 'prompt' ? 'auto_awesome' : method === 'document' ? 'article' : 'tune',
-      typeVariant: method === 'prompt' ? 'tournament' : method === 'document' ? 'neutral' : 'event',
-      propertyScope: scopeLabel,
-      isActive: this.modalActivateImmediately(),
-      creationMethod: method,
-      ceilingAmount: 50000,
-      approverRole: 'Gerência / Diretoria',
-      quorum: 'Quórum Duplo',
-      slaHours: 24,
-      description: `Regra criada via método ${method.toUpperCase()} com governança integrada.`,
-    };
-
-    this.rulesList.update((list) => [newRule, ...list]);
-    this.limitsService.persistWorkflowsToBackend(this.rulesList());
-    this.closeCreateModal();
-
-    // Abre a aba de edição da regra conforme a opção selecionada!
-    this.openEditorForRule(newRule);
-    this.triggerToast(
-      'Regra Criada com Sucesso',
-      `A regra "${name}" foi criada. Configure agora os parâmetros na aba de edição.`,
-      'success'
-    );
-  }
-
-  openInFlowEditor(rule: RuleListItem): void {
-    const existing = this.limitsService.getRuleById(rule.id);
-    if (!existing) {
-      this.limitsService.createRule({
-        id: rule.id,
-        title: rule.name,
-        department: rule.propertyScope,
-        locationOrCenter: rule.centroCusto || rule.propertyScope,
-        ceilingAmount: rule.ceilingAmount || 20000,
-        quorumLabel: rule.quorum || '1 Aprovador',
-        slaHours: rule.slaHours || 24,
-        status: rule.isActive ? 'ACTIVE' : 'DRAFT',
-        statusLabel: rule.isActive ? 'Ativo' : 'Rascunho',
-        modeloId: rule.modeloId,
-        faixas: rule.faixas,
-      });
-    }
-    this.router.navigate(['/alcadas/editor', rule.id]);
-  }
-
-  // =========================================================================
-  // AÇÕES DE EDIÇÃO & ABAS
-  // =========================================================================
-  openEditorForRule(rule: RuleListItem): void {
-    this.editingRule.set(rule);
-    this.editingMode.set(rule.creationMethod);
-
-    // Carrega valores no modo manual
-    this.manualType.set(rule.type);
-    this.manualAmount.set(rule.ceilingAmount || 30000);
-    this.manualRole.set(rule.approverRole || 'GERENTE');
-    this.manualQuorum.set(rule.quorum || 'Aprovador Único');
-    this.manualSlaHours.set(rule.slaHours || 24);
-    this.manualScope.set(rule.propertyScope);
-    this.manualDescription.set(rule.description || '');
-
-    // Carrega mensagens no modo chat se estiver vazio
-    if (this.chatMessages().length <= 1) {
-      this.chatMessages.set([
-        {
-          sender: 'assistant',
-          text: `Você está editando a regra "${rule.name}". Como deseja ajustar as faixas de valor, aprovadores e prazos de resposta?`,
-        },
-      ]);
-    }
-  }
-
-  closeEditor(): void {
-    this.activeCatalogTab.set('rules');
-    this.editingRule.set(null);
-  }
-
-  saveEditorChanges(): void {
-    const current = this.editingRule();
-    if (!current) return;
-
-    const mode = this.editingMode();
-    let updatedCeiling = current.ceilingAmount;
-    let updatedRole = current.approverRole;
-    let updatedDesc = current.description;
-
-    if (mode === 'manual') {
-      updatedCeiling = this.manualAmount();
-      updatedRole = this.manualRole();
-      updatedDesc = this.manualDescription();
-    }
-
-    this.rulesList.update((list) =>
-      list.map((r) =>
-        r.id === current.id
-          ? {
-              ...r,
-              ceilingAmount: updatedCeiling,
-              approverRole: updatedRole,
-              description: updatedDesc,
-            }
-          : r
-      )
-    );
-    this.limitsService.persistWorkflowsToBackend(this.rulesList());
-
-    this.triggerToast(
-      'Alterações Salvas',
-      `A regra "${current.name}" foi atualizada com sucesso no catálogo corporativo.`,
-      'success'
-    );
-    this.closeEditor();
-  }
-
-  // Toggle do switch na lista da Imagem 2
-  toggleRuleActive(ruleId: string, event?: Event): void {
-    if (event) {
-      event.stopPropagation();
-    }
-    this.rulesList.update((list) =>
-      list.map((r) => (r.id === ruleId ? { ...r, isActive: !r.isActive } : r))
-    );
-    const rule = this.rulesList().find((r) => r.id === ruleId);
-    if (rule) {
-      this.triggerToast(
-        rule.isActive ? 'Regra Ativada' : 'Regra Desativada',
-        `A regra "${rule.name}" está agora ${rule.isActive ? 'ativa em produção' : 'inativa'}.`,
-        'info'
-      );
-    }
-  }
-
-  // Ações do chat por IA
-  sendChatMessage(suggestion?: string): void {
-    const text = (suggestion || this.chatPrompt()).trim();
-    if (!text) return;
-
-    this.chatMessages.update((msgs) => [...msgs, { sender: 'user', text }]);
-    this.chatPrompt.set('');
-    this.isAiThinking.set(true);
-
-    setTimeout(() => {
-      this.isAiThinking.set(false);
-      this.chatMessages.update((msgs) => [
-        ...msgs,
-        {
-          sender: 'assistant',
-          text: `Analisei sua instrução de governança corporativa. Estruturei os seguintes parâmetros para a regra:
-• Teto de Valor: R$ 45.000,00
-• Quórum: Dupla Aprovação (Gerente da Unidade + Diretor)
-• SLA Máximo: 24 Horas
-• Regra SoD (Segregação de Funções): Ativada`,
-          generatedRule: {
-            ceilingAmount: 45000,
-            approverRole: 'Gerente da Unidade + Diretor',
-            quorum: 'Quórum Duplo',
-            slaHours: 24,
-          },
-        },
-      ]);
-    }, 900);
-  }
-
-  // Upload simulado de documento
-  simulateDocUpload(event: Event): void {
-    const target = event.target as HTMLInputElement;
-    if (target.files && target.files.length > 0) {
-      const file = target.files[0];
-      this.uploadedDocName.set(file.name);
-      this.isDocProcessing();
-    }
-  }
-
-  isDocProcessing(): void {
-    this.isDocUploading.set(true);
-    setTimeout(() => {
-      this.isDocUploading.set(false);
-      this.extractedClauses.set([
-        {
-          clause: 'Cláusula 4.1: Despesas de TI acima de R$ 20.000 exigem chancela do CTO.',
-          ceiling: 20000,
-          approver: 'CTO / Diretor de Tecnologia',
-          sla: 12,
-        },
-        {
-          clause: 'Cláusula 5.2: Despesas entre R$ 20.000 e R$ 80.000 requerem parecer do CFO.',
-          ceiling: 80000,
-          approver: 'CFO / Controladoria',
-          sla: 24,
-        },
-      ]);
-    }, 800);
-  }
-
-  // Barra flutuante de salvar/publicar (Imagem 2)
-  revertChanges(): void {
-    this.triggerToast('Alterações Descartadas', 'Os estados originais das regras foram restaurados.', 'info');
-  }
-
-  saveAsDraft(): void {
-    this.triggerToast('Rascunho Salvo', 'As regras foram salvas como rascunho de trabalho.', 'info');
-  }
-
-  publishRules(): void {
-    this.limitsService.persistWorkflowsToBackend(this.rulesList());
-    this.triggerToast(
-      'Políticas Publicadas no Firestore',
-      'Todas as regras ativas foram sincronizadas com o backend e motor de alçadas.',
-      'success'
-    );
-  }
-
-  // Navegação
-  goBack(): void {
+  goBackToFlows(): void {
     this.router.navigate(['/alcadas/minhas-alcadas']);
   }
 
-  goToEditor(): void {
-    this.router.navigate(['/alcadas/novo']);
+  ruleTypeLabel(type: NodeType): string {
+    switch (type) {
+      case 'CONDITION_VALUE':
+        return 'Teto de Valor';
+      case 'APPROVER':
+        return 'Aprovação Extra';
+      case 'SLA_TIMER':
+        return 'Prazo / SLA';
+      case 'RISK_CHECK':
+        return 'Motor de Risco';
+      case 'TRIGGER':
+        return 'Gatilho';
+      default:
+        return 'Regra';
+    }
   }
 
-  private triggerToast(
-    title: string,
-    message: string,
-    type: 'success' | 'info' | 'warning'
-  ): void {
-    this.toast.set({ title, message, type });
-    setTimeout(() => {
-      this.toast.set(null);
-    }, 4500);
+  ruleSummary(rule: RuleTemplateItem): string {
+    if (rule.type === 'CONDITION_VALUE' && rule.defaultConfig.valueMax) {
+      return `Até ${formatarMoedaBRL(rule.defaultConfig.valueMax)}`;
+    }
+    if (rule.type === 'APPROVER' && rule.defaultConfig.approverRole) {
+      const papel = rotuloPapelAprovador(rule.defaultConfig.approverRole);
+      const quorum = rule.defaultConfig.quorum === 'DUPLO' ? 'Quórum duplo' : '1 assinatura';
+      return `${papel} · ${quorum}`;
+    }
+    if (rule.type === 'SLA_TIMER' && rule.defaultConfig.slaHours) {
+      return `Prazo de ${rule.defaultConfig.slaHours}h`;
+    }
+    if (rule.type === 'RISK_CHECK') {
+      return `Janela móvel ${rule.defaultConfig.riskWindowDays ?? 30} dias`;
+    }
+    return rule.badge;
+  }
+
+  flowsUsingCount(rule: RuleTemplateItem): number {
+    return this.limitsService.countFlowsUsingRule(rule.title, rule.id);
+  }
+
+  openCreateModal(kind: ReusableRuleKind = 'CONDITION_VALUE'): void {
+    this.editingOriginalTitle.set(null);
+    this.formKind.set(kind);
+    this.formTitle.set('');
+    this.formDescription.set('');
+    this.formValueMax.set(25000);
+    this.formApproverRole.set('DIRETOR');
+    this.formQuorum.set('UNICO');
+    this.formSlaHours.set(24);
+    this.formError.set(null);
+    this.isModalOpen.set(true);
+  }
+
+  openEditModal(rule: RuleTemplateItem): void {
+    if (rule.category !== 'CUSTOM') return;
+    if (rule.type !== 'CONDITION_VALUE' && rule.type !== 'APPROVER' && rule.type !== 'SLA_TIMER') {
+      return;
+    }
+    this.editingOriginalTitle.set(rule.title);
+    this.formKind.set(rule.type);
+    this.formTitle.set(rule.title);
+    this.formDescription.set(rule.description);
+    this.formValueMax.set(rule.defaultConfig.valueMax ?? 25000);
+    this.formApproverRole.set(rule.defaultConfig.approverRole ?? 'DIRETOR');
+    this.formQuorum.set(rule.defaultConfig.quorum === 'DUPLO' ? 'DUPLO' : 'UNICO');
+    this.formSlaHours.set(rule.defaultConfig.slaHours ?? 24);
+    this.formError.set(null);
+    this.isModalOpen.set(true);
+  }
+
+  closeModal(): void {
+    this.isModalOpen.set(false);
+    this.formError.set(null);
+  }
+
+  saveRule(): void {
+    const title = this.formTitle().trim();
+    if (!title) {
+      this.formError.set('Informe um nome claro para a regra.');
+      return;
+    }
+
+    const kind = this.formKind();
+    let template: RuleTemplateItem;
+
+    if (kind === 'CONDITION_VALUE') {
+      const val = Number(this.formValueMax());
+      if (!Number.isFinite(val) || val <= 0) {
+        this.formError.set('O valor de teto deve ser maior que zero.');
+        return;
+      }
+      template = {
+        id: `rule-${Date.now()}`,
+        type: 'CONDITION_VALUE',
+        title,
+        description:
+          this.formDescription().trim() || `Teto personalizado de até ${formatarMoedaBRL(val)}.`,
+        icon: 'calculate',
+        badge: `Até ${formatarMoedaBRL(val)}`,
+        badgeColor: '#644EF3',
+        category: 'CUSTOM',
+        creationMethod: 'MANUAL',
+        createdBy: 'Personalizada',
+        createdAt: 'Hoje',
+        defaultConfig: { operator: '<=', valueMin: 0, valueMax: val, currency: 'BRL' },
+      };
+    } else if (kind === 'APPROVER') {
+      const role = this.formApproverRole();
+      const quorum = this.formQuorum();
+      template = {
+        id: `rule-${Date.now()}`,
+        type: 'APPROVER',
+        title,
+        description:
+          this.formDescription().trim() ||
+          `Exige aprovação adicional de ${rotuloPapelAprovador(role)}.`,
+        icon: quorum === 'DUPLO' ? 'group' : 'verified_user',
+        badge: rotuloPapelAprovador(role),
+        badgeColor: '#10B981',
+        category: 'CUSTOM',
+        creationMethod: 'MANUAL',
+        createdBy: 'Personalizada',
+        createdAt: 'Hoje',
+        defaultConfig: { approverRole: role, quorum, enforceSod: true },
+      };
+    } else {
+      const hours = Number(this.formSlaHours());
+      if (!Number.isFinite(hours) || hours <= 0) {
+        this.formError.set('O prazo de SLA deve ser maior que zero.');
+        return;
+      }
+      template = {
+        id: `rule-${Date.now()}`,
+        type: 'SLA_TIMER',
+        title,
+        description:
+          this.formDescription().trim() ||
+          `Prazo máximo de resposta de ${hours} horas com escalonamento automático.`,
+        icon: 'schedule',
+        badge: `SLA ${hours}h`,
+        badgeColor: '#F59E0B',
+        category: 'CUSTOM',
+        creationMethod: 'MANUAL',
+        createdBy: 'Personalizada',
+        createdAt: 'Hoje',
+        defaultConfig: { slaHours: hours, escalateTo: 'SUPERIOR_DIRETO' },
+      };
+    }
+
+    const original = this.editingOriginalTitle();
+    if (original) {
+      this.limitsService.updateRuleTemplate(original, template);
+    } else {
+      this.limitsService.addRuleTemplate(template);
+    }
+    this.closeModal();
+  }
+
+  deleteRule(rule: RuleTemplateItem): void {
+    if (rule.category !== 'CUSTOM') return;
+    this.limitsService.deleteRuleTemplate(rule.title);
   }
 }

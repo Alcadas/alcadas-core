@@ -1,30 +1,34 @@
-<main class="auth">
-  <div class="blob" aria-hidden="true"></div>
-  <div class="blob-soft" aria-hidden="true"></div>
+<main class="auth-centered-page">
+  <a routerLink="/login" class="auth-back-home">
+    <span class="material-symbols-rounded">chevron_left</span>
+    <span>Voltar ao login</span>
+  </a>
 
-  <section class="card">
-   <header class="brand">
-      <img
-        src="logoV.png"
-        alt="Alçadas"
-        style="display:block; width:150px; max-width:100%; height:auto; margin:0 auto;"
-      />
+  <a routerLink="/" class="auth-top-brand">
+    <img src="/alcadas.png" alt="Alçadas" class="top-brand-logo" />
+    <span>ALÇADAS</span>
+  </a>
+
+  <section class="auth-centered-card">
+    @if (!concluido) {
+      <header class="auth-card-head">
+        <h1 class="auth-title">Criar nova senha</h1>
+        <p class="auth-subtitle">Escolha uma senha forte para entrar no Alçadas.</p>
       </header>
 
-    @if (!concluido) {
-      <h1>Criar nova senha</h1>
-      <p class="sub">Escolha uma senha forte para entrar na Alçadas.</p>
-
-      <form [formGroup]="form" (ngSubmit)="enviar()" novalidate>
-        <div class="campo">
+      <form [formGroup]="form" (ngSubmit)="enviar()" novalidate class="auth-form-stack">
+        <div class="auth-field">
           <label for="senha">Nova senha</label>
-          <input
-            id="senha"
-            type="password"
-            formControlName="senha"
-            autocomplete="new-password"
-            aria-describedby="requisitos"
-          />
+          <div class="auth-input-box">
+            <input
+              id="senha"
+              type="password"
+              formControlName="senha"
+              autocomplete="new-password"
+              placeholder="Digite sua nova senha"
+              aria-describedby="requisitos"
+            />
+          </div>
         </div>
 
         <ul class="requisitos" id="requisitos">
@@ -33,15 +37,18 @@
           <li [class.ok]="req.numero">Pelo menos um número</li>
         </ul>
 
-        <div class="campo">
+        <div class="auth-field">
           <label for="confirmar">Confirmar senha</label>
-          <input
-            id="confirmar"
-            type="password"
-            formControlName="confirmar"
-            autocomplete="new-password"
-            [class.invalido]="diferentes"
-          />
+          <div class="auth-input-box">
+            <input
+              id="confirmar"
+              type="password"
+              formControlName="confirmar"
+              autocomplete="new-password"
+              placeholder="Confirme sua nova senha"
+              [class.invalido]="diferentes"
+            />
+          </div>
           @if (diferentes) {
             <span class="erro" role="alert">As senhas não coincidem.</span>
           }
@@ -51,15 +58,17 @@
           <p class="erro" role="alert">{{ erro }} <a routerLink="/recuperar-senha">Recomeçar</a></p>
         }
 
-        <button class="botao" type="submit" [disabled]="form.invalid || carregando">
+        <button class="btn-auth-primary" type="submit" [disabled]="form.invalid || carregando">
           Salvar nova senha
         </button>
       </form>
     } @else {
       <div class="concluido" role="status">
-        <h1>Senha alterada!</h1>
-        <p class="sub">Agora você já pode entrar com a nova senha.</p>
-        <a class="botao" routerLink="/login">Ir para o login</a>
+        <header class="auth-card-head">
+          <h1 class="auth-title">Senha alterada!</h1>
+          <p class="auth-subtitle">Agora você já pode entrar com a nova senha.</p>
+        </header>
+        <a class="btn-auth-primary" routerLink="/login">Ir para o login</a>
       </div>
     }
   </section>

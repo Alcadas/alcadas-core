@@ -18,6 +18,45 @@ import { SettingsService } from '../settings/services/settings.service';
 
 export type ApprovalsTab = 'pendentes' | 'ajustes' | 'aprovadas' | 'todas';
 
+export interface ApprovalStatusGroupConfig {
+  status: RequestStatus;
+  title: string;
+  dotColor: string;
+  headerBg: string;
+  titleColor: string;
+}
+
+export const APPROVAL_STATUS_GROUPS: ApprovalStatusGroupConfig[] = [
+  {
+    status: 'PENDENTE',
+    title: 'Para Deliberar',
+    dotColor: '#64748b',
+    headerBg: '#f1f5f9',
+    titleColor: '#334155',
+  },
+  {
+    status: 'EM_AJUSTE',
+    title: 'Em Revisão',
+    dotColor: '#8b5cf6',
+    headerBg: '#f5f3ff',
+    titleColor: '#5b21b6',
+  },
+  {
+    status: 'APROVADA',
+    title: 'Aprovadas',
+    dotColor: '#10b981',
+    headerBg: '#ecfdf5',
+    titleColor: '#065f46',
+  },
+  {
+    status: 'REJEITADA',
+    title: 'Recusadas',
+    dotColor: '#f59e0b',
+    headerBg: '#fffbeb',
+    titleColor: '#92400e',
+  },
+];
+
 @Component({
   selector: 'app-approvals',
   standalone: true,
@@ -40,7 +79,14 @@ export class ApprovalsComponent implements OnInit, OnDestroy {
   private visibilityListener: (() => void) | null = null;
 
   // Filtros e Navegação
-  readonly currentTab = signal<ApprovalsTab>('pendentes');
+  readonly viewMode = signal<'kanban' | 'list'>('kanban');
+  readonly currentTab = signal<ApprovalsTab>('todas');
+  readonly statusGroups = APPROVAL_STATUS_GROUPS;
+  readonly collapsedGroups = signal<Set<RequestStatus>>(new Set());
+
+  // Drag & Drop no Kanban de Aprovações
+  readonly draggedRequestId = signal<string | null>(null);
+  readonly dragOverColumn = signal<RequestStatus | null>(null);
   readonly searchQuery = signal<string>('');
   readonly selectedDepartment = signal<string>('TODOS');
   readonly selectedCategory = signal<string>('TODAS');
@@ -48,6 +94,25 @@ export class ApprovalsComponent implements OnInit, OnDestroy {
   readonly selectedPriority = signal<string>('TODAS');
   readonly sortBy = signal<'recentes' | 'maior_valor' | 'menor_valor' | 'prioridade'>('recentes');
   readonly showKpis = signal<boolean>(true);
+
+  readonly hasActiveFilters = computed(
+    () =>
+      Boolean(this.searchQuery().trim()) ||
+      this.selectedDepartment() !== 'TODOS' ||
+      this.selectedCategory() !== 'TODAS' ||
+      this.selectedCostCenter() !== 'TODOS' ||
+      this.sortBy() !== 'recentes',
+  );
+
+  clearFilters(): void {
+    this.searchQuery.set('');
+    this.selectedDepartment.set('TODOS');
+    this.selectedCategory.set('TODAS');
+    this.selectedCostCenter.set('TODOS');
+    this.selectedPriority.set('TODAS');
+    this.sortBy.set('recentes');
+    this.currentPage.set(1);
+  }
 
   // Seleção e Paginação
   readonly selectedIds = signal<Set<string>>(new Set());
@@ -269,8 +334,22 @@ export class ApprovalsComponent implements OnInit, OnDestroy {
         }
       }
 
-      // 3. Checagem de alçada: limite de valor para aprovadores com teto fixo
-      if (!isGlobalApprover && approvalLimit > 0 && r.valor > approvalLimit) {
+      // 3. Checagem de alçada: limite de valor para aprovadores com teto fixo.
+      //    Quando o pedido veio de um fluxo customizado ou está em etapa intermediária
+      //    destinada ao papel do usuário, respeita a competência definida no fluxo.
+      const papelEsperado = r.aprovadorEsperadoPapel;
+      const batePapelEtapa = papelEsperado
+        ? userRole === papelEsperado || userRoles.includes(papelEsperado)
+        : false;
+      const ehEtapaIntermediaria =
+        (r.fluxoDestinado?.etapaAtualNumero ?? 1) < (r.fluxoDestinado?.totalEtapas ?? 1);
+      const ehFluxoCustomizado = r.fluxoDestinado?.origem === 'CATEGORIA';
+      if (
+        !isGlobalApprover &&
+        !(batePapelEtapa && (ehFluxoCustomizado || ehEtapaIntermediaria)) &&
+        approvalLimit > 0 &&
+        r.valor > approvalLimit
+      ) {
         return false;
       }
 
@@ -416,6 +495,140 @@ export class ApprovalsComponent implements OnInit, OnDestroy {
 
     return list;
   });
+
+  readonly groupedRequests = computed<Record<RequestStatus, RequestItem[]>>(() => {
+    const groups: Record<RequestStatus, RequestItem[]> = {
+      PENDENTE: [],
+      EM_AJUSTE: [],
+      APROVADA: [],
+      REJEITADA: [],
+    };
+    for (const req of this.filteredRequests()) {
+      groups[req.status]?.push(req);
+    }
+    return groups;
+  });
+
+  toggleGroup(status: RequestStatus): void {
+    this.collapsedGroups.update((set) => {
+      const next = new Set(set);
+      if (next.has(status)) {
+        next.delete(status);
+      } else {
+        next.add(status);
+      }
+      return next;
+    });
+  }
+
+  isGroupCollapsed(status: RequestStatus): boolean {
+    return this.collapsedGroups().has(status);
+  }
+
+  getPriorityFlagInfo(priority?: RequestPriority): { label: string; className: string } {
+    switch (priority) {
+      case 'CRITICA':
+        return { label: 'Crítica', className: 'flag-critica' };
+      case 'ALTA':
+        return { label: 'Alta', className: 'flag-alta' };
+      case 'BAIXA':
+        return { label: 'Baixa', className: 'flag-baixa' };
+      default:
+        return { label: 'Normal', className: 'flag-normal' };
+    }
+  }
+
+  setViewMode(mode: 'kanban' | 'list'): void {
+    this.viewMode.set(mode);
+  }
+
+  onDragStart(event: DragEvent, req: RequestItem): void {
+    this.draggedRequestId.set(req.id);
+    if (event.dataTransfer) {
+      event.dataTransfer.effectAllowed = 'move';
+      event.dataTransfer.setData('text/plain', req.id);
+    }
+  }
+
+  onDragEnd(): void {
+    this.draggedRequestId.set(null);
+    this.dragOverColumn.set(null);
+  }
+
+  onDragOverColumn(event: DragEvent, status: RequestStatus): void {
+    event.preventDefault();
+    if (event.dataTransfer) {
+      event.dataTransfer.dropEffect = 'move';
+    }
+    if (this.dragOverColumn() !== status) {
+      this.dragOverColumn.set(status);
+    }
+  }
+
+  onDragLeaveColumn(event: DragEvent, status: RequestStatus): void {
+    const currentTarget = event.currentTarget as HTMLElement | null;
+    const related = event.relatedTarget as Node | null;
+    if (currentTarget && related && currentTarget.contains(related)) {
+      return;
+    }
+    if (this.dragOverColumn() === status) {
+      this.dragOverColumn.set(null);
+    }
+  }
+
+  onDropOnColumn(event: DragEvent, targetStatus: RequestStatus): void {
+    event.preventDefault();
+    const droppedId = this.draggedRequestId() || event.dataTransfer?.getData('text/plain') || null;
+    this.draggedRequestId.set(null);
+    this.dragOverColumn.set(null);
+
+    if (!droppedId) return;
+    const req = this.filteredRequests().find((r) => r.id === droppedId);
+    if (!req || req.status === targetStatus) return;
+
+    if (req.status !== 'PENDENTE') {
+      this.triggerToast(
+        'Movimentação não permitida',
+        'Apenas solicitações pendentes ("Para Deliberar") podem ser movidas para deliberação.',
+        'warning'
+      );
+      return;
+    }
+
+    if (targetStatus === 'EM_AJUSTE') {
+      this.openAdjustmentModal(req);
+    } else if (targetStatus === 'REJEITADA') {
+      this.openRejectModal(req);
+    } else if (targetStatus === 'APROVADA') {
+      this.openSignModal(req);
+    }
+  }
+
+  getPriorityMeta(priority?: RequestPriority): { label: string; className: string } {
+    switch (priority) {
+      case 'CRITICA':
+        return { label: 'Crítica', className: 'prio-critica' };
+      case 'ALTA':
+        return { label: 'Alta', className: 'prio-alta' };
+      case 'BAIXA':
+        return { label: 'Baixa', className: 'prio-baixa' };
+      default:
+        return { label: 'Média', className: 'prio-media' };
+    }
+  }
+
+  getInitials(name: string): string {
+    const parts = (name || 'US').trim().split(/\s+/);
+    if (parts.length === 1) return parts[0].substring(0, 2).toUpperCase();
+    return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+  }
+
+  getWorkflowProgress(req: RequestItem): number {
+    if (req.status === 'APROVADA') return 100;
+    const total = Math.max(1, req.fluxoDestinado?.totalEtapas || 1);
+    const atual = Math.min(total, req.fluxoDestinado?.etapaAtualNumero || 1);
+    return Math.round((atual / total) * 100);
+  }
 
   // Lista paginada
   readonly paginatedRequests = computed<RequestItem[]>(() => {

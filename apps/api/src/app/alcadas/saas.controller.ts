@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   Body,
+  ConflictException,
   Controller,
   Delete,
   ForbiddenException,
@@ -17,6 +18,9 @@ import {
 import {
   AuthenticatedUser,
   FaixaRegraAlcada,
+  UserRole,
+  normalizarCategoriaFluxo,
+  normalizarDepartamentoFluxo,
   validarFaixasRegra,
 } from '@alcadas-core/models';
 import { CurrentUser, Roles } from '../auth/auth.decorators';
@@ -148,6 +152,14 @@ interface SaasTenantPayload {
  *   para outra empresa recebe 403 e nunca altera plano, situação ou limites da própria;
  * - `organizacao/fluxos` usa sempre o tenant do token: não há parâmetro que permita ler outra empresa.
  */
+/**
+ * Papéis que podem criar, alterar ou excluir fluxos e o catálogo de regras da organização
+ * (os mesmos da configuração de centros de custo e tetos em AlcadasController — ADR-007).
+ * A leitura (GET /organizacao/fluxos) continua liberada a qualquer papel autenticado, porque
+ * as telas de solicitação e de aprovação mostram o fluxo aplicado.
+ */
+export const PAPEIS_GESTAO_FLUXOS: UserRole[] = ['ADMIN', 'DIRETOR_CFO', 'SUPER_USER'];
+
 @Controller()
 @UseGuards(JwtAuthGuard, RolesGuard)
 export class SaasController {
@@ -364,6 +376,7 @@ export class SaasController {
   }
 
   @Put('organizacao/fluxos')
+  @Roles(...PAPEIS_GESTAO_FLUXOS)
   @HttpCode(HttpStatus.OK)
   async saveTenantWorkflowsAndRules(
     @CurrentUser() user: AuthenticatedUser,
@@ -380,6 +393,11 @@ export class SaasController {
     // Valida todas as regras com faixas de valor antes de persistir qualquer documento (#69)
     if (Array.isArray(body.rulesCatalog)) {
       this.assertRulesCatalogValid(body.rulesCatalog);
+    }
+
+    // Valida fluxos ativos (categoria, departamento e unicidade categoria+departamento) antes de persistir
+    if (Array.isArray(body.workflows)) {
+      this.assertWorkflowsValid(body.workflows);
     }
 
     if (Array.isArray(body.workflows)) {
@@ -417,6 +435,7 @@ export class SaasController {
   }
 
   @Delete('organizacao/fluxos/:id')
+  @Roles(...PAPEIS_GESTAO_FLUXOS)
   @HttpCode(HttpStatus.OK)
   async deleteTenantWorkflow(
     @CurrentUser() user: AuthenticatedUser,
@@ -424,6 +443,18 @@ export class SaasController {
   ): Promise<{ success: boolean; deletedId: string }> {
     const tenantId = user.tenantId || 'startop';
     await this.firestore.deleteTenantDocument(tenantId, WORKFLOWS_COLLECTION, id);
+    return { success: true, deletedId: id };
+  }
+
+  @Delete('organizacao/regras/:id')
+  @Roles(...PAPEIS_GESTAO_FLUXOS)
+  @HttpCode(HttpStatus.OK)
+  async deleteTenantRuleCatalogItem(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id') id: string,
+  ): Promise<{ success: boolean; deletedId: string }> {
+    const tenantId = user.tenantId || 'startop';
+    await this.firestore.deleteTenantDocument(tenantId, RULES_CATALOG_COLLECTION, id);
     return { success: true, deletedId: id };
   }
 
@@ -594,6 +625,43 @@ export class SaasController {
       limit,
       totalPages,
     };
+  }
+
+  /**
+   * Valida fluxos com status `ACTIVE` antes de gravar no Firestore:
+   * - exige categoria válida do catálogo (`400 Bad Request`);
+   * - exige departamento preenchido ou `TODOS` (`400 Bad Request`);
+   * - bloqueia dois fluxos ativos com o mesmo par categoria + departamento (`409 Conflict`).
+   */
+  private assertWorkflowsValid(workflows: Array<Record<string, unknown>>): void {
+    const ativosPorChave = new Map<string, string>();
+    for (const wf of workflows) {
+      if (wf['status'] !== 'ACTIVE') continue;
+
+      const titulo = typeof wf['title'] === 'string' && wf['title'].trim() ? wf['title'].trim() : String(wf['id'] ?? 'Fluxo');
+      const categoria = normalizarCategoriaFluxo(wf['category']);
+      if (!categoria) {
+        throw new BadRequestException(
+          `O fluxo ativo "${titulo}" precisa ter uma categoria válida do catálogo.`,
+        );
+      }
+
+      const departamento = normalizarDepartamentoFluxo(wf['department']);
+      if (!departamento) {
+        throw new BadRequestException(
+          `O fluxo ativo "${titulo}" precisa ter um departamento definido (ou "TODOS").`,
+        );
+      }
+
+      const chave = `${categoria}::${departamento}`;
+      const existente = ativosPorChave.get(chave);
+      if (existente) {
+        throw new ConflictException(
+          `Já existe um fluxo ativo ("${existente}") para a mesma categoria e departamento. Desative um deles ou altere o departamento antes de ativar "${titulo}".`,
+        );
+      }
+      ativosPorChave.set(chave, titulo);
+    }
   }
 
   /**

@@ -1,0 +1,59 @@
+@if (isOpen()) {
+  <div class="dialog-overlay">
+    <button
+      type="button"
+      class="dialog-backdrop"
+      (click)="onBackdropClick()"
+      tabindex="-1"
+      aria-label="Fechar"
+    ></button>
+
+    <section
+      #painel
+      class="dialog-panel"
+      [style.width]="width()"
+      role="dialog"
+      aria-modal="true"
+      [attr.aria-labelledby]="tituloId"
+      [attr.aria-describedby]="subtitle() ? subtituloId : null"
+      tabindex="-1"
+      (keydown)="onKeydown($event)"
+    >
+      <header class="dialog-header">
+        <div class="header-main-info">
+          @if (icon()) {
+            <div class="header-icon-box" aria-hidden="true">
+              <span class="material-symbols-rounded">{{ icon() }}</span>
+            </div>
+          }
+          <div class="header-text-group">
+            <div class="header-title-row">
+              <h2 class="dialog-title" [id]="tituloId">{{ title() }}</h2>
+              @if (badge()) {
+                <span class="dialog-badge badge-{{ badge()?.variant || 'primary' }}">{{ badge()?.text }}</span>
+              }
+            </div>
+            @if (subtitle()) {
+              <p class="dialog-subtitle" [id]="subtituloId">{{ subtitle() }}</p>
+            }
+          </div>
+        </div>
+
+        <div class="header-actions-area">
+          <ng-content select="[modal-header-actions]"></ng-content>
+          <button type="button" class="dialog-close-btn" (click)="closed.emit()" title="Fechar (Esc)" aria-label="Fechar">
+            <span class="material-symbols-rounded" aria-hidden="true">close</span>
+          </button>
+        </div>
+      </header>
+
+      <div class="dialog-body">
+        <ng-content></ng-content>
+      </div>
+
+      <footer class="dialog-footer">
+        <ng-content select="[modal-footer]"></ng-content>
+      </footer>
+    </section>
+  </div>
+}

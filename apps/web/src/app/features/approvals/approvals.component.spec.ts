@@ -55,6 +55,17 @@ describe('ApprovalsComponent', () => {
     component.setSearchQuery('Figma');
     expect(component.filteredRequests().length).toBeGreaterThanOrEqual(1);
     expect(component.filteredRequests()[0].titulo).toContain('Figma');
+    expect(component.hasActiveFilters()).toBe(true);
+
+    component.clearFilters();
+    expect(component.hasActiveFilters()).toBe(false);
+    expect(component.searchQuery()).toBe('');
+  });
+
+  it('não exibe opção órfã de ordenação por prioridade nem placeholder em inglês', () => {
+    const el: HTMLElement = fixture.nativeElement;
+    expect(el.querySelector('#sortBySelect option[value="prioridade"]')).toBeNull();
+    expect(el.textContent).not.toContain('Maior Prioridade');
   });
 
   it('should filter by department, category, cost center, and priority', () => {
@@ -379,6 +390,60 @@ describe('ApprovalsComponent', () => {
         type: 'info',
       });
       expect(component.toast()?.message).toContain('#SOL-099');
+    });
+  });
+
+  describe('Visão Principal Kanban & Drag-and-Drop de Deliberação', () => {
+    const criarDragEvent = (id: string): DragEvent =>
+      ({
+        preventDefault: jest.fn(),
+        dataTransfer: {
+          effectAllowed: 'move',
+          dropEffect: 'move',
+          setData: jest.fn(),
+          getData: () => id,
+        },
+      }) as unknown as DragEvent;
+
+    it('inicia no modo kanban por padrão e permite alternar para lista agrupada', () => {
+      expect(component.viewMode()).toBe('kanban');
+      expect((fixture.nativeElement as HTMLElement).querySelector('.kanban-board')).toBeTruthy();
+
+      component.setViewMode('list');
+      fixture.detectChanges();
+      expect(component.viewMode()).toBe('list');
+      expect((fixture.nativeElement as HTMLElement).querySelector('.grouped-list-container')).toBeTruthy();
+    });
+
+    it('abre o modal de ajuste ao arrastar solicitação pendente para Em Revisão', () => {
+      const pending = component.groupedRequests().PENDENTE[0];
+      expect(pending).toBeTruthy();
+
+      component.onDragStart(criarDragEvent(pending.id), pending);
+      component.onDropOnColumn(criarDragEvent(pending.id), 'EM_AJUSTE');
+
+      expect(component.adjustingRequest()?.id).toBe(pending.id);
+    });
+
+    it('abre o modal de rejeição ao arrastar solicitação pendente para Recusadas', () => {
+      const pending = component.groupedRequests().PENDENTE[0];
+      expect(pending).toBeTruthy();
+
+      component.onDragStart(criarDragEvent(pending.id), pending);
+      component.onDropOnColumn(criarDragEvent(pending.id), 'REJEITADA');
+
+      expect(component.rejectingRequest()?.id).toBe(pending.id);
+    });
+
+    it('abre o modal de assinatura digital ao arrastar solicitação pendente para Aprovadas', () => {
+      const pending = component.groupedRequests().PENDENTE[0];
+      expect(pending).toBeTruthy();
+
+      component.onDragStart(criarDragEvent(pending.id), pending);
+      component.onDropOnColumn(criarDragEvent(pending.id), 'APROVADA');
+
+      expect(component.isSignModalOpen()).toBe(true);
+      expect(component.signingRequest()?.id).toBe(pending.id);
     });
   });
 });

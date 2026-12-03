@@ -3,6 +3,14 @@ import { authGuard } from './core/auth/auth.guard';
 
 export const appRoutes: Route[] = [
   {
+    path: '',
+    pathMatch: 'full',
+    loadComponent: () =>
+      import('./features/landing/landing.component').then(
+        (m) => m.LandingComponent,
+      ),
+  },
+  {
     path: 'login',
     loadComponent: () =>
       import('./features/auth/pages/login/login.component').then(
@@ -140,15 +148,10 @@ export const appRoutes: Route[] = [
             (m) => m.SETTINGS_ROUTES,
           ),
       },
-      {
-        path: '',
-        pathMatch: 'full',
-        redirectTo: 'dashboard',
-      },
     ],
   },
   {
     path: '**',
-    redirectTo: 'dashboard',
+    redirectTo: '',
   },
 ];

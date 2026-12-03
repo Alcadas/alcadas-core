@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { criarCentroDeCustoIsolado } from '../support/centros-de-custo';
 
 function criarTokenTeste(payload: {
   uid: string;
@@ -43,12 +44,21 @@ const TOKEN_GERENTE_N2 = criarTokenTeste({
 describe('Integração Ponta a Ponta: Fluxos ↔ Solicitações ↔ Aprovações (Issue #66 - DEB-CP2)', () => {
   let solicitacaoMultinivelId: string;
   let solicitacaoAjusteId: string;
+  // Centros só desta suíte: a API recusa um centro inexistente no tenant (#169), e o teste 6 precisa
+  // de uma janela de fracionamento própria.
+  let centroDaSuite: string;
+  let centro109: string;
+
+  beforeAll(async () => {
+    centroDaSuite = await criarCentroDeCustoIsolado('CC Integração CP2');
+    centro109 = await criarCentroDeCustoIsolado('CC Reenvio 109');
+  });
 
   it('1. Fluxos -> Solicitações: cria solicitação e vincula automaticamente ao fluxo compatível (tier-n2, 2 etapas)', async () => {
     const res = await axios.post(
       '/api/solicitacoes',
       {
-        centroCustoId: 'cc-clinica-centro',
+        centroCustoId: centroDaSuite,
         valor: 2500,
         categoria: 'SERVICOS_TERCEIROS',
         justificativa: 'Contratação de assessoria especializada de integração contínua',
@@ -164,7 +174,7 @@ describe('Integração Ponta a Ponta: Fluxos ↔ Solicitações ↔ Aprovações
     const criaRes = await axios.post(
       '/api/solicitacoes',
       {
-        centroCustoId: 'cc-clinica-centro',
+        centroCustoId: centroDaSuite,
         valor: 850,
         categoria: 'MATERIAL_ESCRITORIO',
         justificativa: 'Compra emergencial de papelaria e suprimentos administrativos',
@@ -229,7 +239,7 @@ describe('Integração Ponta a Ponta: Fluxos ↔ Solicitações ↔ Aprovações
     const criaRes = await axios.post(
       '/api/solicitacoes',
       {
-        centroCustoId: 'cc-109-e2e',
+        centroCustoId: centro109,
         valor: 10000,
         categoria: 'EQUIPAMENTOS',
         justificativa: 'Aquisição de equipamentos homologados dentro do limite de R$ 10 mil',

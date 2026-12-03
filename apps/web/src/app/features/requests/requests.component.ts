@@ -9,7 +9,7 @@ import { SettingsService } from '../settings/services/settings.service';
 import { mensagemDeErroDaApi } from '../../core/http/api-error';
 import { ActivatedRoute, Router } from '@angular/router';
 import { TourService } from '../../core/services/tour.service';
-import { RightDrawerComponent } from '../../shared/components/right-drawer/right-drawer.component';
+import { DialogModalComponent } from '../../shared/components/dialog-modal/dialog-modal.component';
 import { PageHeaderComponent, PageHeaderTab } from '../../shared/components/page-header/page-header.component';
 import { fluxoDaAlcada } from './requests.mapper';
 import {
@@ -18,13 +18,55 @@ import {
   DecisionAction,
   LoadState,
   RequestItem,
+  RequestPriority,
   RequestStatus,
   WorkflowDestination,
 } from './requests.models';
 import { RequestsService } from './services/requests.service';
+import { valorPorExtenso } from './valor-por-extenso';
 
 export type RequestTab = 'todas' | 'pendentes' | 'aprovadas' | 'ajustes' | 'rejeitadas';
 export type RequestSort = 'recentes' | 'maior_valor' | 'menor_valor';
+export type RequestViewMode = 'kanban' | 'table';
+
+export interface KanbanColumnConfig {
+  status: RequestStatus;
+  title: string;
+  dotColor: string;
+  badgeBg: string;
+  badgeText: string;
+}
+
+export const KANBAN_COLUMNS: KanbanColumnConfig[] = [
+  {
+    status: 'PENDENTE',
+    title: 'Em Análise',
+    dotColor: '#f59e0b',
+    badgeBg: '#fef3c7',
+    badgeText: '#b45309',
+  },
+  {
+    status: 'EM_AJUSTE',
+    title: 'Em Ajustes',
+    dotColor: '#6366f1',
+    badgeBg: '#e0e7ff',
+    badgeText: '#4338ca',
+  },
+  {
+    status: 'APROVADA',
+    title: 'Aprovadas',
+    dotColor: '#10b981',
+    badgeBg: '#d1fae5',
+    badgeText: '#047857',
+  },
+  {
+    status: 'REJEITADA',
+    title: 'Recusadas',
+    dotColor: '#ef4444',
+    badgeBg: '#fee2e2',
+    badgeText: '#b91c1c',
+  },
+];
 
 /** Motivo mínimo para rejeitar ou pedir ajuste (CA-03.2). */
 export const MOTIVO_MINIMO_DA_DECISAO = 10;
@@ -45,7 +87,7 @@ const MENSAGEM_DE_SUCESSO: Record<DecisionAction, string> = {
 @Component({
   selector: 'app-requests',
   standalone: true,
-  imports: [CommonModule, FormsModule, RightDrawerComponent, PageHeaderComponent],
+  imports: [CommonModule, FormsModule, DialogModalComponent, PageHeaderComponent],
   templateUrl: './requests.component.html',
   styleUrl: './requests.component.scss',
 })
@@ -58,6 +100,7 @@ export class RequestsComponent implements OnInit, OnDestroy {
   private readonly tourService = inject(TourService);
 
   private pollingSub: Subscription | null = null;
+  private queryParamsSub: Subscription | null = null;
   private visibilityListener: (() => void) | null = null;
 
   goToCreatePage(): void {
@@ -74,15 +117,42 @@ export class RequestsComponent implements OnInit, OnDestroy {
         this.showToast('Nova solicitação submetida com sucesso à esteira de aprovação!', 'success');
       }, 100);
     }
+    const statusParam = typeof params?.['status'] === 'string' ? params['status'].toUpperCase() : '';
+    const abaPorStatus: Record<string, RequestTab> = {
+      PENDENTE: 'pendentes',
+      EM_AJUSTE: 'ajustes',
+      APROVADA: 'aprovadas',
+      REJEITADA: 'rejeitadas',
+    };
+    if (statusParam && abaPorStatus[statusParam]) {
+      this.currentTab.set(abaPorStatus[statusParam]);
+    }
+    if (typeof params?.['q'] === 'string' && params['q'].trim()) {
+      this.searchQuery.set(params['q'].trim());
+    }
   }
 
   // Filtros e navegação
+  readonly viewMode = signal<RequestViewMode>('table');
+  readonly kanbanColumns = KANBAN_COLUMNS;
   readonly currentTab = signal<RequestTab>('todas');
   readonly searchQuery = signal<string>('');
   readonly selectedCategory = signal<string>('TODAS');
   readonly selectedCostCenter = signal<string>('TODOS');
   readonly sortBy = signal<RequestSort>('recentes');
   readonly showKpis = signal<boolean>(true);
+
+  // Drag & Drop no Kanban
+  readonly draggedRequestId = signal<string | null>(null);
+  readonly dragOverColumn = signal<RequestStatus | null>(null);
+
+  // Modal de Confirmação de Mudança de Status via Kanban (Ajuste / Reprovado / Aprovado)
+  readonly isKanbanDecisionModalOpen = signal<boolean>(false);
+  readonly kanbanDecisionRequest = signal<RequestItem | null>(null);
+  readonly kanbanDecisionAction = signal<DecisionAction>('ajuste');
+  readonly kanbanDecisionMotivo = signal<string>('');
+  readonly kanbanDecisionError = signal<string | null>(null);
+  readonly isKanbanDeciding = signal<boolean>(false);
 
   readonly headerTabs = computed<PageHeaderTab[]>(() => {
     const s = this.requestsService.stats();
@@ -105,6 +175,8 @@ export class RequestsComponent implements OnInit, OnDestroy {
   readonly isCreateDrawerOpen = signal<boolean>(false);
   readonly isDetailDrawerOpen = signal<boolean>(false);
   readonly selectedRequest = signal<RequestItem | null>(null);
+  readonly codigoCopiado = signal<'ok' | 'erro' | null>(null);
+  private codigoCopiadoTimer?: ReturnType<typeof setTimeout>;
 
   // Modal / Modo de Edição pelo Solicitante
   readonly isEditModalOpen = signal<boolean>(false);
@@ -225,16 +297,6 @@ export class RequestsComponent implements OnInit, OnDestroy {
       maximumFractionDigits: 2,
     }).format(v);
   });
-  readonly formAnexos = signal<Array<{ nome: string; tamanho: string; tipo: string; icone: string }>>([
-    {
-      nome: 'Cotacao_Orcamento_Fornecedor.pdf',
-      tamanho: '1.2 MB',
-      tipo: 'application/pdf',
-      icone: 'picture_as_pdf',
-    },
-  ]);
-  readonly isDraggingFiles = signal<boolean>(false);
-  readonly formPrioridade = signal<'BAIXA' | 'MEDIA' | 'ALTA' | 'CRITICA'>('MEDIA');
   readonly formJustificativa = signal<string>('');
   readonly formErrors = signal<Record<string, string>>({});
   readonly justificativaMinima = JUSTIFICATIVA_MINIMA_ACIMA_DA_BASE;
@@ -244,6 +306,21 @@ export class RequestsComponent implements OnInit, OnDestroy {
     const categoria = this.requestsService.categories.find((c) => c.id === this.formCategoria());
     return categoria !== undefined && (this.formValor() ?? 0) > categoria.limiteBase;
   });
+  readonly limiteBaseDaCategoria = computed(
+    () => this.requestsService.categories.find((c) => c.id === this.formCategoria())?.limiteBase ?? 0,
+  );
+
+  /** Conferência do valor digitado ("seis mil reais"), porque a máscara trabalha em centavos. */
+  readonly valorEscrito = computed(() => valorPorExtenso(this.formValor()));
+
+  /** Aviso de quantas aprovações o pedido terá; a API decide de fato ao criar (#179). */
+  readonly previaAprovacao = computed(() =>
+    this.requestsService.previaDeAprovacao(
+      this.formValor(),
+      this.formCentroCustoId(),
+      this.formCategoria(),
+    ),
+  );
 
   // Detalhe: trilha (US-07) e decisão do aprovador (US-03)
   readonly trailSteps = signal<ApprovalStep[]>([]);
@@ -252,6 +329,51 @@ export class RequestsComponent implements OnInit, OnDestroy {
   readonly decisionError = signal<string | null>(null);
   readonly isDeciding = signal<boolean>(false);
   readonly motivoMinimo = MOTIVO_MINIMO_DA_DECISAO;
+
+  /**
+   * O que o aprovador pediu para corrigir: o motivo do último pedido de ajuste na trilha. Quando
+   * o próprio motor de regras devolveu o pedido (teto excedido), usa o alerta gravado pela API (#180).
+   */
+  readonly motivoDoAjuste = computed<{ texto: string; autor: string | null } | null>(() => {
+    const solicitacao = this.selectedRequest();
+    if (!solicitacao || solicitacao.status !== 'EM_AJUSTE') return null;
+    const pedido = [...this.trailSteps()]
+      .reverse()
+      .find((etapa) => etapa.status === 'AJUSTE' && etapa.comentario);
+    if (pedido?.comentario) return { texto: pedido.comentario, autor: pedido.papel };
+    if (solicitacao.alertaRisco) return { texto: solicitacao.alertaRisco, autor: null };
+    return null;
+  });
+
+  /** "Corrigir pedido" só para o autor, como a API confere no T05 (#154). */
+  readonly canFixSelected = computed(() => {
+    const solicitacao = this.selectedRequest();
+    const usuario = this.authService.currentUser();
+    return (
+      solicitacao !== null &&
+      solicitacao.status === 'EM_AJUSTE' &&
+      !!usuario?.id &&
+      solicitacao.solicitante.id === usuario.id
+    );
+  });
+
+  // Cancelamento pelo autor (T06 / #120)
+  readonly isCancelConfirmOpen = signal<boolean>(false);
+  readonly cancelMotivo = signal<string>('');
+  readonly cancelError = signal<string | null>(null);
+  readonly isCancelling = signal<boolean>(false);
+
+  /** Só o próprio autor, e só enquanto EM_AJUSTE (T06). A API confere de novo. */
+  readonly canCancelSelected = computed(() => {
+    const solicitacao = this.selectedRequest();
+    const usuario = this.authService.currentUser();
+    return (
+      solicitacao !== null &&
+      solicitacao.status === 'EM_AJUSTE' &&
+      !!usuario?.id &&
+      solicitacao.solicitante.id === usuario.id
+    );
+  });
 
   readonly stats = this.requestsService.stats;
 
@@ -353,9 +475,218 @@ export class RequestsComponent implements OnInit, OnDestroy {
     return itens.length > 0 && itens.every((item) => selecionados.has(item.id));
   });
 
+  readonly kanbanGroups = computed<Record<RequestStatus, RequestItem[]>>(() => {
+    const groups: Record<RequestStatus, RequestItem[]> = {
+      PENDENTE: [],
+      EM_AJUSTE: [],
+      APROVADA: [],
+      REJEITADA: [],
+    };
+    for (const req of this.filteredRequests()) {
+      groups[req.status]?.push(req);
+    }
+    return groups;
+  });
+
+  setViewMode(mode: RequestViewMode): void {
+    this.viewMode.set(mode);
+  }
+
+  canDecideRequest(req: RequestItem): boolean {
+    const usuario = this.authService.currentUser();
+    return (
+      req.status === 'PENDENTE' &&
+      podeDecidir(usuario?.role) &&
+      req.solicitante.id !== usuario?.id
+    );
+  }
+
+  onDragStart(event: DragEvent, req: RequestItem): void {
+    this.draggedRequestId.set(req.id);
+    if (event.dataTransfer) {
+      event.dataTransfer.effectAllowed = 'move';
+      event.dataTransfer.setData('text/plain', req.id);
+    }
+  }
+
+  onDragEnd(): void {
+    this.draggedRequestId.set(null);
+    this.dragOverColumn.set(null);
+  }
+
+  onDragOverColumn(event: DragEvent, status: RequestStatus): void {
+    event.preventDefault();
+    if (event.dataTransfer) {
+      event.dataTransfer.dropEffect = 'move';
+    }
+    if (this.dragOverColumn() !== status) {
+      this.dragOverColumn.set(status);
+    }
+  }
+
+  onDragLeaveColumn(event: DragEvent, status: RequestStatus): void {
+    const currentTarget = event.currentTarget as HTMLElement | null;
+    const related = event.relatedTarget as Node | null;
+    if (currentTarget && related && currentTarget.contains(related)) {
+      return;
+    }
+    if (this.dragOverColumn() === status) {
+      this.dragOverColumn.set(null);
+    }
+  }
+
+  onDropOnColumn(event: DragEvent, targetStatus: RequestStatus): void {
+    event.preventDefault();
+    const droppedId = this.draggedRequestId() || event.dataTransfer?.getData('text/plain') || null;
+    this.draggedRequestId.set(null);
+    this.dragOverColumn.set(null);
+
+    if (!droppedId) return;
+    const req = this.filteredRequests().find((r) => r.id === droppedId);
+    if (!req || req.status === targetStatus) return;
+
+    if (targetStatus === 'PENDENTE') {
+      if (req.status === 'EM_AJUSTE' && this.canEditRequest(req)) {
+        this.openEditModal(req);
+      } else {
+        this.showToast(
+          'Somente solicitações "Em Ajustes" podem retornar para "Em Análise" após edição do solicitante.',
+          'warning',
+        );
+      }
+      return;
+    }
+
+    const actionByStatus: Record<Exclude<RequestStatus, 'PENDENTE'>, DecisionAction> = {
+      EM_AJUSTE: 'ajuste',
+      REJEITADA: 'rejeitar',
+      APROVADA: 'aprovar',
+    };
+    const action = actionByStatus[targetStatus];
+
+    if (req.status !== 'PENDENTE') {
+      this.showToast(
+        'Apenas solicitações "Em Análise" podem ser movidas para deliberação.',
+        'warning',
+      );
+      return;
+    }
+
+    if (!this.canDecideRequest(req)) {
+      this.showToast(
+        'Ação bloqueada pelas regras de governança (SoD): você precisa ter perfil aprovador e não ser o autor do pedido.',
+        'warning',
+      );
+      return;
+    }
+
+    this.openKanbanDecisionModal(req, action);
+  }
+
+  openKanbanDecisionModal(req: RequestItem, action: DecisionAction): void {
+    this.kanbanDecisionRequest.set(req);
+    this.kanbanDecisionAction.set(action);
+    this.kanbanDecisionMotivo.set('');
+    this.kanbanDecisionError.set(null);
+    this.isKanbanDecisionModalOpen.set(true);
+  }
+
+  closeKanbanDecisionModal(): void {
+    if (this.isKanbanDeciding()) return;
+    this.isKanbanDecisionModalOpen.set(false);
+    this.kanbanDecisionRequest.set(null);
+    this.kanbanDecisionMotivo.set('');
+    this.kanbanDecisionError.set(null);
+  }
+
+  confirmKanbanDecision(): void {
+    const req = this.kanbanDecisionRequest();
+    if (!req) return;
+    const acao = this.kanbanDecisionAction();
+    const motivo = this.kanbanDecisionMotivo().trim();
+
+    if (acao !== 'aprovar' && motivo.length < MOTIVO_MINIMO_DA_DECISAO) {
+      this.kanbanDecisionError.set(
+        `Informe um motivo com pelo menos ${MOTIVO_MINIMO_DA_DECISAO} caracteres para registrar na auditoria.`,
+      );
+      return;
+    }
+
+    this.kanbanDecisionError.set(null);
+    this.isKanbanDeciding.set(true);
+    this.requestsService
+      .decide(req, acao, acao === 'aprovar' ? motivo || undefined : motivo)
+      .subscribe({
+        next: (atualizada) => {
+          this.isKanbanDeciding.set(false);
+          this.isKanbanDecisionModalOpen.set(false);
+          this.kanbanDecisionRequest.set(null);
+          this.kanbanDecisionMotivo.set('');
+          if (this.selectedRequest()?.id === atualizada.id) {
+            this.selectedRequest.set(atualizada);
+            this.loadTrail(atualizada.id);
+          }
+          this.showToast(`Solicitação ${atualizada.codigo} ${MENSAGEM_DE_SUCESSO[acao]}.`, 'success');
+        },
+        error: (erro: unknown) => {
+          this.isKanbanDeciding.set(false);
+          this.kanbanDecisionError.set(mensagemDeErroDaApi(erro));
+        },
+      });
+  }
+
+  getPriorityMeta(priority?: RequestPriority): { label: string; className: string } {
+    switch (priority) {
+      case 'CRITICA':
+        return { label: 'Crítica', className: 'prio-critica' };
+      case 'ALTA':
+        return { label: 'Alta', className: 'prio-alta' };
+      case 'BAIXA':
+        return { label: 'Baixa', className: 'prio-baixa' };
+      default:
+        return { label: 'Média', className: 'prio-media' };
+    }
+  }
+
+  getInitials(name: string): string {
+    const parts = (name || 'US').trim().split(/\s+/);
+    if (parts.length === 1) return parts[0].substring(0, 2).toUpperCase();
+    return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+  }
+
+  getWorkflowProgress(req: RequestItem): number {
+    if (req.status === 'APROVADA') return 100;
+    const total = Math.max(1, req.fluxoDestinado?.totalEtapas || 1);
+    const atual = Math.min(total, req.fluxoDestinado?.etapaAtualNumero || 1);
+    return Math.round((atual / total) * 100);
+  }
+
   ngOnInit(): void {
     this.requestsService.load();
     this.requestsService.startPolling(8000);
+
+    const aplicarQueryParams = (params: Record<string, unknown> | undefined) => {
+      if (!params) return;
+      const busca = params['q'];
+      if (typeof busca === 'string' && busca.trim()) {
+        this.searchQuery.set(busca.trim());
+        this.currentPage.set(1);
+      }
+      const status = typeof params['status'] === 'string' ? params['status'].toUpperCase() : '';
+      const mapaAba: Record<string, RequestTab> = {
+        PENDENTE: 'pendentes',
+        EM_AJUSTE: 'ajustes',
+        APROVADA: 'aprovadas',
+        REJEITADA: 'rejeitadas',
+      };
+      if (mapaAba[status]) {
+        this.currentTab.set(mapaAba[status]);
+        this.currentPage.set(1);
+      }
+    };
+
+    aplicarQueryParams(this.route.snapshot?.queryParams);
+    this.queryParamsSub = this.route.queryParams?.subscribe((params) => aplicarQueryParams(params)) ?? null;
 
     this.pollingSub = this.requestsService.statusEvents$.subscribe((event) => {
       if (!this.isRequestOwnedByCurrentUser(event.request)) {
@@ -394,9 +725,12 @@ export class RequestsComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    clearTimeout(this.codigoCopiadoTimer);
     this.requestsService.stopPolling();
     this.pollingSub?.unsubscribe();
     this.pollingSub = null;
+    this.queryParamsSub?.unsubscribe();
+    this.queryParamsSub = null;
     if (this.visibilityListener && typeof document !== 'undefined') {
       document.removeEventListener('visibilitychange', this.visibilityListener);
       window.removeEventListener('focus', this.visibilityListener);
@@ -500,10 +834,6 @@ export class RequestsComponent implements OnInit, OnDestroy {
     this.closeCreateModal();
   }
 
-  setPriority(p: 'BAIXA' | 'MEDIA' | 'ALTA' | 'CRITICA'): void {
-    this.formPrioridade.set(p);
-  }
-
   iniciarTourCriarSolicitacao(): void {
     this.tourService.startTour('criar-solicitacao');
   }
@@ -540,74 +870,6 @@ export class RequestsComponent implements OnInit, OnDestroy {
     }).format(numericValue);
   }
 
-  onFilesSelected(event: Event): void {
-    const input = event.target as HTMLInputElement;
-    if (input.files && input.files.length > 0) {
-      this.addFiles(Array.from(input.files));
-      input.value = '';
-    }
-  }
-
-  onDragOver(event: DragEvent): void {
-    event.preventDefault();
-    event.stopPropagation();
-    this.isDraggingFiles.set(true);
-  }
-
-  onDragLeave(event: DragEvent): void {
-    event.preventDefault();
-    event.stopPropagation();
-    this.isDraggingFiles.set(false);
-  }
-
-  onFileDrop(event: DragEvent): void {
-    event.preventDefault();
-    event.stopPropagation();
-    this.isDraggingFiles.set(false);
-    if (event.dataTransfer?.files && event.dataTransfer.files.length > 0) {
-      this.addFiles(Array.from(event.dataTransfer.files));
-    }
-  }
-
-  addFiles(files: File[]): void {
-    const newItems = files.map((file) => {
-      const sizeInMB = file.size / (1024 * 1024);
-      const sizeFormatted =
-        sizeInMB >= 1
-          ? `${sizeInMB.toFixed(1)} MB`
-          : `${Math.max(1, Math.round(file.size / 1024))} KB`;
-
-      let icone = 'description';
-      const lowerName = file.name.toLowerCase();
-      if (file.type.includes('pdf') || lowerName.endsWith('.pdf')) {
-        icone = 'picture_as_pdf';
-      } else if (
-        file.type.includes('image') ||
-        /\.(png|jpe?g|webp|gif|svg)$/i.test(lowerName)
-      ) {
-        icone = 'image';
-      } else if (
-        file.type.includes('sheet') ||
-        /\.(xlsx?|csv)$/i.test(lowerName)
-      ) {
-        icone = 'table_chart';
-      }
-
-      return {
-        nome: file.name,
-        tamanho: sizeFormatted,
-        tipo: file.type || 'application/octet-stream',
-        icone,
-      };
-    });
-
-    this.formAnexos.update((curr) => [...curr, ...newItems]);
-  }
-
-  removeAnexo(index: number): void {
-    this.formAnexos.update((curr) => curr.filter((_, i) => i !== index));
-  }
-
   submitNewRequest(): void {
     const erros = this.validarFormulario();
     this.formErrors.set(erros);
@@ -619,12 +881,10 @@ export class RequestsComponent implements OnInit, OnDestroy {
     this.requestsService
       .create({
         titulo: this.formTitulo().trim() || undefined,
-        prioridade: this.formPrioridade(),
         centroCustoId: this.formCentroCustoId(),
         categoria: this.formCategoria(),
         valor: this.formValor() ?? 0,
         justificativa: this.formJustificativa().trim(),
-        anexos: this.formAnexos(),
       })
       .subscribe({
         next: (criada) => {
@@ -645,6 +905,7 @@ export class RequestsComponent implements OnInit, OnDestroy {
     this.selectedRequest.set(request);
     this.decisionMotivo.set('');
     this.decisionError.set(null);
+    this.abortCancel();
     this.isDetailDrawerOpen.set(true);
     this.loadTrail(request.id);
   }
@@ -652,6 +913,54 @@ export class RequestsComponent implements OnInit, OnDestroy {
   closeDetailDrawer(): void {
     this.isDetailDrawerOpen.set(false);
     this.selectedRequest.set(null);
+    this.codigoCopiado.set(null);
+    this.abortCancel();
+  }
+
+  askCancel(): void {
+    this.cancelMotivo.set('');
+    this.cancelError.set(null);
+    this.isCancelConfirmOpen.set(true);
+  }
+
+  abortCancel(): void {
+    this.isCancelConfirmOpen.set(false);
+    this.cancelMotivo.set('');
+    this.cancelError.set(null);
+  }
+
+  confirmCancel(): void {
+    const solicitacao = this.selectedRequest();
+    if (!solicitacao || !this.canCancelSelected()) {
+      return;
+    }
+    this.cancelError.set(null);
+    this.isCancelling.set(true);
+    this.requestsService.cancel(solicitacao, this.cancelMotivo().trim()).subscribe({
+      next: (atualizada) => {
+        this.isCancelling.set(false);
+        this.isCancelConfirmOpen.set(false);
+        this.selectedRequest.set(atualizada);
+        this.loadTrail(atualizada.id);
+        this.showToast(`Solicitação ${atualizada.codigo} cancelada. O registro continua na trilha de auditoria.`, 'info');
+      },
+      error: (erro: unknown) => {
+        this.isCancelling.set(false);
+        this.cancelError.set(mensagemDeErroDaApi(erro));
+      },
+    });
+  }
+
+  /** Copia o código da solicitação e mostra o resultado no próprio botão por 2 s (#120). */
+  async copiarCodigo(codigo: string): Promise<void> {
+    clearTimeout(this.codigoCopiadoTimer);
+    try {
+      await navigator.clipboard.writeText(codigo);
+      this.codigoCopiado.set('ok');
+    } catch {
+      this.codigoCopiado.set('erro');
+    }
+    this.codigoCopiadoTimer = setTimeout(() => this.codigoCopiado.set(null), 2000);
   }
 
   loadTrail(id: string): void {
@@ -798,6 +1107,81 @@ export class RequestsComponent implements OnInit, OnDestroy {
     this.showKpis.update((visivel) => !visivel);
   }
 
+  canAccessAudit(): boolean {
+    return this.settingsService.canCurrentUserAccessUrl('/auditoria');
+  }
+
+  canOpenWorkflowEditor(req: RequestItem | null): boolean {
+    if (!req?.fluxoId) return false;
+    if (req.fluxoId.startsWith('tier-') || req.fluxoId === 'wf-padrao') return false;
+    return this.settingsService.canCurrentUserAccessUrl('/alcadas/minhas-alcadas');
+  }
+
+  goToAuditTrail(req: RequestItem): void {
+    void this.router.navigate(['/auditoria'], {
+      queryParams: { solicitacaoId: req.id },
+    });
+  }
+
+  goToWorkflowEditor(req: RequestItem): void {
+    if (!req.fluxoId) return;
+    void this.router.navigate(['/alcadas/editor', req.fluxoId]);
+  }
+
+  exportarCsv(): void {
+    const itens = this.filteredRequests();
+    if (itens.length === 0) {
+      this.showToast('Nenhuma solicitação visível para exportar.', 'warning');
+      return;
+    }
+
+    const cabecalho = [
+      'Código',
+      'Título',
+      'Categoria',
+      'Centro de Custo',
+      'Valor (BRL)',
+      'Status',
+      'Fluxo',
+      'Data',
+    ];
+
+    const linhas = [
+      cabecalho.map(escaparCampoCsv).join(';'),
+      ...itens.map((item) =>
+        [
+          item.codigo,
+          item.titulo,
+          item.categoriaLabel,
+          item.centroCustoNome,
+          item.valor.toFixed(2).replace('.', ','),
+          item.statusLabel,
+          item.fluxoDestinado.nome,
+          new Date(item.dataCriacao).toLocaleDateString('pt-BR'),
+        ]
+          .map(escaparCampoCsv)
+          .join(';'),
+      ),
+    ];
+
+    const csv = '\uFEFF' + linhas.join('\r\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const hoje = new Date().toISOString().slice(0, 10);
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `solicitacoes-${hoje}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+
+    this.showToast(
+      `${itens.length} ${itens.length === 1 ? 'solicitação exportada' : 'solicitações exportadas'} em CSV.`,
+      'success',
+    );
+  }
+
   showToast(message: string, type: 'success' | 'warning' | 'info' = 'success'): void {
     this.clearToastTimer();
     this.toastMessage.set(message);
@@ -822,17 +1206,7 @@ export class RequestsComponent implements OnInit, OnDestroy {
     this.formCentroCustoId.set(ccs[0]?.id ?? '');
     this.formCategoria.set(this.requestsService.categories[0]?.id ?? 'TI');
     this.formValor.set(null);
-    this.formPrioridade.set('MEDIA');
     this.formJustificativa.set('');
-    this.formAnexos.set([
-      {
-        nome: 'Cotacao_Orcamento_Fornecedor.pdf',
-        tamanho: '1.2 MB',
-        tipo: 'application/pdf',
-        icone: 'picture_as_pdf',
-      },
-    ]);
-    this.isDraggingFiles.set(false);
     this.formErrors.set({});
   }
 
@@ -862,6 +1236,14 @@ export class RequestsComponent implements OnInit, OnDestroy {
 
 function temAteDuasCasasDecimais(valor: number): boolean {
   return Math.abs(Math.round(valor * 100) - valor * 100) < 1e-6;
+}
+
+function escaparCampoCsv(valor: string): string {
+  const texto = String(valor ?? '');
+  if (texto.includes(';') || texto.includes('"') || texto.includes('\n') || texto.includes('\r')) {
+    return `"${texto.replace(/"/g, '""')}"`;
+  }
+  return texto;
 }
 
 function ordenar(lista: RequestItem[], criterio: RequestSort): RequestItem[] {

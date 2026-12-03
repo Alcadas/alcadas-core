@@ -41,6 +41,11 @@ export interface Solicitacao {
   origemFluxo?: OrigemFluxo | null;
   etapaAtual?: number;
   totalEtapas?: number;
+  etapasFluxo?: string[] | null;
+  quorumFluxo?: 'UNICO' | 'DUPLO' | 'UNANIME' | null;
+  slaHoras?: number | null;
+  slaExpiraEm?: string | null;
+  aprovacoesEtapaAtual?: string[] | null;
   aprovadorEsperadoPapel?: string | null;
   aprovadorEsperadoNivel?: ApprovalLevel | null;
   createdAt: string;
