@@ -22,6 +22,23 @@ function token(payload: Record<string, unknown>): string {
 const comoDev = { Authorization: `Bearer ${token({ uid: 'dev-master', role: 'SOLICITANTE' })}` };
 const comoCfo = { Authorization: `Bearer ${token({ uid: 'e2e-cfo', role: 'DIRETOR_CFO' })}` };
 
+/**
+ * Centro de custo cadastrado pelo CFO para estes testes: a API recusa um centro que não existe
+ * no tenant (alcadas-core#169).
+ */
+let centroDeCusto: string | undefined;
+async function centroDosTestes(request: APIRequestContext): Promise<string> {
+  if (!centroDeCusto) {
+    const criado = await request.post(`${API}/centros-custo`, {
+      headers: comoCfo,
+      data: { name: `Centro E2E Detalhes ${Date.now()}` },
+    });
+    expect(criado.status()).toBe(201);
+    centroDeCusto = ((await criado.json()) as { id: string }).id;
+  }
+  return centroDeCusto;
+}
+
 /** Cria uma solicitação do usuário dev e, se pedido, devolve para ajuste (T04). */
 async function criarSolicitacao(
   request: APIRequestContext,
@@ -32,7 +49,7 @@ async function criarSolicitacao(
   const criada = await request.post(`${API}/solicitacoes`, {
     headers: comoDev,
     data: {
-      centroCustoId: 'cc-clinica-centro',
+      centroCustoId: await centroDosTestes(request),
       categoria: 'MATERIAL_ESCRITORIO',
       valor,
       justificativa: `${marcador} compra de material de escritório para o teste da tela de detalhes`,
