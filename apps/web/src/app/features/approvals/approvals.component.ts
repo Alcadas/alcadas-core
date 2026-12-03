@@ -95,6 +95,25 @@ export class ApprovalsComponent implements OnInit, OnDestroy {
   readonly sortBy = signal<'recentes' | 'maior_valor' | 'menor_valor' | 'prioridade'>('recentes');
   readonly showKpis = signal<boolean>(true);
 
+  readonly hasActiveFilters = computed(
+    () =>
+      Boolean(this.searchQuery().trim()) ||
+      this.selectedDepartment() !== 'TODOS' ||
+      this.selectedCategory() !== 'TODAS' ||
+      this.selectedCostCenter() !== 'TODOS' ||
+      this.sortBy() !== 'recentes',
+  );
+
+  clearFilters(): void {
+    this.searchQuery.set('');
+    this.selectedDepartment.set('TODOS');
+    this.selectedCategory.set('TODAS');
+    this.selectedCostCenter.set('TODOS');
+    this.selectedPriority.set('TODAS');
+    this.sortBy.set('recentes');
+    this.currentPage.set(1);
+  }
+
   // Seleção e Paginação
   readonly selectedIds = signal<Set<string>>(new Set());
   readonly currentPage = signal<number>(1);

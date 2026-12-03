@@ -2,9 +2,10 @@
 <!-- 1. HEADER COMPONENTIZADO (Padrão Unificado com a Tela de Requests)         -->
 <!-- ========================================================================= -->
 <app-page-header
-  breadcrumbRoot="Aprovações"
-  breadcrumbCurrent="Minhas Aprovações"
-  searchPlaceholder="Search..."
+  breadcrumbRoot="Início"
+  breadcrumbRootRoute="/dashboard"
+  breadcrumbCurrent="Aprovações"
+  searchPlaceholder="Buscar por título, solicitante ou centro de custo..."
   [searchQuery]="searchQuery()"
   (searchQueryChange)="setSearchQuery($event)"
   [showTier2]="false"
@@ -86,9 +87,20 @@
             <option value="recentes">Mais Recentes</option>
             <option value="maior_valor">Maior Valor (R$)</option>
             <option value="menor_valor">Menor Valor (R$)</option>
-            <option value="prioridade">Maior Prioridade</option>
           </select>
         </div>
+
+        @if (hasActiveFilters()) {
+          <button
+            type="button"
+            class="btn-header-outline"
+            data-testid="approvals-clear-filters"
+            (click)="clearFilters()"
+          >
+            <span class="material-symbols-rounded">filter_alt_off</span>
+            <span>Limpar filtros</span>
+          </button>
+        }
       </div>
 
       <div class="table-actions-strip">

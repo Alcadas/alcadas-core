@@ -2,9 +2,10 @@
 <!-- 1. HEADER COMPONENTIZADO (Formato idêntico à imagem de referência)        -->
 <!-- ========================================================================= -->
 <app-page-header
-  breadcrumbRoot="Solicitações"
-  breadcrumbCurrent="Minhas Solicitações"
-  searchPlaceholder="Search..."
+  breadcrumbRoot="Início"
+  breadcrumbRootRoute="/dashboard"
+  breadcrumbCurrent="Solicitações"
+  searchPlaceholder="Buscar por título, categoria ou centro de custo..."
   [searchQuery]="searchQuery()"
   (searchQueryChange)="setSearchQuery($event)"
   [showTier2]="false"
@@ -148,6 +149,18 @@
               <option value="menor_valor">Menor Valor (R$)</option>
             </select>
           </div>
+
+          @if (searchQuery().trim() || selectedCategory() !== 'TODAS' || selectedCostCenter() !== 'TODOS' || currentTab() !== 'todas') {
+            <button
+              type="button"
+              class="btn-header-outline"
+              data-testid="requests-clear-filters"
+              (click)="clearFilters()"
+            >
+              <span class="material-symbols-rounded">filter_alt_off</span>
+              <span>Limpar filtros</span>
+            </button>
+          }
         </div>
 
         <div class="counter-indicator">

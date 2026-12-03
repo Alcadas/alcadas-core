@@ -77,12 +77,55 @@ export class DashboardComponent {
     this.settingsService.canCurrentUserAccessUrl('/solicitacoes'),
   );
 
+  readonly podeVerFluxos = computed(() =>
+    this.settingsService.canCurrentUserAccessUrl('/alcadas/minhas-alcadas'),
+  );
+
+  readonly welcomeSubtitle = computed(() => {
+    const stats = this.requestsService.stats();
+    if (this.podeVerAprovacoes()) {
+      if (stats.pendentes > 0) {
+        const pedido = stats.pendentes === 1 ? 'solicitação aguardando aprovação' : 'solicitações aguardando aprovação';
+        const ajuste = stats.ajustes > 0 ? ` e ${stats.ajustes} em ajuste.` : '.';
+        return `Você tem ${stats.pendentes} ${pedido} no momento${ajuste}`;
+      }
+      return 'Todas as solicitações da fila estão em dia. Nenhuma pendência aguardando deliberação agora.';
+    }
+
+    if (stats.ajustes > 0) {
+      const ped = stats.ajustes === 1 ? 'pedido precisa' : 'pedidos precisam';
+      return `${stats.ajustes} ${ped} de ajuste seu para voltar para análise.`;
+    }
+    if (stats.pendentes > 0) {
+      return `Você acompanha ${stats.pendentes} solicitação(ões) em análise no momento.`;
+    }
+    return 'Tudo em dia! Você pode enviar uma nova solicitação quando precisar.';
+  });
+
   goToNewRequest(): void {
     void this.router.navigate(['/solicitacoes'], { queryParams: { nova: 'true' } });
   }
 
   goToApprovals(): void {
     void this.router.navigate(['/aprovacoes']);
+  }
+
+  goToRequests(status?: 'PENDENTE' | 'EM_AJUSTE' | 'APROVADA'): void {
+    void this.router.navigate(['/solicitacoes'], status ? { queryParams: { status } } : undefined);
+  }
+
+  goToPendingFromKpi(): void {
+    if (this.podeVerAprovacoes()) {
+      this.goToApprovals();
+    } else if (this.podeCriarSolicitacao()) {
+      this.goToRequests('PENDENTE');
+    }
+  }
+
+  goToGovernanceFromKpi(): void {
+    if (this.podeVerFluxos()) {
+      void this.router.navigate(['/alcadas/minhas-alcadas']);
+    }
   }
 
   // Dados para o Gráfico Shadcn de Valores por Solicitação sincronizado com o Backend/Firestore
