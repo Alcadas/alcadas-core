@@ -53,7 +53,7 @@ test.describe('US-02 — Criar solicitação (tela)', () => {
     await expect(page.getByText('Carregando…')).toHaveCount(0);
 
     await page.locator('[data-tour="btn-new-request"]').click();
-    const modal = page.getByRole('dialog', { name: /Nova Solicitação de Compra/ });
+    const modal = page.getByRole('dialog', { name: 'Nova solicitação' });
     await expect(modal).toBeVisible();
 
     // Código único no início da justificativa: a tabela usa o começo dela como título da linha.
@@ -69,5 +69,38 @@ test.describe('US-02 — Criar solicitação (tela)', () => {
     await expect(linha).toBeVisible({ timeout: 1_500 });
     // A tela exibe o status PENDENTE da API como "Em análise" (requests.mapper.ts).
     await expect(linha).toContainText('Em análise');
+  });
+});
+
+test.describe('US-02 — Formulário simples de criação (#179)', () => {
+  test('CA-02.2: abre sem anexo fictício nem prioridade, escreve o valor por extenso e avisa quantas aprovações haverá', async ({
+    page,
+  }) => {
+    await entrar(page);
+    await page.goto('/solicitacoes');
+    await expect(page.getByText('Carregando…')).toHaveCount(0);
+
+    await page.locator('[data-tour="btn-new-request"]').click();
+    const modal = page.getByRole('dialog', { name: 'Nova solicitação' });
+    await expect(modal).toBeVisible();
+
+    // Nada que a API não recebe: sem anexo pré-carregado e sem seletor de prioridade.
+    await expect(modal.getByText('Cotacao_Orcamento_Fornecedor.pdf')).toHaveCount(0);
+    await expect(modal.getByText('Prioridade', { exact: false })).toHaveCount(0);
+    await expect(modal.getByText(/SoD|SHA-256/)).toHaveCount(0);
+
+    // O contador de caracteres só aparece acima do limite da categoria (Material de Escritório: R$ 500).
+    await modal.locator('#createCategoriaSelect').selectOption('MATERIAL_ESCRITORIO');
+    const valor = modal.locator('#createValorInput');
+    await valor.pressSequentially('40000'); // R$ 400,00
+    await expect(modal.getByTestId('contador-justificativa')).toHaveCount(0);
+    await expect(modal.getByTestId('valor-por-extenso')).toHaveText('quatrocentos reais');
+    await expect(modal.getByTestId('pre-aviso-aprovacao')).toBeVisible();
+
+    await valor.fill('');
+    await valor.pressSequentially('600000'); // R$ 6.000,00
+    await expect(modal.getByTestId('valor-por-extenso')).toHaveText('seis mil reais');
+    await expect(modal.getByTestId('contador-justificativa')).toContainText('mín. 30 caracteres');
+    await expect(modal.getByTestId('pre-aviso-aprovacao')).toContainText(/aprovaç(ão|ões)/);
   });
 });

@@ -23,6 +23,7 @@ import {
   WorkflowDestination,
 } from './requests.models';
 import { RequestsService } from './services/requests.service';
+import { valorPorExtenso } from './valor-por-extenso';
 
 export type RequestTab = 'todas' | 'pendentes' | 'aprovadas' | 'ajustes' | 'rejeitadas';
 export type RequestSort = 'recentes' | 'maior_valor' | 'menor_valor';
@@ -282,16 +283,6 @@ export class RequestsComponent implements OnInit, OnDestroy {
       maximumFractionDigits: 2,
     }).format(v);
   });
-  readonly formAnexos = signal<Array<{ nome: string; tamanho: string; tipo: string; icone: string }>>([
-    {
-      nome: 'Cotacao_Orcamento_Fornecedor.pdf',
-      tamanho: '1.2 MB',
-      tipo: 'application/pdf',
-      icone: 'picture_as_pdf',
-    },
-  ]);
-  readonly isDraggingFiles = signal<boolean>(false);
-  readonly formPrioridade = signal<'BAIXA' | 'MEDIA' | 'ALTA' | 'CRITICA'>('MEDIA');
   readonly formJustificativa = signal<string>('');
   readonly formErrors = signal<Record<string, string>>({});
   readonly justificativaMinima = JUSTIFICATIVA_MINIMA_ACIMA_DA_BASE;
@@ -301,6 +292,21 @@ export class RequestsComponent implements OnInit, OnDestroy {
     const categoria = this.requestsService.categories.find((c) => c.id === this.formCategoria());
     return categoria !== undefined && (this.formValor() ?? 0) > categoria.limiteBase;
   });
+  readonly limiteBaseDaCategoria = computed(
+    () => this.requestsService.categories.find((c) => c.id === this.formCategoria())?.limiteBase ?? 0,
+  );
+
+  /** Conferência do valor digitado ("seis mil reais"), porque a máscara trabalha em centavos. */
+  readonly valorEscrito = computed(() => valorPorExtenso(this.formValor()));
+
+  /** Aviso de quantas aprovações o pedido terá; a API decide de fato ao criar (#179). */
+  readonly previaAprovacao = computed(() =>
+    this.requestsService.previaDeAprovacao(
+      this.formValor(),
+      this.formCentroCustoId(),
+      this.formCategoria(),
+    ),
+  );
 
   // Detalhe: trilha (US-07) e decisão do aprovador (US-03)
   readonly trailSteps = signal<ApprovalStep[]>([]);
@@ -762,10 +768,6 @@ export class RequestsComponent implements OnInit, OnDestroy {
     this.closeCreateModal();
   }
 
-  setPriority(p: 'BAIXA' | 'MEDIA' | 'ALTA' | 'CRITICA'): void {
-    this.formPrioridade.set(p);
-  }
-
   iniciarTourCriarSolicitacao(): void {
     this.tourService.startTour('criar-solicitacao');
   }
@@ -802,74 +804,6 @@ export class RequestsComponent implements OnInit, OnDestroy {
     }).format(numericValue);
   }
 
-  onFilesSelected(event: Event): void {
-    const input = event.target as HTMLInputElement;
-    if (input.files && input.files.length > 0) {
-      this.addFiles(Array.from(input.files));
-      input.value = '';
-    }
-  }
-
-  onDragOver(event: DragEvent): void {
-    event.preventDefault();
-    event.stopPropagation();
-    this.isDraggingFiles.set(true);
-  }
-
-  onDragLeave(event: DragEvent): void {
-    event.preventDefault();
-    event.stopPropagation();
-    this.isDraggingFiles.set(false);
-  }
-
-  onFileDrop(event: DragEvent): void {
-    event.preventDefault();
-    event.stopPropagation();
-    this.isDraggingFiles.set(false);
-    if (event.dataTransfer?.files && event.dataTransfer.files.length > 0) {
-      this.addFiles(Array.from(event.dataTransfer.files));
-    }
-  }
-
-  addFiles(files: File[]): void {
-    const newItems = files.map((file) => {
-      const sizeInMB = file.size / (1024 * 1024);
-      const sizeFormatted =
-        sizeInMB >= 1
-          ? `${sizeInMB.toFixed(1)} MB`
-          : `${Math.max(1, Math.round(file.size / 1024))} KB`;
-
-      let icone = 'description';
-      const lowerName = file.name.toLowerCase();
-      if (file.type.includes('pdf') || lowerName.endsWith('.pdf')) {
-        icone = 'picture_as_pdf';
-      } else if (
-        file.type.includes('image') ||
-        /\.(png|jpe?g|webp|gif|svg)$/i.test(lowerName)
-      ) {
-        icone = 'image';
-      } else if (
-        file.type.includes('sheet') ||
-        /\.(xlsx?|csv)$/i.test(lowerName)
-      ) {
-        icone = 'table_chart';
-      }
-
-      return {
-        nome: file.name,
-        tamanho: sizeFormatted,
-        tipo: file.type || 'application/octet-stream',
-        icone,
-      };
-    });
-
-    this.formAnexos.update((curr) => [...curr, ...newItems]);
-  }
-
-  removeAnexo(index: number): void {
-    this.formAnexos.update((curr) => curr.filter((_, i) => i !== index));
-  }
-
   submitNewRequest(): void {
     const erros = this.validarFormulario();
     this.formErrors.set(erros);
@@ -881,12 +815,10 @@ export class RequestsComponent implements OnInit, OnDestroy {
     this.requestsService
       .create({
         titulo: this.formTitulo().trim() || undefined,
-        prioridade: this.formPrioridade(),
         centroCustoId: this.formCentroCustoId(),
         categoria: this.formCategoria(),
         valor: this.formValor() ?? 0,
         justificativa: this.formJustificativa().trim(),
-        anexos: this.formAnexos(),
       })
       .subscribe({
         next: (criada) => {
@@ -1133,17 +1065,7 @@ export class RequestsComponent implements OnInit, OnDestroy {
     this.formCentroCustoId.set(ccs[0]?.id ?? '');
     this.formCategoria.set(this.requestsService.categories[0]?.id ?? 'TI');
     this.formValor.set(null);
-    this.formPrioridade.set('MEDIA');
     this.formJustificativa.set('');
-    this.formAnexos.set([
-      {
-        nome: 'Cotacao_Orcamento_Fornecedor.pdf',
-        tamanho: '1.2 MB',
-        tipo: 'application/pdf',
-        icone: 'picture_as_pdf',
-      },
-    ]);
-    this.isDraggingFiles.set(false);
     this.formErrors.set({});
   }
 

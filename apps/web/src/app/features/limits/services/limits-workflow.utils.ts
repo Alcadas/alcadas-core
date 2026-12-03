@@ -327,6 +327,8 @@ export interface ResultadoAvaliacaoFluxo {
   alertaRisco: string | null;
   tetoMaximo?: number;
   regraViolada?: string;
+  /** Total de passos da regra que atendeu o pedido; é o que a API usa para contar as etapas (#179). */
+  etapasDaRegra?: number;
   etapaAtualNumero: number;
   etapaAtualNome: string;
   etapas: {
@@ -442,6 +444,7 @@ export function avaliarSolicitacaoNoFluxo(
       alertaRisco,
       tetoMaximo,
       regraViolada: regraNome,
+      etapasDaRegra: fluxo?.steps?.length,
       etapaAtualNumero: 2,
       etapaAtualNome: 'Aguardando ajuste do solicitante',
       etapas: [
@@ -485,6 +488,7 @@ export function avaliarSolicitacaoNoFluxo(
     statusIcon: 'hourglass_top',
     alertaRisco: null,
     tetoMaximo,
+    etapasDaRegra: fluxo?.steps?.length,
     etapaAtualNumero: 3,
     etapaAtualNome: 'Aguardando aprovador',
     etapas: [
