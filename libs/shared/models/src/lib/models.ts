@@ -187,6 +187,14 @@ export interface SolicitacaoResponseDto {
   origemFluxo?: 'CATEGORIA' | 'PADRAO' | null;
   etapaAtual?: number;
   totalEtapas?: number;
+  /** Papéis de sistema em ordem para cada etapa do fluxo da categoria. */
+  etapasFluxo?: string[] | null;
+  quorumFluxo?: 'UNICO' | 'DUPLO' | 'UNANIME' | null;
+  slaHoras?: number | null;
+  /** Data/hora limite UTC (ISO-8601) calculada a partir de `slaHoras`. */
+  slaExpiraEm?: string | null;
+  /** IDs dos aprovadores que já assinaram a etapa atual em fluxos com quórum duplo. */
+  aprovacoesEtapaAtual?: string[] | null;
   aprovadorEsperadoPapel?: string | null;
   aprovadorEsperadoNivel?: ApprovalLevel | null;
   createdAt: string;

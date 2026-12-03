@@ -78,13 +78,13 @@ export class SidebarComponent {
 
   readonly openSubmenus = signal<Record<string, boolean>>({});
 
-  // Menu principal operacional (Organização, Delegações e Empresas ficam dentro de /configuracoes)
-  private readonly allMenuItems: MenuItem[] = [
+  // Menu operacional: tarefas diárias de acompanhamento, aprovação e solicitação
+  private readonly operationItems: MenuItem[] = [
     {
       id: 'dashboard',
       featureKey: 'dashboard',
       route: '/dashboard',
-      label: 'Dashboard',
+      label: 'Início',
       icon: 'dashboard',
       hasSubmenu: false,
     },
@@ -92,7 +92,7 @@ export class SidebarComponent {
       id: 'aprovacoes',
       featureKey: 'minhas_aprovacoes',
       route: '/aprovacoes',
-      label: 'Minhas Aprovações',
+      label: 'Aprovações',
       icon: 'check_circle',
       badge: null,
       badgeColor: '#644EF3',
@@ -102,15 +102,21 @@ export class SidebarComponent {
       id: 'solicitacoes',
       featureKey: 'solicitacoes',
       route: '/solicitacoes',
-      label: 'Minhas solicitações',
+      label: 'Solicitações',
       icon: 'description',
+      badge: null,
+      badgeColor: '#D97706',
       hasSubmenu: false,
     },
+  ];
+
+  // Menu de governança: configuração de alçadas, riscos e auditoria (visível conforme papel/RBAC)
+  private readonly governanceItems: MenuItem[] = [
     {
       id: 'meus-fluxos',
       featureKey: 'meus_fluxos',
       route: '/alcadas/minhas-alcadas',
-      label: 'Meus Fluxos',
+      label: 'Fluxos',
       icon: 'account_tree',
       hasSubmenu: false,
     },
@@ -118,27 +124,58 @@ export class SidebarComponent {
       id: 'minhas-regras',
       featureKey: 'minhas_regras',
       route: '/alcadas/regras',
-      label: 'Minhas Regras',
+      label: 'Regras',
       icon: 'rule',
+      hasSubmenu: false,
+    },
+    {
+      id: 'riscos',
+      featureKey: 'motor_riscos',
+      route: '/riscos',
+      label: 'Riscos',
+      icon: 'shield',
+      hasSubmenu: false,
+    },
+    {
+      id: 'auditoria',
+      featureKey: 'trilha',
+      route: '/auditoria',
+      label: 'Auditoria',
+      icon: 'verified_user',
       hasSubmenu: false,
     },
   ];
 
-  /**
-   * Filtra os itens do menu lateral com base nas funcionalidades liberadas para a profissão
-   * do colaborador na tela de Delegações (/configuracoes/delegacoes) da empresa dele.
-   */
-  readonly mainMenuItems = computed<MenuItem[]>(() => {
+  readonly operationMenuItems = computed<MenuItem[]>(() => {
     const permitidas = this.settingsService.currentUserAllowedFeatures();
-    const pendentes = this.requestsService.stats().pendentes;
-    return this.allMenuItems
+    const stats = this.requestsService.stats();
+    return this.operationItems
       .filter((item) => !item.featureKey || permitidas.includes(item.featureKey))
-      .map((item) =>
-        item.id === 'aprovacoes'
-          ? { ...item, badge: pendentes > 0 ? pendentes : null }
-          : item,
-      );
+      .map((item) => {
+        if (item.id === 'aprovacoes') {
+          return { ...item, badge: stats.pendentes > 0 ? stats.pendentes : null };
+        }
+        if (item.id === 'solicitacoes') {
+          return { ...item, badge: stats.ajustes > 0 ? stats.ajustes : null };
+        }
+        return item;
+      });
   });
+
+  readonly governanceMenuItems = computed<MenuItem[]>(() => {
+    const permitidas = this.settingsService.currentUserAllowedFeatures();
+    return this.governanceItems.filter(
+      (item) => !item.featureKey || permitidas.includes(item.featureKey),
+    );
+  });
+
+  /**
+   * Lista unificada mantida por compatibilidade com testes e consumidores existentes.
+   */
+  readonly mainMenuItems = computed<MenuItem[]>(() => [
+    ...this.operationMenuItems(),
+    ...this.governanceMenuItems(),
+  ]);
 
   readonly isDev = computed(() => {
     const email = (

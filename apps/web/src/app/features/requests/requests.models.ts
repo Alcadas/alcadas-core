@@ -80,6 +80,11 @@ export interface RequestItem {
   fluxoNome?: string | null;
   etapaAtual?: number;
   totalEtapas?: number;
+  etapasFluxo?: string[] | null;
+  quorumFluxo?: 'UNICO' | 'DUPLO' | 'UNANIME' | null;
+  aprovacoesEtapaAtual?: string[] | null;
+  slaHoras?: number | null;
+  slaExpiraEm?: string | null;
   aprovadorEsperadoPapel?: string | null;
   aprovadorEsperadoNivel?: string | null;
   aprovadoPorNome?: string | null;

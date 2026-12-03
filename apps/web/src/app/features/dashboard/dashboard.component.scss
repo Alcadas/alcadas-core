@@ -664,3 +664,16 @@ $border: #eef2f6;
   0% { background-position: 200% 0; }
   100% { background-position: -200% 0; }
 }
+
+.dash-kpi-card.is-clickable {
+  cursor: pointer;
+  transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
+
+  &:hover,
+  &:focus-visible {
+    transform: translateY(-2px);
+    border-color: #c7d2fe;
+    box-shadow: 0 8px 20px rgba(79, 70, 229, 0.08);
+    outline: none;
+  }
+}

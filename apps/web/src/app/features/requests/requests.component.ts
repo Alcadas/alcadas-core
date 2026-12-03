@@ -11,6 +11,12 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { TourService } from '../../core/services/tour.service';
 import { DialogModalComponent } from '../../shared/components/dialog-modal/dialog-modal.component';
 import { PageHeaderComponent, PageHeaderTab } from '../../shared/components/page-header/page-header.component';
+import {
+  janelaDeFracionamento,
+  montarPedidoRepetido,
+  PedidoRepetido,
+  podePedirNovamente,
+} from './pedir-novamente';
 import { fluxoDaAlcada } from './requests.mapper';
 import {
   ApprovalStep,
@@ -24,6 +30,8 @@ import {
 } from './requests.models';
 import { RequestsService } from './services/requests.service';
 import { valorPorExtenso } from './valor-por-extenso';
+import { ProgressoAprovacaoComponent } from '../../shared/components/progresso-aprovacao/progresso-aprovacao.component';
+import { montarProgresso } from '../../shared/components/progresso-aprovacao/progresso-aprovacao';
 
 export type RequestTab = 'todas' | 'pendentes' | 'aprovadas' | 'ajustes' | 'rejeitadas';
 export type RequestSort = 'recentes' | 'maior_valor' | 'menor_valor';
@@ -87,7 +95,13 @@ const MENSAGEM_DE_SUCESSO: Record<DecisionAction, string> = {
 @Component({
   selector: 'app-requests',
   standalone: true,
-  imports: [CommonModule, FormsModule, DialogModalComponent, PageHeaderComponent],
+  imports: [
+    CommonModule,
+    FormsModule,
+    DialogModalComponent,
+    PageHeaderComponent,
+    ProgressoAprovacaoComponent,
+  ],
   templateUrl: './requests.component.html',
   styleUrl: './requests.component.scss',
 })
@@ -100,6 +114,7 @@ export class RequestsComponent implements OnInit, OnDestroy {
   private readonly tourService = inject(TourService);
 
   private pollingSub: Subscription | null = null;
+  private queryParamsSub: Subscription | null = null;
   private visibilityListener: (() => void) | null = null;
 
   goToCreatePage(): void {
@@ -115,6 +130,19 @@ export class RequestsComponent implements OnInit, OnDestroy {
       setTimeout(() => {
         this.showToast('Nova solicitação submetida com sucesso à esteira de aprovação!', 'success');
       }, 100);
+    }
+    const statusParam = typeof params?.['status'] === 'string' ? params['status'].toUpperCase() : '';
+    const abaPorStatus: Record<string, RequestTab> = {
+      PENDENTE: 'pendentes',
+      EM_AJUSTE: 'ajustes',
+      APROVADA: 'aprovadas',
+      REJEITADA: 'rejeitadas',
+    };
+    if (statusParam && abaPorStatus[statusParam]) {
+      this.currentTab.set(abaPorStatus[statusParam]);
+    }
+    if (typeof params?.['q'] === 'string' && params['q'].trim()) {
+      this.searchQuery.set(params['q'].trim());
     }
   }
 
@@ -343,6 +371,25 @@ export class RequestsComponent implements OnInit, OnDestroy {
     );
   });
 
+  /** "Pedir novamente" no detalhe de um pedido aprovado ou rejeitado, só para o autor (#202). */
+  readonly canRepeatSelected = computed(() =>
+    podePedirNovamente(this.selectedRequest(), this.authService.currentUser()?.id),
+  );
+
+  /** Pedido de origem quando o formulário foi aberto por "Pedir novamente" (#202). */
+  readonly pedidoDeOrigem = signal<PedidoRepetido | null>(null);
+
+  /** Aviso de fracionamento: o que já entrou no mesmo centro e categoria em 30 dias (RF05). */
+  readonly janelaDoPedido = computed(() => {
+    if (!this.pedidoDeOrigem()) return null;
+    const janela = janelaDeFracionamento(
+      this.requestsService.requests(),
+      this.formCentroCustoId(),
+      this.formCategoria(),
+    );
+    return janela.quantidade > 0 ? janela : null;
+  });
+
   // Cancelamento pelo autor (T06 / #120)
   readonly isCancelConfirmOpen = signal<boolean>(false);
   readonly cancelMotivo = signal<string>('');
@@ -418,12 +465,15 @@ export class RequestsComponent implements OnInit, OnDestroy {
   }
 
   /**
-   * Permite editar se a solicitação for do usuário logado e estiver em status PENDENTE ou EM_AJUSTE.
+   * Editar só o próprio pedido, PENDENTE ou EM_AJUSTE: o T05 recusa quem não é o autor (#154).
+   * Não usa `isRequestOwnedByCurrentUser`, que libera gestores para a lista mostrar a empresa
+   * inteira e por isso mostrava o botão a aprovadores (BUG-016, #184).
    */
   canEditRequest(r: RequestItem | null): boolean {
     if (!r) return false;
     if (r.status !== 'PENDENTE' && r.status !== 'EM_AJUSTE') return false;
-    return this.isRequestOwnedByCurrentUser(r);
+    const usuario = this.authService.currentUser();
+    return !!usuario?.id && r.solicitante?.id === usuario.id;
   }
 
   readonly filteredRequests = computed<RequestItem[]>(() => {
@@ -640,6 +690,11 @@ export class RequestsComponent implements OnInit, OnDestroy {
     return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
   }
 
+  /** "Aprovação 1 de 3", sem contar a Submissão como etapa (#198). */
+  resumoDoAndamento(req: RequestItem): string {
+    return montarProgresso(req.fluxoDestinado, req.status).resumo;
+  }
+
   getWorkflowProgress(req: RequestItem): number {
     if (req.status === 'APROVADA') return 100;
     const total = Math.max(1, req.fluxoDestinado?.totalEtapas || 1);
@@ -650,6 +705,29 @@ export class RequestsComponent implements OnInit, OnDestroy {
   ngOnInit(): void {
     this.requestsService.load();
     this.requestsService.startPolling(8000);
+
+    const aplicarQueryParams = (params: Record<string, unknown> | undefined) => {
+      if (!params) return;
+      const busca = params['q'];
+      if (typeof busca === 'string' && busca.trim()) {
+        this.searchQuery.set(busca.trim());
+        this.currentPage.set(1);
+      }
+      const status = typeof params['status'] === 'string' ? params['status'].toUpperCase() : '';
+      const mapaAba: Record<string, RequestTab> = {
+        PENDENTE: 'pendentes',
+        EM_AJUSTE: 'ajustes',
+        APROVADA: 'aprovadas',
+        REJEITADA: 'rejeitadas',
+      };
+      if (mapaAba[status]) {
+        this.currentTab.set(mapaAba[status]);
+        this.currentPage.set(1);
+      }
+    };
+
+    aplicarQueryParams(this.route.snapshot?.queryParams);
+    this.queryParamsSub = this.route.queryParams?.subscribe((params) => aplicarQueryParams(params)) ?? null;
 
     this.pollingSub = this.requestsService.statusEvents$.subscribe((event) => {
       if (!this.isRequestOwnedByCurrentUser(event.request)) {
@@ -692,6 +770,8 @@ export class RequestsComponent implements OnInit, OnDestroy {
     this.requestsService.stopPolling();
     this.pollingSub?.unsubscribe();
     this.pollingSub = null;
+    this.queryParamsSub?.unsubscribe();
+    this.queryParamsSub = null;
     if (this.visibilityListener && typeof document !== 'undefined') {
       document.removeEventListener('visibilitychange', this.visibilityListener);
       window.removeEventListener('focus', this.visibilityListener);
@@ -785,6 +865,21 @@ export class RequestsComponent implements OnInit, OnDestroy {
   closeCreateModal(): void {
     this.isCreateModalOpen.set(false);
     this.isCreateDrawerOpen.set(false);
+    this.pedidoDeOrigem.set(null);
+  }
+
+  /**
+   * Abre o formulário com título, centro e categoria do pedido anterior. Valor e justificativa
+   * ficam em branco e passam pelas mesmas validações de um pedido novo (CA-02.1, #202).
+   */
+  pedirNovamente(pedido: RequestItem): void {
+    const repetido = montarPedidoRepetido(pedido);
+    this.closeDetailDrawer();
+    this.openCreateModal();
+    this.formTitulo.set(repetido.titulo);
+    this.formCentroCustoId.set(repetido.centroCustoId);
+    this.formCategoria.set(repetido.categoria);
+    this.pedidoDeOrigem.set(repetido);
   }
 
   openCreateDrawer(): void {
@@ -1068,6 +1163,81 @@ export class RequestsComponent implements OnInit, OnDestroy {
     this.showKpis.update((visivel) => !visivel);
   }
 
+  canAccessAudit(): boolean {
+    return this.settingsService.canCurrentUserAccessUrl('/auditoria');
+  }
+
+  canOpenWorkflowEditor(req: RequestItem | null): boolean {
+    if (!req?.fluxoId) return false;
+    if (req.fluxoId.startsWith('tier-') || req.fluxoId === 'wf-padrao') return false;
+    return this.settingsService.canCurrentUserAccessUrl('/alcadas/minhas-alcadas');
+  }
+
+  goToAuditTrail(req: RequestItem): void {
+    void this.router.navigate(['/auditoria'], {
+      queryParams: { solicitacaoId: req.id },
+    });
+  }
+
+  goToWorkflowEditor(req: RequestItem): void {
+    if (!req.fluxoId) return;
+    void this.router.navigate(['/alcadas/editor', req.fluxoId]);
+  }
+
+  exportarCsv(): void {
+    const itens = this.filteredRequests();
+    if (itens.length === 0) {
+      this.showToast('Nenhuma solicitação visível para exportar.', 'warning');
+      return;
+    }
+
+    const cabecalho = [
+      'Código',
+      'Título',
+      'Categoria',
+      'Centro de Custo',
+      'Valor (BRL)',
+      'Status',
+      'Fluxo',
+      'Data',
+    ];
+
+    const linhas = [
+      cabecalho.map(escaparCampoCsv).join(';'),
+      ...itens.map((item) =>
+        [
+          item.codigo,
+          item.titulo,
+          item.categoriaLabel,
+          item.centroCustoNome,
+          item.valor.toFixed(2).replace('.', ','),
+          item.statusLabel,
+          item.fluxoDestinado.nome,
+          new Date(item.dataCriacao).toLocaleDateString('pt-BR'),
+        ]
+          .map(escaparCampoCsv)
+          .join(';'),
+      ),
+    ];
+
+    const csv = '\uFEFF' + linhas.join('\r\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const hoje = new Date().toISOString().slice(0, 10);
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `solicitacoes-${hoje}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+
+    this.showToast(
+      `${itens.length} ${itens.length === 1 ? 'solicitação exportada' : 'solicitações exportadas'} em CSV.`,
+      'success',
+    );
+  }
+
   showToast(message: string, type: 'success' | 'warning' | 'info' = 'success'): void {
     this.clearToastTimer();
     this.toastMessage.set(message);
@@ -1094,6 +1264,7 @@ export class RequestsComponent implements OnInit, OnDestroy {
     this.formValor.set(null);
     this.formJustificativa.set('');
     this.formErrors.set({});
+    this.pedidoDeOrigem.set(null);
   }
 
   private validarFormulario(): Record<string, string> {
@@ -1122,6 +1293,14 @@ export class RequestsComponent implements OnInit, OnDestroy {
 
 function temAteDuasCasasDecimais(valor: number): boolean {
   return Math.abs(Math.round(valor * 100) - valor * 100) < 1e-6;
+}
+
+function escaparCampoCsv(valor: string): string {
+  const texto = String(valor ?? '');
+  if (texto.includes(';') || texto.includes('"') || texto.includes('\n') || texto.includes('\r')) {
+    return `"${texto.replace(/"/g, '""')}"`;
+  }
+  return texto;
 }
 
 function ordenar(lista: RequestItem[], criterio: RequestSort): RequestItem[] {

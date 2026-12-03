@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   Injectable,
   UnprocessableEntityException,
@@ -13,9 +14,15 @@ import {
   DecisaoAprovacaoDto,
   DecisaoRejeicaoDto,
   EloAuditoriaDto,
+  NoFluxo,
   OrigemFluxo,
   SolicitacaoResponseDto,
+  aplicarFluxo,
+  mapearPapelRegraParaSistema,
+  nivelPorPapelSistema,
   resolverFluxoPorCategoria,
+  etapasDaRegra,
+  totalEtapasDaRegraSemNos,
 } from '@alcadas-core/models';
 import { AuditoriaService, VerificacaoTrilhaResultado } from '../auditoria/auditoria.service';
 import { FirestoreService } from '../database/firestore.service';
@@ -82,18 +89,56 @@ export class DecisoesService {
         alcada = await this.assertApproverWithinCeiling(user, solicitacao);
         this.assertCurrentStageApprover(user, solicitacao);
         await this.assertApproverDepartment(user, solicitacao);
+        const exigeQuorumMultiplo =
+          solicitacao.quorumFluxo === 'DUPLO' || solicitacao.quorumFluxo === 'UNANIME';
+        if (
+          exigeQuorumMultiplo &&
+          Array.isArray(solicitacao.aprovacoesEtapaAtual) &&
+          solicitacao.aprovacoesEtapaAtual.includes(user.userId)
+        ) {
+          throw new ConflictException(
+            'Quórum Múltiplo: você já assinou esta etapa. Aguardando assinatura de um segundo aprovador distinto.',
+          );
+        }
       },
       alteracoes: (solicitacao) => {
         const etapaAtual = solicitacao.etapaAtual ?? 1;
         const totalEtapas = solicitacao.totalEtapas ?? 1;
+        const exigeQuorumMultiplo =
+          solicitacao.quorumFluxo === 'DUPLO' || solicitacao.quorumFluxo === 'UNANIME';
+        const assinaturasPrevias = Array.isArray(solicitacao.aprovacoesEtapaAtual)
+          ? solicitacao.aprovacoesEtapaAtual
+          : [];
+        const assinaturasAtualizadas = [...assinaturasPrevias, user.userId];
+        const aguardandoSegundoAprovador =
+          exigeQuorumMultiplo && assinaturasAtualizadas.length < 2;
+
+        if (aguardandoSegundoAprovador) {
+          return {
+            aprovadorId: user.userId,
+            decididoPorId: user.userId,
+            aprovacoesEtapaAtual: assinaturasAtualizadas,
+            status: 'PENDENTE',
+            ...(observacao ? { observacaoDecisao: observacao } : {}),
+          };
+        }
+
         const ehAprovadorNivelFinal =
           user.role === 'DIRETOR_CFO' || user.role === 'SUPER_USER' || alcada?.level === 'N3';
         const isAvanco = etapaAtual < totalEtapas && !ehAprovadorNivelFinal;
 
         if (isAvanco) {
           const proximaEtapa = etapaAtual + 1;
-          const proximoNivel: ApprovalLevel = proximaEtapa === 2 ? 'N2' : 'N3';
-          const proximoPapel = proximaEtapa === 2 ? 'APROVADOR_N2' : 'DIRETOR_CFO';
+          const papelDaEsteira =
+            Array.isArray(solicitacao.etapasFluxo) && solicitacao.etapasFluxo[proximaEtapa - 1]
+              ? solicitacao.etapasFluxo[proximaEtapa - 1]
+              : null;
+          const proximoPapel = papelDaEsteira ?? (proximaEtapa === 2 ? 'APROVADOR_N2' : 'DIRETOR_CFO');
+          const proximoNivel: ApprovalLevel = papelDaEsteira
+            ? nivelPorPapelSistema(papelDaEsteira)
+            : proximaEtapa === 2
+              ? 'N2'
+              : 'N3';
 
           return {
             aprovadorId: user.userId,
@@ -101,6 +146,7 @@ export class DecisoesService {
             etapaAtual: proximaEtapa,
             aprovadorEsperadoPapel: proximoPapel,
             aprovadorEsperadoNivel: proximoNivel,
+            ...(exigeQuorumMultiplo ? { aprovacoesEtapaAtual: [] } : {}),
             status: 'PENDENTE',
             ...(observacao ? { observacaoDecisao: observacao } : {}),
           };
@@ -110,6 +156,7 @@ export class DecisoesService {
           aprovadorId: user.userId,
           decididoPorId: user.userId,
           ...(solicitacao.totalEtapas ? { etapaAtual: totalEtapas } : {}),
+          ...(exigeQuorumMultiplo ? { aprovacoesEtapaAtual: [] } : {}),
           status: 'APROVADA',
           ...(observacao ? { observacaoDecisao: observacao } : {}),
         };
@@ -117,13 +164,40 @@ export class DecisoesService {
       payload: (solicitacao) => {
         const etapaAtual = solicitacao.etapaAtual ?? 1;
         const totalEtapas = solicitacao.totalEtapas ?? 1;
+        const exigeQuorumMultiplo =
+          solicitacao.quorumFluxo === 'DUPLO' || solicitacao.quorumFluxo === 'UNANIME';
+        const assinaturasPrevias = Array.isArray(solicitacao.aprovacoesEtapaAtual)
+          ? solicitacao.aprovacoesEtapaAtual
+          : [];
+        const assinaturasAtualizadas = [...assinaturasPrevias, user.userId];
+        const aguardandoSegundoAprovador =
+          exigeQuorumMultiplo && assinaturasAtualizadas.length < 2;
+
+        if (aguardandoSegundoAprovador) {
+          return {
+            solicitacaoId: solicitacao.id,
+            aprovadorId: user.userId,
+            cargo: user.role,
+            nivelAlcada: alcada?.level ?? null,
+            etapaAprovada: etapaAtual,
+            quorumParcial: '1/2',
+            aguardandoSegundoAprovador: true,
+            valor: solicitacao.valor,
+            observacao: observacao ?? null,
+          };
+        }
+
         const ehAprovadorNivelFinal =
           user.role === 'DIRETOR_CFO' || user.role === 'SUPER_USER' || alcada?.level === 'N3';
         const isAvanco = etapaAtual < totalEtapas && !ehAprovadorNivelFinal;
 
         if (isAvanco) {
           const proximaEtapa = etapaAtual + 1;
-          const proximoPapel = proximaEtapa === 2 ? 'APROVADOR_N2' : 'DIRETOR_CFO';
+          const papelDaEsteira =
+            Array.isArray(solicitacao.etapasFluxo) && solicitacao.etapasFluxo[proximaEtapa - 1]
+              ? solicitacao.etapasFluxo[proximaEtapa - 1]
+              : null;
+          const proximoPapel = papelDaEsteira ?? (proximaEtapa === 2 ? 'APROVADOR_N2' : 'DIRETOR_CFO');
           return {
             solicitacaoId: solicitacao.id,
             aprovadorId: user.userId,
@@ -276,14 +350,28 @@ export class DecisoesService {
     );
 
     const categoriaMudou = novaCategoria !== solicitacao.categoria;
-    const camposFluxoAtualizado = categoriaMudou
-      ? await this.resolverFluxoParaNovaCategoria(
-          user.tenantId,
-          novoCentroCustoId,
-          novaCategoria,
-          novoValor,
-        )
-      : {};
+    const valorMudou = novoValor !== solicitacao.valor;
+    const centroCustoMudou = novoCentroCustoId !== solicitacao.centroCustoId;
+    const precisaReavaliarFluxo = categoriaMudou || valorMudou || centroCustoMudou;
+
+    let camposFluxoAtualizado: Awaited<
+      ReturnType<DecisoesService['resolverFluxoParaNovaCategoria']>
+    > | null = null;
+    if (precisaReavaliarFluxo) {
+      const recalculado = await this.resolverFluxoParaNovaCategoria(
+        user.tenantId,
+        novoCentroCustoId,
+        novaCategoria,
+        novoValor,
+      );
+      if (
+        categoriaMudou ||
+        recalculado.origemFluxo === 'CATEGORIA' ||
+        solicitacao.origemFluxo !== 'CATEGORIA'
+      ) {
+        camposFluxoAtualizado = recalculado;
+      }
+    }
 
     const agora = new Date().toISOString();
 
@@ -294,7 +382,7 @@ export class DecisoesService {
         tetoMaximo?: number | null;
       } = {
         ...solicitacao,
-        ...camposFluxoAtualizado,
+        ...(camposFluxoAtualizado ?? {}),
         centroCustoId: novoCentroCustoId,
         categoria: novaCategoria,
         valor: novoValor,
@@ -441,7 +529,7 @@ export class DecisoesService {
       tetoMaximo?: number | null;
     } = {
       ...solicitacao,
-      ...camposFluxoAtualizado,
+      ...(camposFluxoAtualizado ?? {}),
       centroCustoId: novoCentroCustoId,
       categoria: novaCategoria,
       valor: novoValor,
@@ -450,8 +538,23 @@ export class DecisoesService {
       alertaRisco,
       status: 'PENDENTE',
       etapaAtual: 1,
-      aprovadorEsperadoPapel: 'APROVADOR_N1',
-      aprovadorEsperadoNivel: 'N1',
+      aprovacoesEtapaAtual: [],
+      ...(() => {
+        const slaH = camposFluxoAtualizado?.slaHoras ?? solicitacao.slaHoras;
+        return typeof slaH === 'number' && slaH > 0
+          ? { slaExpiraEm: new Date(Date.parse(agora) + slaH * 3600_000).toISOString() }
+          : { slaExpiraEm: null };
+      })(),
+      aprovadorEsperadoPapel:
+        camposFluxoAtualizado?.aprovadorEsperadoPapel ??
+        (Array.isArray(solicitacao.etapasFluxo) && solicitacao.etapasFluxo[0]
+          ? solicitacao.etapasFluxo[0]
+          : 'APROVADOR_N1'),
+      aprovadorEsperadoNivel:
+        camposFluxoAtualizado?.aprovadorEsperadoNivel ??
+        (Array.isArray(solicitacao.etapasFluxo) && solicitacao.etapasFluxo[0]
+          ? nivelPorPapelSistema(solicitacao.etapasFluxo[0])
+          : 'N1'),
       versao: solicitacao.versao + 1,
       updatedAt: agora,
     };
@@ -753,7 +856,36 @@ export class DecisoesService {
       user.role === 'APROVADOR_N1' &&
       solicitacao.aprovadorEsperadoPapel === 'APROVADOR_N1';
 
-    if (!isTriagemInicialN1 && !unlimited && maxAmount !== null && solicitacao.valor > maxAmount) {
+    const isEtapaIntermediariaAutorizada =
+      (solicitacao.etapaAtual ?? 1) < (solicitacao.totalEtapas ?? 1) &&
+      solicitacao.aprovadorEsperadoPapel === user.role;
+
+    const isAprovadorDoFluxoCustomizado =
+      solicitacao.origemFluxo === 'CATEGORIA' &&
+      solicitacao.aprovadorEsperadoPapel === user.role;
+
+    if (isAprovadorDoFluxoCustomizado) {
+      const tetoFluxo = (solicitacao as SolicitacaoResponseDto & { tetoMaximo?: number | null })
+        .tetoMaximo;
+      if (
+        !isEtapaIntermediariaAutorizada &&
+        typeof tetoFluxo === 'number' &&
+        tetoFluxo > 0 &&
+        solicitacao.valor > tetoFluxo
+      ) {
+        throw new ForbiddenException(
+          `CA-01.2 / CA-03.1: O valor da solicitação (R$ ${solicitacao.valor.toFixed(2)}) ultrapassa o teto configurado no fluxo (R$ ${tetoFluxo.toFixed(2)}).`,
+        );
+      }
+      return { level, maxAmount: tetoFluxo ?? maxAmount ?? null };
+    }
+
+    if (
+      !isTriagemInicialN1 &&
+      !unlimited &&
+      maxAmount !== null &&
+      solicitacao.valor > maxAmount
+    ) {
       throw new ForbiddenException(
         `CA-01.2 / CA-03.1: O valor da solicitação (R$ ${solicitacao.valor.toFixed(2)}) ultrapassa o teto de alçada do aprovador (${level}: R$ ${maxAmount.toFixed(2)}). O pedido permanece PENDENTE para o nível superior.`,
       );
@@ -812,7 +944,7 @@ export class DecisoesService {
   }
 
   /**
-   * Recalcula fluxo, origem e teto quando o reenvio altera a categoria da solicitação (#119).
+   * Recalcula fluxo, origem, etapas e teto quando o reenvio altera a categoria da solicitação (#119).
    */
   private async resolverFluxoParaNovaCategoria(
     tenantId: string,
@@ -824,6 +956,11 @@ export class DecisoesService {
     fluxoNome: string;
     origemFluxo: OrigemFluxo;
     totalEtapas: number;
+    etapasFluxo: string[] | null;
+    aprovadorEsperadoPapel: string;
+    aprovadorEsperadoNivel: ApprovalLevel;
+    quorumFluxo: 'UNICO' | 'DUPLO' | 'UNANIME' | null;
+    slaHoras: number | null;
     tetoMaximo: number | null;
     limiteAlcada: number | null;
   }> {
@@ -831,28 +968,70 @@ export class DecisoesService {
       tenantId,
       WORKFLOWS_COLLECTION,
     );
+    let departamento: string | undefined;
+    if (centroCustoId && typeof this.firestore.getTenantDocument === 'function') {
+      const ccDoc = await this.firestore.getTenantDocument<Record<string, unknown>>(
+        tenantId,
+        'cost_centers',
+        centroCustoId,
+      );
+      const depFromCc = ccDoc?.['department'] ?? ccDoc?.['departamento'];
+      if (typeof depFromCc === 'string' && depFromCc.trim()) {
+        departamento = depFromCc.trim();
+      }
+    }
+
     const centro = centroCustoId.toLowerCase().trim();
-    const { fluxo: ativo } = resolverFluxoPorCategoria(workflows, categoria, (w) =>
-      ['locationOrCenter', 'department', 'costCenter']
-        .map((campo) => String(w[campo] ?? '').toLowerCase())
-        .some((v) => Boolean(centro) && v.includes(centro)),
+    const { fluxo: ativo } = resolverFluxoPorCategoria(
+      workflows,
+      categoria,
+      (w) =>
+        ['locationOrCenter', 'department', 'costCenter']
+          .map((campo) => String(w[campo] ?? '').toLowerCase())
+          .some((v) => Boolean(centro) && v.includes(centro)),
+      departamento,
     );
 
     if (ativo) {
+      const nodes = Array.isArray(ativo['nodes']) ? (ativo['nodes'] as NoFluxo[]) : [];
+      if (nodes.length > 0) {
+        const aplicado = aplicarFluxo(nodes, valor);
+        const tetoWf = aplicado.teto ?? this.extrairTetoDeWorkflow(ativo);
+        const etapasMapeadas = aplicado.aprovadores.map((p) => mapearPapelRegraParaSistema(p));
+        const etapasFluxo = etapasMapeadas.length > 0 ? etapasMapeadas.map((e) => e.papel) : null;
+        const primeiro = etapasMapeadas[0];
+        const totalEtapas =
+          etapasMapeadas.length > 0
+            ? etapasMapeadas.length
+            : totalEtapasDaRegraSemNos(valor, etapasDaRegra(ativo));
+        return {
+          fluxoId: String(ativo['id'] ?? 'wf-custom'),
+          fluxoNome: String(ativo['title'] ?? 'Fluxo Customizado de Alçada'),
+          origemFluxo: 'CATEGORIA',
+          totalEtapas,
+          etapasFluxo,
+          aprovadorEsperadoPapel: primeiro?.papel ?? 'APROVADOR_N1',
+          aprovadorEsperadoNivel: primeiro?.nivel ?? 'N1',
+          quorumFluxo: aplicado.quorum,
+          slaHoras: aplicado.slaHoras,
+          tetoMaximo: tetoWf,
+          limiteAlcada: tetoWf,
+        };
+      }
+
       const tetoWf = this.extrairTetoDeWorkflow(ativo);
       const totalEtapas =
-        Array.isArray(ativo['steps']) && ativo['steps'].length > 1
-          ? ativo['steps'].length
-          : valor > 5000
-            ? 3
-            : valor > 1000
-              ? 2
-              : 1;
+        totalEtapasDaRegraSemNos(valor, etapasDaRegra(ativo));
       return {
         fluxoId: String(ativo['id'] ?? 'wf-custom'),
         fluxoNome: String(ativo['title'] ?? 'Fluxo Customizado de Alçada'),
         origemFluxo: 'CATEGORIA',
         totalEtapas,
+        etapasFluxo: null,
+        aprovadorEsperadoPapel: 'APROVADOR_N1',
+        aprovadorEsperadoNivel: 'N1',
+        quorumFluxo: null,
+        slaHoras: null,
         tetoMaximo: tetoWf,
         limiteAlcada: tetoWf,
       };
@@ -864,6 +1043,11 @@ export class DecisoesService {
         fluxoNome: 'Alçada N1 — Coordenação',
         origemFluxo: 'PADRAO',
         totalEtapas: 1,
+        etapasFluxo: null,
+        aprovadorEsperadoPapel: 'APROVADOR_N1',
+        aprovadorEsperadoNivel: 'N1',
+        quorumFluxo: null,
+        slaHoras: null,
         tetoMaximo: null,
         limiteAlcada: null,
       };
@@ -875,6 +1059,11 @@ export class DecisoesService {
         fluxoNome: 'Alçada N2 — Gerência',
         origemFluxo: 'PADRAO',
         totalEtapas: 2,
+        etapasFluxo: null,
+        aprovadorEsperadoPapel: 'APROVADOR_N1',
+        aprovadorEsperadoNivel: 'N1',
+        quorumFluxo: null,
+        slaHoras: null,
         tetoMaximo: null,
         limiteAlcada: null,
       };
@@ -885,6 +1074,11 @@ export class DecisoesService {
       fluxoNome: 'Alçada N3 — Diretoria Executiva / CFO',
       origemFluxo: 'PADRAO',
       totalEtapas: 3,
+      etapasFluxo: null,
+      aprovadorEsperadoPapel: 'APROVADOR_N1',
+      aprovadorEsperadoNivel: 'N1',
+      quorumFluxo: null,
+      slaHoras: null,
       tetoMaximo: null,
       limiteAlcada: null,
     };
@@ -921,13 +1115,30 @@ export class DecisoesService {
       const wfPorId = solicitacao.fluxoId && mesmaCategoria
         ? workflows.find((w) => w['id'] === solicitacao.fluxoId)
         : undefined;
+      let departamento: string | undefined;
+      if (centroCustoId && typeof this.firestore.getTenantDocument === 'function') {
+        const ccDoc = await this.firestore.getTenantDocument<Record<string, unknown>>(
+          tenantId,
+          'cost_centers',
+          centroCustoId,
+        );
+        const depFromCc = ccDoc?.['department'] ?? ccDoc?.['departamento'];
+        if (typeof depFromCc === 'string' && depFromCc.trim()) {
+          departamento = depFromCc.trim();
+        }
+      }
+
       const centro = centroCustoId.toLowerCase().trim();
       const wfCompativel =
         wfPorId ??
-        resolverFluxoPorCategoria(workflows, categoria, (w) =>
-          ['locationOrCenter', 'department', 'costCenter']
-            .map((campo) => String(w[campo] ?? '').toLowerCase())
-            .some((valor) => Boolean(centro) && valor.includes(centro)),
+        resolverFluxoPorCategoria(
+          workflows,
+          categoria,
+          (w) =>
+            ['locationOrCenter', 'department', 'costCenter']
+              .map((campo) => String(w[campo] ?? '').toLowerCase())
+              .some((valor) => Boolean(centro) && valor.includes(centro)),
+          departamento,
         ).fluxo;
 
       if (wfCompativel) {
@@ -968,18 +1179,11 @@ export class DecisoesService {
   }
 
   private extrairTetoDeWorkflow(wf: Record<string, unknown>): number | null {
-    if (Array.isArray(wf['nodes'])) {
-      for (const rawNode of wf['nodes']) {
-        const node = rawNode as Record<string, unknown>;
-        const config = (node['config'] as Record<string, unknown>) ?? {};
-        if (
-          node['type'] === 'CONDITION_VALUE' &&
-          typeof config['valueMax'] === 'number' &&
-          Number.isFinite(config['valueMax']) &&
-          config['valueMax'] > 0
-        ) {
-          return config['valueMax'];
-        }
+    if (Array.isArray(wf['nodes']) && wf['nodes'].length > 0) {
+      const nodes = wf['nodes'] as NoFluxo[];
+      const temCondicao = nodes.some((n) => n?.type === 'CONDITION_VALUE');
+      if (temCondicao) {
+        return aplicarFluxo(nodes, 0).teto;
       }
     }
     if (

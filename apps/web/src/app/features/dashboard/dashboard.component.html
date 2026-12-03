@@ -39,19 +39,8 @@
       <div class="welcome-left">
         <span class="welcome-eyebrow">{{ settingsService.organization().tradeName }} · Painel Inicial</span>
         <h2 class="welcome-title">Bem-vindo(a), {{ welcomeDisplayName() }}!</h2>
-        <p class="welcome-subtitle">
-          @if (requestsService.stats().pendentes > 0) {
-            Você tem <strong>{{ requestsService.stats().pendentes }}</strong>
-            {{ requestsService.stats().pendentes === 1 ? 'solicitação aguardando aprovação' : 'solicitações aguardando aprovação' }}
-            no momento
-            @if (requestsService.stats().ajustes > 0) {
-              e <strong>{{ requestsService.stats().ajustes }}</strong> em revisão.
-            } @else {
-              .
-            }
-          } @else {
-            Todas as solicitações da fila estão em dia. Nenhuma pendência aguardando deliberação agora.
-          }
+        <p class="welcome-subtitle" data-testid="dashboard-welcome-subtitle">
+          {{ welcomeSubtitle() }}
         </p>
       </div>
 
@@ -60,6 +49,11 @@
           <button type="button" class="btn-welcome-primary" (click)="goToApprovals()">
             <span class="material-symbols-rounded">view_kanban</span>
             <span>Ir para Aprovações ({{ requestsService.stats().pendentes }})</span>
+          </button>
+        } @else if (podeCriarSolicitacao() && requestsService.stats().ajustes > 0) {
+          <button type="button" class="btn-welcome-primary" (click)="goToRequests('EM_AJUSTE')">
+            <span class="material-symbols-rounded">edit_note</span>
+            <span>Ajustar Pedidos ({{ requestsService.stats().ajustes }})</span>
           </button>
         }
 
@@ -91,8 +85,17 @@
         </div>
       </article>
 
-      <!-- KPI 2: Aguardando Deliberação -->
-      <article class="dash-kpi-card" [class.highlight-alert]="requestsService.stats().pendentes > 0">
+      <!-- KPI 2: Aguardando Deliberação (clicável) -->
+      <article
+        class="dash-kpi-card is-clickable"
+        data-testid="kpi-pendentes"
+        role="button"
+        tabindex="0"
+        [class.highlight-alert]="requestsService.stats().pendentes > 0"
+        (click)="goToPendingFromKpi()"
+        (keydown.enter)="goToPendingFromKpi()"
+        (keydown.space)="goToPendingFromKpi()"
+      >
         <div class="kpi-top">
           <span class="kpi-tag" [ngClass]="requestsService.stats().pendentes > 0 ? 'tag-warning' : 'tag-neutral'">
             {{ requestsService.stats().pendentes > 0 ? 'Pendente' : 'Em Dia' }}
@@ -106,7 +109,7 @@
             {{ requestsService.stats().pendentes }}
           </strong>
           <span class="kpi-sub">
-            {{ requestsService.stats().pendentes > 0 ? 'aguardando assinatura na fila' : 'Nenhuma pendência ativa' }}
+            {{ requestsService.stats().pendentes > 0 ? 'aguardando decisão na fila' : 'Nenhuma pendência ativa' }}
           </span>
         </div>
         <div class="kpi-meta-badge">
@@ -114,33 +117,49 @@
         </div>
       </article>
 
-      <!-- KPI 3: Total de Pedidos Processados -->
-      <article class="dash-kpi-card">
+      <!-- KPI 3: Total de Pedidos Processados (clicável) -->
+      <article
+        class="dash-kpi-card is-clickable"
+        data-testid="kpi-processadas"
+        role="button"
+        tabindex="0"
+        (click)="goToRequests('APROVADA')"
+        (keydown.enter)="goToRequests('APROVADA')"
+        (keydown.space)="goToRequests('APROVADA')"
+      >
         <div class="kpi-top">
           <span class="kpi-tag tag-success">Processadas</span>
           <span class="material-symbols-rounded kpi-icon text-success">verified</span>
         </div>
         <div class="kpi-body">
           <strong class="kpi-value">{{ requestsService.stats().total }}</strong>
-          <span class="kpi-sub">{{ requestsService.stats().aprovadas }} solicitações liberadas</span>
+          <span class="kpi-sub">{{ requestsService.stats().aprovadas }} solicitações aprovadas</span>
         </div>
         <div class="kpi-meta-badge">
-          <span class="text-success">{{ requestsService.stats().rejeitadas }} bloqueios SoD</span>
+          <span class="text-success">{{ requestsService.stats().rejeitadas }} recusadas</span>
         </div>
       </article>
 
-      <!-- KPI 4: Governança e Integridade -->
-      <article class="dash-kpi-card">
+      <!-- KPI 4: Governança e Integridade (clicável se autorizado) -->
+      <article
+        class="dash-kpi-card"
+        [class.is-clickable]="podeVerFluxos()"
+        [attr.role]="podeVerFluxos() ? 'button' : null"
+        [attr.tabindex]="podeVerFluxos() ? 0 : null"
+        (click)="goToGovernanceFromKpi()"
+        (keydown.enter)="goToGovernanceFromKpi()"
+        (keydown.space)="goToGovernanceFromKpi()"
+      >
         <div class="kpi-top">
           <span class="kpi-tag tag-purple">Governança</span>
           <span class="material-symbols-rounded kpi-icon text-purple">security</span>
         </div>
         <div class="kpi-body">
           <strong class="kpi-value">100%</strong>
-          <span class="kpi-sub">Integridade de hashes SHA-256</span>
+          <span class="kpi-sub">Registros verificados e íntegros</span>
         </div>
         <div class="kpi-meta-badge">
-          <span>{{ limitsService.filteredRules().length }} esteiras ativas</span>
+          <span>{{ limitsService.filteredRules().length }} fluxos configurados</span>
         </div>
       </article>
     </section>

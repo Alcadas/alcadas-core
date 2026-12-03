@@ -8,7 +8,16 @@ import { TrilhaAuditoria } from './trilha';
 import { FiltroListagem, ISolicitacoesRepository, SOLICITACOES_REPOSITORY } from './solicitacoes.repository';
 import { FirestoreService } from '../database/firestore.service';
 import { UsuarioAutenticado } from '../auth/usuario-autenticado';
-import { OrigemFluxo, resolverFluxoPorCategoria } from '@alcadas-core/models';
+import {
+  ConfigRiscoFluxo,
+  NoFluxo,
+  OrigemFluxo,
+  aplicarFluxo,
+  mapearPapelRegraParaSistema,
+  resolverFluxoPorCategoria,
+  etapasDaRegra,
+  totalEtapasDaRegraSemNos,
+} from '@alcadas-core/models';
 import { garantirCentroDeCustoAtivo } from './centro-de-custo';
 
 @Injectable()
@@ -21,7 +30,11 @@ export class SolicitacoesService {
     @Optional() private readonly auditoria?: AuditoriaService,
   ) {}
 
-  async avaliarFluxoCompativel(tenantId: string, dto: CriarSolicitacaoDto): Promise<{
+  async avaliarFluxoCompativel(
+    tenantId: string,
+    dto: CriarSolicitacaoDto,
+    departamentoUsuario?: string,
+  ): Promise<{
     fluxoId: string;
     fluxoNome: string;
     totalEtapas: number;
@@ -29,33 +42,92 @@ export class SolicitacoesService {
     aprovadorEsperadoPapel: string;
     aprovadorEsperadoNivel: 'N1' | 'N2' | 'N3';
     origemFluxo: OrigemFluxo;
+    etapasFluxo?: string[];
+    quorumFluxo?: 'UNICO' | 'DUPLO' | 'UNANIME';
+    slaHoras?: number | null;
+    configRisco?: ConfigRiscoFluxo | null;
     violouTeto?: boolean;
     tetoMaximo?: number;
   }> {
-    // 1. A categoria escolhida decide o fluxo (#119). O fluxoId/fluxoNome enviados pelo
-    //    cliente são ignorados: quem escolhe o fluxo (e o teto) é a regra do tenant.
+    // 1. A categoria + departamento decidem o fluxo (#119 / fluxos inteligentes).
+    //    O fluxoId/fluxoNome enviados pelo cliente são ignorados.
     if (this.firestore) {
       try {
         const workflows = await this.firestore.listTenantCollection<Record<string, unknown>>(
           tenantId,
           'workflows',
         );
+        let departamento = departamentoUsuario?.trim() || undefined;
+        if (!departamento && dto.centroCustoId && typeof this.firestore.getTenantDocument === 'function') {
+          const ccDoc = await this.firestore.getTenantDocument<Record<string, unknown>>(
+            tenantId,
+            'cost_centers',
+            dto.centroCustoId,
+          );
+          const depFromCc = ccDoc?.['department'] ?? ccDoc?.['departamento'];
+          if (typeof depFromCc === 'string' && depFromCc.trim()) {
+            departamento = depFromCc.trim();
+          }
+        }
+
         const centro = (dto.centroCustoId || '').toLowerCase().trim();
-        const { fluxo: ativo } = resolverFluxoPorCategoria(workflows, dto.categoria, (w) => {
-          if (!centro) return false;
-          return ['locationOrCenter', 'department', 'costCenter']
-            .map((campo) => String(w[campo] ?? '').toLowerCase())
-            .some((valor) => valor.includes(centro));
-        });
+        const { fluxo: ativo } = resolverFluxoPorCategoria(
+          workflows,
+          dto.categoria,
+          (w) => {
+            if (!centro) return false;
+            return ['locationOrCenter', 'department', 'costCenter']
+              .map((campo) => String(w[campo] ?? '').toLowerCase())
+              .some((valor) => valor.includes(centro));
+          },
+          departamento,
+        );
 
         if (ativo) {
+          const nodes = Array.isArray(ativo['nodes']) ? (ativo['nodes'] as NoFluxo[]) : [];
+          if (nodes.length > 0) {
+            const aplicado = aplicarFluxo(nodes, dto.valor);
+            const fallbackCeiling =
+              typeof ativo['ceilingAmount'] === 'number' && ativo['ceilingAmount'] > 0
+                ? ativo['ceilingAmount']
+                : null;
+            const teto = aplicado.teto ?? fallbackCeiling;
+            const violouTeto = aplicado.violouTeto || (teto !== null && dto.valor > teto);
+
+            const etapasMapeadas = aplicado.aprovadores.map((p) =>
+              mapearPapelRegraParaSistema(p),
+            );
+            const etapasFluxo =
+              etapasMapeadas.length > 0 ? etapasMapeadas.map((e) => e.papel) : undefined;
+            const primeiro = etapasMapeadas[0];
+            const totalEtapas =
+              etapasMapeadas.length > 0
+                ? etapasMapeadas.length
+                : totalEtapasDaRegraSemNos(dto.valor, etapasDaRegra(ativo));
+
+            return {
+              fluxoId: String(ativo['id'] ?? 'wf-custom'),
+              fluxoNome: String(ativo['title'] ?? 'Fluxo Customizado de Alçada'),
+              origemFluxo: 'CATEGORIA',
+              totalEtapas,
+              etapaAtual: 1,
+              aprovadorEsperadoPapel: primeiro?.papel ?? 'APROVADOR_N1',
+              aprovadorEsperadoNivel: primeiro?.nivel ?? 'N1',
+              ...(etapasFluxo ? { etapasFluxo } : {}),
+              quorumFluxo: aplicado.quorum,
+              slaHoras: aplicado.slaHoras,
+              ...(aplicado.configRisco ? { configRisco: aplicado.configRisco } : {}),
+              violouTeto,
+              tetoMaximo: teto ?? undefined,
+            };
+          }
+
+          // Fallback para fluxos legados sem nós persistidos
           const ceiling = typeof ativo['ceilingAmount'] === 'number' && ativo['ceilingAmount'] > 0
             ? ativo['ceilingAmount']
             : Infinity;
           const violouTeto = dto.valor > ceiling;
-          const totalEtapas = Array.isArray(ativo['steps']) && ativo['steps'].length > 1
-            ? ativo['steps'].length
-            : dto.valor > 5000 ? 3 : dto.valor > 1000 ? 2 : 1;
+          const totalEtapas = totalEtapasDaRegraSemNos(dto.valor, etapasDaRegra(ativo));
           return {
             fluxoId: String(ativo['id'] ?? 'wf-custom'),
             fluxoNome: String(ativo['title'] ?? 'Fluxo Customizado de Alçada'),
@@ -142,9 +214,13 @@ export class SolicitacoesService {
       await garantirCentroDeCustoAtivo(this.firestore, tenantId, dto.centroCustoId);
     }
 
-    const fluxo = await this.avaliarFluxoCompativel(tenantId, dto);
+    const fluxo = await this.avaliarFluxoCompativel(tenantId, dto, usuario?.departmentId);
     const solicitacaoId = `sol-${uuidv4().substring(0, 8)}`;
     const agora = new Date().toISOString();
+    const slaExpiraEm =
+      typeof fluxo.slaHoras === 'number' && fluxo.slaHoras > 0
+        ? new Date(Date.parse(agora) + fluxo.slaHoras * 3600_000).toISOString()
+        : null;
     const avaliacaoRisco = this.riscos
       ? await this.riscos.avaliar({
           tenantId,
@@ -152,6 +228,13 @@ export class SolicitacoesService {
           categoria: dto.categoria,
           valor: dto.valor,
           fornecedor: dto.fornecedor ?? null,
+          ...(fluxo.configRisco
+            ? {
+                janelaFracionamentoDias: fluxo.configRisco.janelaDias,
+                verificarFracionamento: fluxo.configRisco.verificarFracionamento,
+                verificarDuplicidade: fluxo.configRisco.verificarDuplicidade,
+              }
+            : {}),
         })
       : null;
 
@@ -189,6 +272,14 @@ export class SolicitacoesService {
       origemFluxo: fluxo.origemFluxo,
       totalEtapas: fluxo.totalEtapas,
       etapaAtual: fluxo.etapaAtual,
+      ...(fluxo.etapasFluxo ? { etapasFluxo: fluxo.etapasFluxo } : {}),
+      ...(fluxo.quorumFluxo ? { quorumFluxo: fluxo.quorumFluxo } : {}),
+      ...(fluxo.slaHoras !== undefined ? { slaHoras: fluxo.slaHoras } : {}),
+      ...(slaExpiraEm ? { slaExpiraEm } : {}),
+      ...(fluxo.quorumFluxo === 'DUPLO' || fluxo.quorumFluxo === 'UNANIME'
+        ? { aprovacoesEtapaAtual: [] as string[] }
+        : {}),
+      ...(fluxo.tetoMaximo !== undefined ? { tetoMaximo: fluxo.tetoMaximo } : {}),
       aprovadorEsperadoPapel: fluxo.aprovadorEsperadoPapel,
       aprovadorEsperadoNivel: fluxo.aprovadorEsperadoNivel,
       createdAt: agora,

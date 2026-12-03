@@ -1,6 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ActivatedRoute, Router, provideRouter } from '@angular/router';
-import { MODELOS_REGRAS_ALCADA } from '@alcadas-core/models';
 import { LimitsComponent } from './limits.component';
 import { LimitsService } from './services/limits.service';
 
@@ -65,22 +64,52 @@ describe('LimitsComponent', () => {
     expect(component.flowDepartment()).toBe('Operações & Logística');
   });
 
-  it('deve disponibilizar pelo menos 4 modelos de mercado na biblioteca', () => {
-    expect(component.marketModels.length).toBeGreaterThanOrEqual(4);
-    expect(component.filteredMarketModels().length).toBeGreaterThanOrEqual(4);
+  it('inicia no Modo Simples com simulador ao vivo e alterna para Modo Avançado sem Modelos Prontos', () => {
+    const el: HTMLElement = fixture.nativeElement;
+    expect(component.editorMode()).toBe('simple');
+    expect(el.querySelector('[data-testid="flow-simple-editor"]')).not.toBeNull();
+    expect(el.querySelector('[data-testid="editor-live-simulator"]')).not.toBeNull();
+
+    // Edição no Modo Simples regenera os nós e atualiza o simulador
+    component.updateSimpleFaixa(0, { valorMaximo: 10000, papelAprovador: 'GERENTE' });
+    component.simulatorAmount.set(12000);
+    expect(component.simulationResult().violouTeto).toBe(true);
+
+    component.simulatorAmount.set(8000);
+    expect(component.simulationResult().violouTeto).toBe(false);
+    expect(component.simulationApproversLabel()).toContain('Gerência');
+
+    // Alterna para Modo Avançado e verifica coluna vertical + biblioteca só com regras
+    component.switchEditorMode('advanced');
+    component.isLibraryExpanded.set(true);
+    fixture.detectChanges();
+
+    expect(el.querySelector('[data-testid="rules-only-library"]')).not.toBeNull();
+    expect(el.querySelector('[data-testid="flow-vertical-column"]')).not.toBeNull();
+    expect(el.textContent).not.toContain('Modelos Prontos');
+    expect(component.filteredTemplates().length).toBeGreaterThan(0);
   });
 
-  it('deve aplicar modelo pré-definido de mercado à esteira de nós', () => {
-    const modelo = MODELOS_REGRAS_ALCADA[0];
-    component.applyMarketModel(modelo);
+  it('bloqueia salvar como ativo quando há conflito de categoria + departamento', () => {
+    limitsService.createRule({
+      id: 'ALC-CONFLICT',
+      title: 'Outro Fluxo Ativo',
+      department: 'Operações & Logística',
+      category: 'EQUIPAMENTOS',
+      status: 'ACTIVE',
+      ceilingAmount: 20000,
+    });
 
-    expect(component.currentRuleTitle()).toBe(modelo.nome);
-    expect(component.workflowNodes().length).toBeGreaterThan(0);
-    // Primeira faixa deve gerar nós de condição e aprovação correspondentes
-    const condNode = component.workflowNodes().find((n) => n.type === 'CONDITION_VALUE');
-    expect(condNode).toBeTruthy();
-    const appNode = component.workflowNodes().find((n) => n.type === 'APPROVER');
-    expect(appNode).toBeTruthy();
+    component.flowDepartment.set('Operações & Logística');
+    component.flowCategory.set('EQUIPAMENTOS');
+    component.flowStatus.set('ATIVO');
+
+    expect(component.activeConflict()?.id).toBe('ALC-CONFLICT');
+
+    const saveSpy = jest.spyOn(limitsService, 'saveWorkflow');
+    component.saveWorkflow();
+    expect(saveSpy).not.toHaveBeenCalled();
+    expect(component.saveErrorMessage()).toContain('Outro Fluxo Ativo');
   });
 
   it('deve salvar o workflow na API/Firestore via LimitsService', () => {
@@ -141,30 +170,41 @@ describe('LimitsComponent', () => {
     expect(navSpy).toHaveBeenCalledWith(['/alcadas/minhas-alcadas']);
   });
 
-  describe('Associação entre departamento e unidade filial (Issue #110)', () => {
-    it('ao selecionar Filial Rio de Janeiro, exibe apenas departamentos vinculados a ela e remove departamento não associado', () => {
-      component.flowDepartment.set('Tecnologia & Infraestrutura');
-      component.onCompanyChange('Filial Rio de Janeiro');
-      fixture.detectChanges();
+  describe('Editor sem "Unidade" e lembrando o modo (#196)', () => {
+    it('CA-01.1: não mostra o campo "Unidade" e lista todos os departamentos do tenant', () => {
+      const el: HTMLElement = fixture.nativeElement;
+      expect(el.querySelector('#flowCompSelect')).toBeNull();
+      const rotulos = Array.from(el.querySelectorAll('.meta-field-label')).map((l) =>
+        l.textContent?.trim(),
+      );
+      expect(rotulos).toEqual(['Departamento', 'Categoria', 'Status', 'Teto calculado']);
 
-      const disponiveis = component.availableDepartments();
-      expect(disponiveis).toEqual(['Engenharia & Obras', 'Operações & Logística']);
-      expect(disponiveis).not.toContain('Tecnologia & Infraestrutura');
-      expect(disponiveis).not.toContain('Controladoria & Finanças');
-      expect(disponiveis).not.toContain('Jurídico & Compliance');
-      expect(disponiveis).not.toContain('Recursos Humanos');
-      expect(disponiveis).not.toContain('Compras & Suprimentos');
+      const todos = limitsService
+        .getDepartmentsByUnit('Todas as Unidades (Global)')
+        .map((d) => d.name);
+      expect(component.availableDepartments()).toEqual(Array.from(new Set(todos)));
+      // A regra de teste foi gravada na "Filial Curitiba" e continua abrindo com o departamento dela
+      expect(component.flowDepartment()).toBe('Operações & Logística');
+    });
 
-      // O departamento selecionado deve ter sido atualizado para um departamento válido da Filial Rio de Janeiro
-      expect(disponiveis).toContain(component.flowDepartment());
+    it('CA-01.1: salva o fluxo valendo para todas as unidades', () => {
+      const saveSpy = jest.spyOn(limitsService, 'saveWorkflow');
 
-      // Confere que o <select id="flowDeptSelect"> no DOM reflete apenas as opções da Filial Rio de Janeiro
-      const options = Array.from(
-        (fixture.nativeElement as HTMLElement).querySelectorAll<HTMLOptionElement>(
-          '#flowDeptSelect option',
-        ),
-      ).map((opt) => opt.textContent?.trim());
-      expect(options).toEqual(['Engenharia & Obras', 'Operações & Logística']);
+      component.saveWorkflow();
+
+      expect(saveSpy).toHaveBeenCalledWith(
+        'ALC-TEST',
+        expect.objectContaining({ company: 'Todas as Unidades (Global)' }),
+      );
+    });
+
+    it('CA-01.1: depois de escolher "Avançado", o editor reabre no "Avançado"', () => {
+      component.switchEditorMode('advanced');
+
+      const reaberto = TestBed.createComponent(LimitsComponent);
+      reaberto.detectChanges();
+
+      expect(reaberto.componentInstance.editorMode()).toBe('advanced');
     });
   });
 });

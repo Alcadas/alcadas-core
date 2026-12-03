@@ -2,6 +2,8 @@ import {
   descreverOrigemFluxo,
   normalizarCategoriaFluxo,
   previaDeAprovadores,
+  etapasDaRegra,
+  totalEtapasDaRegraSemNos,
   resolverFluxoPorCategoria,
 } from './resolucao-fluxo';
 
@@ -42,6 +44,31 @@ describe('resolucao-fluxo (#119)', () => {
     expect(descreverOrigemFluxo('CATEGORIA', 'EQUIPAMENTOS')).toBe('Regra da categoria Equipamentos');
     expect(descreverOrigemFluxo('PADRAO', 'EQUIPAMENTOS')).toContain('Fluxo padrão');
   });
+
+  it('prioriza fluxo do departamento exato e usa TODOS como fallback da categoria', () => {
+    const fluxos = [
+      { id: 'global', status: 'ACTIVE', category: 'EQUIPAMENTOS', department: 'TODOS' },
+      { id: 'ti', status: 'ACTIVE', category: 'EQUIPAMENTOS', department: 'Tecnologia & Infraestrutura' },
+    ];
+
+    expect(
+      resolverFluxoPorCategoria(fluxos, 'EQUIPAMENTOS', undefined, 'Tecnologia & Infraestrutura').fluxo?.id,
+    ).toBe('ti');
+
+    expect(
+      resolverFluxoPorCategoria(fluxos, 'EQUIPAMENTOS', undefined, 'Recursos Humanos').fluxo?.id,
+    ).toBe('global');
+  });
+
+  it('não aplica fluxo restrito a outro departamento quando não há fallback TODOS', () => {
+    const fluxos = [
+      { id: 'ti', status: 'ACTIVE', category: 'EQUIPAMENTOS', department: 'Tecnologia & Infraestrutura' },
+    ];
+
+    expect(
+      resolverFluxoPorCategoria(fluxos, 'EQUIPAMENTOS', undefined, 'Recursos Humanos'),
+    ).toEqual({ fluxo: null, origem: 'PADRAO' });
+  });
 });
 
 describe('previaDeAprovadores (#179)', () => {
@@ -53,13 +80,32 @@ describe('previaDeAprovadores (#179)', () => {
     expect(previaDeAprovadores(5000.01)).toEqual(['Coordenação', 'Gerência', 'Diretoria / CFO']);
   });
 
-  it('regra com mais de uma etapa define o total, limitado a 3 aprovações', () => {
-    expect(previaDeAprovadores(100, 2)).toEqual(['Coordenação', 'Gerência']);
-    expect(previaDeAprovadores(100, 4)).toEqual(['Coordenação', 'Gerência', 'Diretoria / CFO']);
+  it('CA-02.2 (#194): a regra da categoria não anula a faixa de valor', () => {
+    expect(previaDeAprovadores(50, 4)).toEqual(['Coordenação']);
+    expect(previaDeAprovadores(3000, 4)).toEqual(['Coordenação', 'Gerência']);
+    expect(previaDeAprovadores(9000, 4)).toEqual(['Coordenação', 'Gerência', 'Diretoria / CFO']);
   });
 
-  it('regra com uma etapa só (ou sem total) volta à faixa de valor', () => {
-    expect(previaDeAprovadores(3000, 1)).toEqual(['Coordenação', 'Gerência']);
+  it('#194: a regra só pode pedir menos aprovações que a faixa, nunca mais', () => {
+    expect(previaDeAprovadores(9000, 2)).toEqual(['Coordenação', 'Gerência']);
+    expect(previaDeAprovadores(9000, 1)).toEqual(['Coordenação']);
     expect(previaDeAprovadores(3000, null)).toEqual(['Coordenação', 'Gerência']);
+  });
+});
+
+describe('etapas da regra sem nós (#194)', () => {
+  it('conta os steps declarados, ou devolve null sem eles', () => {
+    expect(etapasDaRegra({ steps: [1, 2, 3, 4] })).toBe(4);
+    expect(etapasDaRegra({ steps: [] })).toBeNull();
+    expect(etapasDaRegra({})).toBeNull();
+    expect(etapasDaRegra(null)).toBeNull();
+  });
+
+  it('CA-02.2: limita a faixa de valor pelas etapas da regra', () => {
+    expect(totalEtapasDaRegraSemNos(50, 4)).toBe(1);
+    expect(totalEtapasDaRegraSemNos(2500, 4)).toBe(2);
+    expect(totalEtapasDaRegraSemNos(20000, 4)).toBe(3);
+    expect(totalEtapasDaRegraSemNos(20000, 2)).toBe(2);
+    expect(totalEtapasDaRegraSemNos(20000, null)).toBe(3);
   });
 });

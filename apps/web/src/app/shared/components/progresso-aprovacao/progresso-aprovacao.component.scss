@@ -1,0 +1,275 @@
+// Progresso das aprovações (#198). Cores do tema: --color-primary e tons fixos de estado.
+:host {
+  display: block;
+  container-type: inline-size;
+}
+
+.progresso {
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  background: #fff;
+  padding: 1rem 1.1rem 1.15rem;
+}
+
+.progresso-cabecalho {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+  margin-bottom: 1.25rem;
+}
+
+.progresso-icone {
+  color: var(--color-primary, #644ef3);
+  font-size: 20px;
+}
+
+.progresso-titulo {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.progresso-sub {
+  margin: 0.15rem 0 0;
+  font-size: 0.78rem;
+  color: #64748b;
+
+  strong {
+    color: #334155;
+  }
+}
+
+.trilho {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 0.5rem;
+}
+
+.passo {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 0.5rem;
+  padding: 0.6rem 0.35rem 0.7rem;
+  border-radius: 12px;
+  border: 2px solid transparent;
+
+  // Conector até a próxima etapa: verde depois de uma etapa concluída, tracejado nas outras.
+  &:not(:last-child)::after {
+    content: '';
+    position: absolute;
+    top: calc(0.6rem + 17px);
+    left: calc(50% + 24px);
+    right: calc(-50% + 20px);
+    border-top: 2px dashed #cbd5e1;
+  }
+
+  &.is-concluida:not(:last-child)::after {
+    border-top: 3px solid #16a34a;
+  }
+}
+
+.marcador {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+  font-size: 0.95rem;
+  background: #f1f5f9;
+  color: #94a3b8;
+  border: 2px solid #e2e8f0;
+
+  .material-symbols-rounded {
+    font-size: 20px;
+  }
+}
+
+.passo-texto {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.3rem;
+  min-width: 0;
+}
+
+.passo-titulo {
+  font-size: 0.85rem;
+  color: #94a3b8;
+  overflow-wrap: anywhere;
+}
+
+.selo {
+  font-size: 0.7rem;
+  font-weight: 600;
+  border-radius: 999px;
+  padding: 0.15rem 0.55rem;
+  background: #f1f5f9;
+  color: #94a3b8;
+  white-space: nowrap;
+}
+
+.passo-tempo {
+  font-size: 0.7rem;
+  color: #92400e;
+}
+
+.is-concluida {
+  .marcador {
+    background: #16a34a;
+    border-color: #16a34a;
+    color: #fff;
+  }
+  .passo-titulo {
+    color: #0f172a;
+  }
+  .selo-papel {
+    background: #e0f2fe;
+    color: #0c4a6e;
+  }
+  .selo-estado {
+    background: #dcfce7;
+    color: #166534;
+  }
+}
+
+.is-current {
+  border-color: var(--color-primary, #644ef3);
+  background: #faf5ff;
+  box-shadow: 0 6px 16px rgba(100, 78, 243, 0.14);
+
+  .marcador {
+    background: #fff;
+    color: var(--color-primary, #644ef3);
+    border-color: var(--color-primary, #644ef3);
+    box-shadow: 0 0 0 4px #fde68a;
+  }
+  .passo-titulo {
+    color: var(--color-primary, #644ef3);
+  }
+  .selo-papel {
+    background: #e0f2fe;
+    color: #0c4a6e;
+  }
+  .selo-estado {
+    background: #ede9fe;
+    color: #5b21b6;
+  }
+}
+
+.is-current.is-ajuste {
+  border-color: #f59e0b;
+
+  .selo-estado {
+    background: #f59e0b;
+    color: #fff;
+  }
+}
+
+.is-rejeitada {
+  .marcador {
+    background: #dc2626;
+    border-color: #dc2626;
+    color: #fff;
+  }
+  .passo-titulo {
+    color: #991b1b;
+  }
+  .selo-estado {
+    background: #fee2e2;
+    color: #991b1b;
+  }
+}
+
+.registros {
+  list-style: none;
+  margin: 1rem 0 0;
+  padding: 0.75rem 0 0;
+  border-top: 1px solid #f1f5f9;
+  display: grid;
+  gap: 0.6rem;
+}
+
+.registro {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.75rem;
+  font-size: 0.78rem;
+  color: #475569;
+}
+
+.registro-data {
+  color: #94a3b8;
+}
+
+.registro-comentario {
+  flex-basis: 100%;
+  margin: 0;
+  padding: 0.45rem 0.6rem;
+  border-radius: 8px;
+  background: #f8fafc;
+  color: #334155;
+}
+
+.registro-assinatura {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  color: #166534;
+
+  .material-symbols-rounded {
+    font-size: 16px;
+  }
+}
+
+// Telas estreitas (ou o painel lateral apertado): as etapas ficam empilhadas na vertical.
+@container (max-width: 480px) {
+  .trilho {
+    grid-auto-flow: row;
+    gap: 0.25rem;
+  }
+
+  .passo {
+    flex-direction: row;
+    align-items: flex-start;
+    text-align: left;
+    padding: 0.5rem;
+
+    &:not(:last-child)::after {
+      top: calc(0.5rem + 38px);
+      bottom: calc(-0.25rem - 2px);
+      left: calc(0.5rem + 17px);
+      right: auto;
+      border-top: 0;
+      border-left: 2px dashed #cbd5e1;
+    }
+
+    &.is-concluida:not(:last-child)::after {
+      border-top: 0;
+      border-left: 3px solid #16a34a;
+    }
+  }
+
+  .marcador {
+    flex-shrink: 0;
+  }
+
+  .passo-texto {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+
+  .passo-titulo {
+    flex-basis: 100%;
+  }
+}

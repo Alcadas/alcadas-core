@@ -2,9 +2,10 @@
 <!-- 1. HEADER COMPONENTIZADO (Formato idêntico à imagem de referência)        -->
 <!-- ========================================================================= -->
 <app-page-header
-  breadcrumbRoot="Solicitações"
-  breadcrumbCurrent="Minhas Solicitações"
-  searchPlaceholder="Search..."
+  breadcrumbRoot="Início"
+  breadcrumbRootRoute="/dashboard"
+  breadcrumbCurrent="Solicitações"
+  searchPlaceholder="Buscar por título, categoria ou centro de custo..."
   [searchQuery]="searchQuery()"
   (searchQueryChange)="setSearchQuery($event)"
   [showTier2]="false"
@@ -83,7 +84,7 @@
         </div>
 
         <div class="table-actions-strip">
-          <button type="button" class="btn-header-outline" (click)="showToast('Exportando dados em formato CSV...', 'info')">
+          <button type="button" class="btn-header-outline" data-testid="btn-exportar-csv" (click)="exportarCsv()">
             <span class="material-symbols-rounded">file_download</span>
             <span>Exportar</span>
           </button>
@@ -148,6 +149,18 @@
               <option value="menor_valor">Menor Valor (R$)</option>
             </select>
           </div>
+
+          @if (searchQuery().trim() || selectedCategory() !== 'TODAS' || selectedCostCenter() !== 'TODOS' || currentTab() !== 'todas') {
+            <button
+              type="button"
+              class="btn-header-outline"
+              data-testid="requests-clear-filters"
+              (click)="clearFilters()"
+            >
+              <span class="material-symbols-rounded">filter_alt_off</span>
+              <span>Limpar filtros</span>
+            </button>
+          }
         </div>
 
         <div class="counter-indicator">
@@ -765,6 +778,18 @@
                 {{ req.fluxoDestinado.origemLabel }}
               </span>
             }
+            @if (req.quorumFluxo === 'DUPLO') {
+              <span class="meta-origin" data-testid="detail-quorum-badge" [style.--origin-color]="'#644ef3'">
+                <span class="material-symbols-rounded" aria-hidden="true">group</span>
+                Quórum duplo ({{ (req.aprovacoesEtapaAtual?.length ?? 0) }}/2 assinaturas)
+              </span>
+            }
+            @if (req.slaHoras) {
+              <span class="meta-origin" data-testid="detail-sla-badge" [style.--origin-color]="'#d97706'">
+                <span class="material-symbols-rounded" aria-hidden="true">schedule</span>
+                SLA {{ req.slaHoras }}h
+              </span>
+            }
           </div>
 
           <div class="wf-details-grid">
@@ -774,20 +799,41 @@
             </div>
 
             <div class="wf-detail-item">
-              <span class="wf-detail-label">Etapa Atual</span>
-              <strong class="wf-detail-value">
-                Etapa {{ req.fluxoDestinado.etapaAtualNumero }} de {{ req.fluxoDestinado.totalEtapas }}
-              </strong>
+              <span class="wf-detail-label">Andamento</span>
+              <strong class="wf-detail-value" data-testid="resumo-andamento">{{ resumoDoAndamento(req) }}</strong>
             </div>
           </div>
 
-          <div class="wf-progress-track">
-            <div
-              class="wf-progress-fill"
-              [style.width.%]="getWorkflowProgress(req)"
-            ></div>
-          </div>
+          @if (canOpenWorkflowEditor(req) || canAccessAudit()) {
+            <div style="display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.75rem;">
+              @if (canOpenWorkflowEditor(req)) {
+                <button
+                  type="button"
+                  class="btn-header-outline"
+                  data-testid="link-abrir-fluxo"
+                  (click)="goToWorkflowEditor(req)"
+                >
+                  <span class="material-symbols-rounded">account_tree</span>
+                  <span>Abrir fluxo</span>
+                </button>
+              }
+              @if (canAccessAudit()) {
+                <button
+                  type="button"
+                  class="btn-header-outline"
+                  data-testid="link-ver-trilha"
+                  (click)="goToAuditTrail(req)"
+                >
+                  <span class="material-symbols-rounded">fact_check</span>
+                  <span>Ver trilha completa</span>
+                </button>
+              }
+            </div>
+          }
         </div>
+
+        <!-- Andamento das aprovações (#198): o mesmo componente da tela do aprovador -->
+        <app-progresso-aprovacao [fluxo]="req.fluxoDestinado" [status]="req.status" [desde]="req.dataAtualizacao" />
 
         <!-- Trilha de Aprovação das Etapas do Fluxo -->
         <div class="workflow-timeline-section">
@@ -942,6 +988,17 @@
             <button type="button" class="btn-drawer-edit" (click)="openEditModal(req)">
               <span class="material-symbols-rounded">edit</span>
               <span>Editar Solicitação</span>
+            </button>
+          }
+          @if (canRepeatSelected()) {
+            <button
+              type="button"
+              class="btn-drawer-edit"
+              data-testid="btn-pedir-novamente"
+              (click)="pedirNovamente(req)"
+            >
+              <span class="material-symbols-rounded" aria-hidden="true">replay</span>
+              <span>Pedir novamente</span>
             </button>
           }
         }
@@ -1123,8 +1180,15 @@
             <span class="material-symbols-rounded">post_add</span>
           </div>
           <div>
-            <h3 id="modal-create-title">Nova solicitação</h3>
-            <p class="create-sub">Preencha os dados e envie. O pedido segue para aprovação.</p>
+            @if (pedidoDeOrigem(); as origem) {
+              <h3 id="modal-create-title">Pedir novamente</h3>
+              <p class="create-sub" data-testid="origem-pedido">
+                Com base no pedido {{ origem.codigoAnterior }}. Informe o valor e a justificativa desta vez.
+              </p>
+            } @else {
+              <h3 id="modal-create-title">Nova solicitação</h3>
+              <p class="create-sub">Preencha os dados e envie. O pedido segue para aprovação.</p>
+            }
           </div>
         </div>
         <button type="button" class="btn-close-sm" (click)="closeCreateModal()" aria-label="Fechar">
@@ -1236,6 +1300,27 @@
                 } @else {
                   <span class="field-hint">Registrada junto com o pedido, para os aprovadores lerem.</span>
                 }
+              }
+              @if (pedidoDeOrigem()?.justificativaAnterior; as anterior) {
+                <div class="approval-preview" data-testid="justificativa-anterior">
+                  <span class="material-symbols-rounded" aria-hidden="true">history</span>
+                  <div>
+                    <strong>Justificativa do pedido anterior</strong>
+                    <p>{{ anterior }}</p>
+                  </div>
+                </div>
+              }
+              @if (janelaDoPedido(); as janela) {
+                <div class="approval-preview is-warning" data-testid="aviso-fracionamento" role="status">
+                  <span class="material-symbols-rounded" aria-hidden="true">calendar_month</span>
+                  <div>
+                    <strong>
+                      {{ janela.quantidade }} {{ janela.quantidade === 1 ? 'pedido' : 'pedidos' }} neste centro e
+                      categoria nos últimos 30 dias, somando {{ janela.soma | currency }}
+                    </strong>
+                    <p>Se a soma com este pedido passar do limite, ele sobe para um nível acima. A conferência é feita ao enviar.</p>
+                  </div>
+                </div>
               }
             </div>
           </div>

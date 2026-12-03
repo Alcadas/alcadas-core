@@ -39,7 +39,9 @@
       >
         <div class="workspace-details">
           <span class="workspace-name">{{ settingsService.organization().tradeName }}</span>
-          <span class="workspace-sub">Organização · {{ settingsService.activeTenantId() }}</span>
+          <span class="workspace-sub">
+            {{ isDev() ? 'Ambiente · ' + settingsService.activeTenantId() : 'Empresa ativa' }}
+          </span>
         </div>
         @if (isDev()) {
           <span
@@ -100,16 +102,17 @@
   <div class="sidebar-scrollable">
     <div class="menu-group">
       @if (!isCollapsed()) {
-        <div class="group-title">Menu principal</div>
+        <div class="group-title">Operação</div>
       }
 
-      <nav class="nav-list">
-        @for (item of mainMenuItems(); track item.id) {
+      <nav class="nav-list" aria-label="Menu operacional">
+        @for (item of operationMenuItems(); track item.id) {
           <div class="nav-item-wrapper" [class.has-open-submenu]="isSubmenuOpen(item.id)">
             <button
               type="button"
               class="nav-item"
               [attr.data-tour]="'sidebar-' + item.id"
+              [attr.aria-current]="activeItem() === item.id ? 'page' : null"
               [class.active]="activeItem() === item.id"
               (click)="selectItem(item)"
               [title]="isCollapsed() ? item.label : ''"
@@ -120,50 +123,50 @@
                 <span class="item-label">{{ item.label }}</span>
 
                 @if (item.badge) {
-                  <span class="item-badge" [style.background-color]="item.badgeColor || '#644EF3'">
-                    {{ item.badge }}
-                  </span>
-                }
-
-                @if (item.hasSubmenu) {
                   <span
-                    class="material-symbols-rounded item-chevron"
-                    [class.rotated]="isSubmenuOpen(item.id)"
+                    class="item-badge"
+                    [style.background-color]="item.badgeColor || '#644EF3'"
+                    [title]="item.id === 'solicitacoes' ? 'Solicitações aguardando ajuste' : 'Solicitações pendentes de aprovação'"
                   >
-                    expand_more
+                    {{ item.badge }}
                   </span>
                 }
               }
             </button>
-
-            <!-- Submenu (ex: Meus Fluxos e Minhas Regras) -->
-            @if (!isCollapsed() && item.hasSubmenu && item.subItems && isSubmenuOpen(item.id)) {
-              <div class="sub-nav-list">
-                @for (sub of item.subItems; track sub.id) {
-                  <button
-                    type="button"
-                    class="sub-nav-item"
-                    [class.active]="activeSubItem() === sub.id"
-                    (click)="selectSubItem(sub, $event)"
-                  >
-                    <span class="sub-nav-indicator"></span>
-                    @if (sub.icon) {
-                      <span class="material-symbols-rounded sub-icon">{{ sub.icon }}</span>
-                    }
-                    <span class="sub-label">{{ sub.label }}</span>
-                    @if (sub.badge) {
-                      <span class="sub-badge" [style.background-color]="sub.badgeColor || '#644EF3'">
-                        {{ sub.badge }}
-                      </span>
-                    }
-                  </button>
-                }
-              </div>
-            }
           </div>
         }
       </nav>
     </div>
+
+    @if (governanceMenuItems().length > 0) {
+      <div class="menu-group" style="margin-top: 0.85rem">
+        @if (!isCollapsed()) {
+          <div class="group-title">Governança</div>
+        }
+
+        <nav class="nav-list" aria-label="Menu de governança">
+          @for (item of governanceMenuItems(); track item.id) {
+            <div class="nav-item-wrapper">
+              <button
+                type="button"
+                class="nav-item"
+                [attr.data-tour]="'sidebar-' + item.id"
+                [attr.aria-current]="activeItem() === item.id ? 'page' : null"
+                [class.active]="activeItem() === item.id"
+                (click)="selectItem(item)"
+                [title]="isCollapsed() ? item.label : ''"
+              >
+                <span class="material-symbols-rounded nav-icon">{{ item.icon }}</span>
+
+                @if (!isCollapsed()) {
+                  <span class="item-label">{{ item.label }}</span>
+                }
+              </button>
+            </div>
+          }
+        </nav>
+      </div>
+    }
   </div>
 
   <!-- 3. User & System Footer -->

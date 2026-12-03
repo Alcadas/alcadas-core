@@ -17,6 +17,11 @@ export interface EntradaAvaliacaoRisco {
   valor: number;
   fornecedor?: string | null;
   agora?: Date;
+  /** Sobrescritas opcionais vindas do nó `RISK_CHECK` do fluxo da categoria. */
+  janelaFracionamentoDias?: number;
+  verificarFracionamento?: boolean;
+  verificarDuplicidade?: boolean;
+  tetoReferencia?: number;
 }
 
 export interface RegistroSolicitacaoHistorico {
@@ -65,15 +70,17 @@ export class RiscosService {
 
   async avaliar(entrada: EntradaAvaliacaoRisco): Promise<ResultadoAvaliacaoRisco> {
     const agora = entrada.agora ?? new Date();
-    const [historico, tetoReferencia] = await Promise.all([
+    const [historico, tetoPadrao] = await Promise.all([
       this.firestore.listTenantCollection<RegistroSolicitacaoHistorico>(
         entrada.tenantId,
         REQUESTS_COLLECTION,
       ),
-      this.obterTetoReferencia(entrada.tenantId, entrada.centroCustoId),
+      typeof entrada.tetoReferencia === 'number' && entrada.tetoReferencia > 0
+        ? Promise.resolve(entrada.tetoReferencia)
+        : this.obterTetoReferencia(entrada.tenantId, entrada.centroCustoId),
     ]);
 
-    return this.avaliarEmMemoria(entrada, historico, tetoReferencia, agora);
+    return this.avaliarEmMemoria(entrada, historico, tetoPadrao, agora);
   }
 
   /**
@@ -86,7 +93,13 @@ export class RiscosService {
     agora = new Date(),
   ): ResultadoAvaliacaoRisco {
     const agoraMs = agora.getTime();
-    const limite30dMs = agoraMs - JANELA_FRACIONAMENTO_DIAS * MS_POR_DIA;
+    const janelaDias =
+      typeof entrada.janelaFracionamentoDias === 'number' && entrada.janelaFracionamentoDias > 0
+        ? entrada.janelaFracionamentoDias
+        : JANELA_FRACIONAMENTO_DIAS;
+    const verificarSplit = entrada.verificarFracionamento !== false;
+    const verificarDup = entrada.verificarDuplicidade !== false;
+    const limite30dMs = agoraMs - janelaDias * MS_POR_DIA;
     const limite7dMs = agoraMs - JANELA_DUPLICIDADE_DIAS * MS_POR_DIA;
 
     const ccAlvo = normalizarTexto(entrada.centroCustoId);
@@ -116,14 +129,15 @@ export class RiscosService {
       const itemCat = normalizarTexto(item.categoria);
       const itemValor = typeof item.valor === 'number' ? arredondarCentavos(item.valor) : 0;
 
-      // 1. Janela móvel de 30 dias corridos (inclusiva: >= agora - 30 dias; 31 dias fica de fora)
-      if (criadoEmMs >= limite30dMs && itemCc === ccAlvo && itemCat === catAlvo) {
+      // 1. Janela móvel de fracionamento (inclusiva: >= agora - janelaDias)
+      if (verificarSplit && criadoEmMs >= limite30dMs && itemCc === ccAlvo && itemCat === catAlvo) {
         somaAnterior30d = arredondarCentavos(somaAnterior30d + itemValor);
         qtdAnterior30d += 1;
       }
 
       // 2. Janela de duplicidade estritamente inferior a 7 dias (> agora - 7 dias)
       if (
+        verificarDup &&
         !duplicataDeId &&
         fornAlvo.length > 0 &&
         criadoEmMs > limite7dMs &&

@@ -123,6 +123,11 @@ export function paraRequestItem(dto: SolicitacaoResponseDto, contexto: ContextoD
     fluxoNome: dto.fluxoNome,
     etapaAtual: dto.etapaAtual,
     totalEtapas: dto.totalEtapas,
+    etapasFluxo: dto.etapasFluxo ?? null,
+    quorumFluxo: dto.quorumFluxo ?? null,
+    aprovacoesEtapaAtual: dto.aprovacoesEtapaAtual ?? null,
+    slaHoras: dto.slaHoras ?? null,
+    slaExpiraEm: dto.slaExpiraEm ?? null,
     aprovadorEsperadoPapel: dto.aprovadorEsperadoPapel,
     aprovadorEsperadoNivel: dto.aprovadorEsperadoNivel,
     aprovadoPorNome: resolverNomeAprovador(dto, contexto),
@@ -131,6 +136,7 @@ export function paraRequestItem(dto: SolicitacaoResponseDto, contexto: ContextoD
         fluxoNome: dto.fluxoNome,
         etapaAtual: dto.etapaAtual,
         totalEtapas: dto.totalEtapas,
+        etapasFluxo: dto.etapasFluxo,
         aprovadorEsperadoPapel: dto.aprovadorEsperadoPapel,
         aprovadorEsperadoNivel: dto.aprovadorEsperadoNivel,
       }),
@@ -165,6 +171,7 @@ export function fluxoDaAlcada(
     fluxoNome?: string | null;
     etapaAtual?: number;
     totalEtapas?: number;
+    etapasFluxo?: string[] | null;
     aprovadorEsperadoPapel?: string | null;
     aprovadorEsperadoNivel?: string | null;
   },
@@ -178,6 +185,36 @@ export function fluxoDaAlcada(
       : 'Alçada a definir (tetos não configurados)';
 
   const etapaAtual = metadata?.etapaAtual ?? 1;
+
+  // Se a API gravou `etapasFluxo` reais a partir dos nós do fluxo da categoria, monta o stepper exato
+  if (Array.isArray(metadata?.etapasFluxo) && metadata.etapasFluxo.length > 0) {
+    const etapas: ApprovalStep[] = [
+      { numero: 1, nome: 'Submissão', papel: 'Solicitante', status: 'CONCLUIDA' },
+      ...metadata.etapasFluxo.map((papelSistema, idx) => {
+        const etapaNum = idx + 1;
+        const rotulo = rotuloDoPapel(papelSistema);
+        const stepStatus: ApprovalStep['status'] =
+          status === 'APROVADA' || etapaAtual > etapaNum
+            ? 'CONCLUIDA'
+            : etapaAtual === etapaNum
+              ? decisao.status
+              : 'PENDENTE';
+        return {
+          numero: etapaNum + 1,
+          nome: `Aprovação: ${rotulo}`,
+          papel: rotulo,
+          status: stepStatus,
+        };
+      }),
+    ];
+    return {
+      nome: nomeDoNivel,
+      totalEtapas: etapas.length,
+      etapaAtualNumero: status === 'APROVADA' ? etapas.length : Math.min(etapaAtual + 1, etapas.length),
+      etapaAtualNome: status === 'APROVADA' ? 'Aprovada' : decisao.atual,
+      etapas,
+    };
+  }
 
   // Se metadata trouxe totalEtapas explícito > 2
   if (metadata?.totalEtapas && metadata.totalEtapas > 2) {
@@ -223,7 +260,7 @@ export function fluxoDaAlcada(
       {
         numero: 2,
         nome: nivel ? `Decisão ${nivel.level}` : 'Decisão',
-        papel: nivel?.roleTitle || nivel?.approverRole || 'Aprovador',
+        papel: nivel?.roleTitle || (nivel?.approverRole ? rotuloDoPapel(nivel.approverRole) : 'Aprovador'),
         status: decisao.status,
       },
     ],

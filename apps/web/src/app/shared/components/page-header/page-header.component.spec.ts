@@ -1,6 +1,10 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { provideRouter, Router } from '@angular/router';
+import { signal } from '@angular/core';
 import { PageHeaderComponent } from './page-header.component';
+import { RequestsService } from '../../../features/requests/services/requests.service';
+import { SettingsService } from '../../../features/settings/services/settings.service';
+import { RequestItem } from '../../../features/requests/requests.models';
 
 describe('PageHeaderComponent', () => {
   let component: PageHeaderComponent;
@@ -79,5 +83,67 @@ describe('PageHeaderComponent', () => {
 
     expect(component.isTutorialDropdownOpen()).toBe(false);
     document.body.removeChild(outsideElement);
+  });
+
+  it('exibe estado vazio no popover de notificações quando não há alertas', () => {
+    const btn = fixture.nativeElement.querySelector('[data-testid="btn-notifications"]') as HTMLButtonElement;
+    btn.click();
+    fixture.detectChanges();
+
+    expect(component.isNotificationsOpen()).toBe(true);
+    expect(fixture.nativeElement.querySelector('[data-testid="notifications-empty"]')).toBeTruthy();
+
+    component.onEscapeKey();
+    expect(component.isNotificationsOpen()).toBe(false);
+  });
+});
+
+describe('PageHeaderComponent — Popover de Notificações com dados', () => {
+  it('lista alertas de ajuste, quórum duplo 1/2 e pendências e navega ao clicar', async () => {
+    const requestsSig = signal<Partial<RequestItem>[]>([
+      { id: 'r1', codigo: '#SOL-10', titulo: 'Ajustar orçamento', status: 'EM_AJUSTE' },
+      {
+        id: 'r2',
+        codigo: '#SOL-20',
+        titulo: 'Compra crítica',
+        status: 'PENDENTE',
+        quorumFluxo: 'DUPLO',
+        aprovacoesEtapaAtual: [{ usuarioId: 'u1', papel: 'APROVADOR_N2', em: '2026-11-01T10:00:00Z' }],
+      },
+      { id: 'r3', codigo: '#SOL-30', titulo: 'Pendente simples', status: 'PENDENTE' },
+    ]);
+
+    await TestBed.configureTestingModule({
+      imports: [PageHeaderComponent],
+      providers: [
+        provideRouter([]),
+        { provide: RequestsService, useValue: { requests: requestsSig } },
+        { provide: SettingsService, useValue: { canCurrentUserAccessUrl: () => true } },
+      ],
+    }).compileComponents();
+
+    const fixture = TestBed.createComponent(PageHeaderComponent);
+    const component = fixture.componentInstance;
+    const router = TestBed.inject(Router);
+    const navSpy = jest.spyOn(router, 'navigate').mockResolvedValue(true);
+
+    fixture.componentRef.setInput('breadcrumbCurrent', 'Dashboard');
+    fixture.detectChanges();
+
+    expect(component.hasEffectiveUnread()).toBe(true);
+    expect(component.notifications().length).toBe(3);
+    expect(component.notifications()[0].title).toContain('#SOL-10');
+    expect(component.notifications()[1].title).toContain('1/2');
+    expect(component.notifications()[2].title).toContain('1 solicitação pendente');
+
+    component.toggleNotificationsDropdown();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('[data-testid="notifications-popover"]')).toBeTruthy();
+
+    component.openNotification(component.notifications()[0]);
+    expect(component.isNotificationsOpen()).toBe(false);
+    expect(navSpy).toHaveBeenCalledWith(['/solicitacoes'], {
+      queryParams: { status: 'EM_AJUSTE', q: '#SOL-10' },
+    });
   });
 });

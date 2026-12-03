@@ -44,6 +44,18 @@ describe('DashboardComponent', () => {
     expect(component.budgetSegments().length).toBeGreaterThan(0);
   });
 
+  it('adapta o subtítulo do banner para SOLICITANTE sem mencionar fila de aprovação', () => {
+    TestBed.inject(SettingsService).syncSessionContext({
+      email: 'sol@startop.test',
+      tenantId: 'startop',
+      name: 'Solicitante',
+      role: 'SOLICITANTE',
+    });
+    fixture.detectChanges();
+
+    expect(component.welcomeSubtitle()).not.toContain('aguardando aprovação');
+  });
+
   describe('#167: atalhos do banner respeitam o papel (ADR-007)', () => {
     const botoes = () =>
       Array.from(
@@ -86,5 +98,13 @@ describe('DashboardComponent', () => {
 
     component.setPeriod('semana');
     expect(component.selectedPeriod()).toBe('semana');
+  });
+
+  it('aciona requestsService.ensureLoaded() ao inicializar o Dashboard', () => {
+    const requestsService = TestBed.inject(RequestsService);
+    const spy = jest.spyOn(requestsService, 'ensureLoaded');
+    const novaFixture = TestBed.createComponent(DashboardComponent);
+    novaFixture.detectChanges();
+    expect(spy).toHaveBeenCalled();
   });
 });

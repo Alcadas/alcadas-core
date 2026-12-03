@@ -55,6 +55,17 @@ describe('ApprovalsComponent', () => {
     component.setSearchQuery('Figma');
     expect(component.filteredRequests().length).toBeGreaterThanOrEqual(1);
     expect(component.filteredRequests()[0].titulo).toContain('Figma');
+    expect(component.hasActiveFilters()).toBe(true);
+
+    component.clearFilters();
+    expect(component.hasActiveFilters()).toBe(false);
+    expect(component.searchQuery()).toBe('');
+  });
+
+  it('não exibe opção órfã de ordenação por prioridade nem placeholder em inglês', () => {
+    const el: HTMLElement = fixture.nativeElement;
+    expect(el.querySelector('#sortBySelect option[value="prioridade"]')).toBeNull();
+    expect(el.textContent).not.toContain('Maior Prioridade');
   });
 
   it('should filter by department, category, cost center, and priority', () => {

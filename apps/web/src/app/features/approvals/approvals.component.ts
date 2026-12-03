@@ -15,6 +15,8 @@ import { RequestsService } from '../requests/services/requests.service';
 import { RequestItem, RequestPriority, RequestStatus } from '../requests/requests.models';
 import { AuthService } from '../../core/auth/auth.service';
 import { SettingsService } from '../settings/services/settings.service';
+import { ProgressoAprovacaoComponent } from '../../shared/components/progresso-aprovacao/progresso-aprovacao.component';
+import { montarProgresso } from '../../shared/components/progresso-aprovacao/progresso-aprovacao';
 
 export type ApprovalsTab = 'pendentes' | 'ajustes' | 'aprovadas' | 'todas';
 
@@ -64,6 +66,7 @@ export const APPROVAL_STATUS_GROUPS: ApprovalStatusGroupConfig[] = [
     CommonModule,
     FormsModule,
     PageHeaderComponent,
+    ProgressoAprovacaoComponent,
     RightDrawerComponent,
     DigitalSignatureModalComponent,
   ],
@@ -94,6 +97,25 @@ export class ApprovalsComponent implements OnInit, OnDestroy {
   readonly selectedPriority = signal<string>('TODAS');
   readonly sortBy = signal<'recentes' | 'maior_valor' | 'menor_valor' | 'prioridade'>('recentes');
   readonly showKpis = signal<boolean>(true);
+
+  readonly hasActiveFilters = computed(
+    () =>
+      Boolean(this.searchQuery().trim()) ||
+      this.selectedDepartment() !== 'TODOS' ||
+      this.selectedCategory() !== 'TODAS' ||
+      this.selectedCostCenter() !== 'TODOS' ||
+      this.sortBy() !== 'recentes',
+  );
+
+  clearFilters(): void {
+    this.searchQuery.set('');
+    this.selectedDepartment.set('TODOS');
+    this.selectedCategory.set('TODAS');
+    this.selectedCostCenter.set('TODOS');
+    this.selectedPriority.set('TODAS');
+    this.sortBy.set('recentes');
+    this.currentPage.set(1);
+  }
 
   // Seleção e Paginação
   readonly selectedIds = signal<Set<string>>(new Set());
@@ -315,8 +337,22 @@ export class ApprovalsComponent implements OnInit, OnDestroy {
         }
       }
 
-      // 3. Checagem de alçada: limite de valor para aprovadores com teto fixo
-      if (!isGlobalApprover && approvalLimit > 0 && r.valor > approvalLimit) {
+      // 3. Checagem de alçada: limite de valor para aprovadores com teto fixo.
+      //    Quando o pedido veio de um fluxo customizado ou está em etapa intermediária
+      //    destinada ao papel do usuário, respeita a competência definida no fluxo.
+      const papelEsperado = r.aprovadorEsperadoPapel;
+      const batePapelEtapa = papelEsperado
+        ? userRole === papelEsperado || userRoles.includes(papelEsperado)
+        : false;
+      const ehEtapaIntermediaria =
+        (r.fluxoDestinado?.etapaAtualNumero ?? 1) < (r.fluxoDestinado?.totalEtapas ?? 1);
+      const ehFluxoCustomizado = r.fluxoDestinado?.origem === 'CATEGORIA';
+      if (
+        !isGlobalApprover &&
+        !(batePapelEtapa && (ehFluxoCustomizado || ehEtapaIntermediaria)) &&
+        approvalLimit > 0 &&
+        r.valor > approvalLimit
+      ) {
         return false;
       }
 
@@ -600,6 +636,11 @@ export class ApprovalsComponent implements OnInit, OnDestroy {
       }
     }
     return req.aprovadoPorNome || null;
+  }
+
+  /** "Aprovação 1 de 3", sem contar a Submissão como etapa (#198). */
+  resumoDoAndamento(req: RequestItem): string {
+    return montarProgresso(req.fluxoDestinado, req.status).resumo;
   }
 
   getWorkflowProgress(req: RequestItem): number {

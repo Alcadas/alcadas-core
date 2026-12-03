@@ -14,11 +14,15 @@ import { CATEGORIAS_SOLICITACAO } from './categorias';
  */
 export type OrigemFluxo = 'CATEGORIA' | 'PADRAO';
 
+/** Valor sentinela para fluxos válidos para todos os departamentos. */
+export const DEPARTAMENTO_TODOS = 'TODOS';
+
 /** Campos mínimos de um fluxo persistido em `workflows` (o mesmo formato do construtor de regras). */
 export interface FluxoCategorizavel {
   id?: unknown;
   status?: unknown;
   category?: unknown;
+  department?: unknown;
 }
 
 export interface ResultadoResolucaoFluxo<T> {
@@ -54,14 +58,40 @@ export function normalizarCategoriaFluxo(valor: unknown): string | null {
   return categoria?.id ?? ALIASES_LEGADOS[texto] ?? null;
 }
 
+/** Verifica se o valor representa "Todos os departamentos". */
+export function ehDepartamentoTodos(valor: unknown): boolean {
+  if (typeof valor !== 'string' || !valor.trim()) return false;
+  const texto = normalizarTexto(valor);
+  return (
+    texto === 'todos' ||
+    texto === 'todos os departamentos' ||
+    texto === 'todas as areas' ||
+    texto === 'global'
+  );
+}
+
+/** Normaliza o nome de departamento para comparação (ou devolve `TODOS` / `null`). */
+export function normalizarDepartamentoFluxo(valor: unknown): string | null {
+  if (typeof valor !== 'string' || !valor.trim()) return null;
+  if (ehDepartamentoTodos(valor)) return DEPARTAMENTO_TODOS;
+  return normalizarTexto(valor);
+}
+
 /**
  * Escolhe o fluxo ativo da categoria da solicitação.
- * `atendeCentroCusto` desempata quando a categoria tem mais de um fluxo ativo.
+ *
+ * Prioridade quando `departamento` é informado:
+ * 1. Fluxo ativo da mesma categoria + mesmo departamento;
+ * 2. Fluxo ativo da mesma categoria para "Todos os departamentos" (`TODOS`) ou sem departamento fixo;
+ * 3. Sem correspondência → esteira padrão (`PADRAO`), sem bloquear o pedido.
+ *
+ * `atendeCentroCusto` desempata quando há mais de um candidato no mesmo nível.
  */
 export function resolverFluxoPorCategoria<T extends FluxoCategorizavel>(
   fluxos: readonly T[],
   categoriaId: string | null | undefined,
   atendeCentroCusto?: (fluxo: T) => boolean,
+  departamento?: string | null,
 ): ResultadoResolucaoFluxo<T> {
   const categoria = normalizarCategoriaFluxo(categoriaId);
   if (!categoria) return { fluxo: null, origem: 'PADRAO' };
@@ -70,6 +100,35 @@ export function resolverFluxoPorCategoria<T extends FluxoCategorizavel>(
     (f) => f.status === 'ACTIVE' && normalizarCategoriaFluxo(f.category) === categoria,
   );
   if (candidatos.length === 0) return { fluxo: null, origem: 'PADRAO' };
+
+  const deptNorm = normalizarDepartamentoFluxo(departamento);
+  if (deptNorm && deptNorm !== DEPARTAMENTO_TODOS) {
+    const doDepartamento = candidatos.filter(
+      (f) => normalizarDepartamentoFluxo(f.department) === deptNorm,
+    );
+    if (doDepartamento.length > 0) {
+      const preferido = atendeCentroCusto
+        ? doDepartamento.find((f) => atendeCentroCusto(f))
+        : undefined;
+      return { fluxo: preferido ?? doDepartamento[0], origem: 'CATEGORIA' };
+    }
+
+    const globais = candidatos.filter((f) => {
+      const depFluxo = normalizarDepartamentoFluxo(f.department);
+      return depFluxo === DEPARTAMENTO_TODOS || depFluxo === null;
+    });
+    if (globais.length > 0) {
+      const preferido = atendeCentroCusto ? globais.find((f) => atendeCentroCusto(f)) : undefined;
+      return { fluxo: preferido ?? globais[0], origem: 'CATEGORIA' };
+    }
+
+    const porCentro = atendeCentroCusto ? candidatos.find((f) => atendeCentroCusto(f)) : undefined;
+    if (porCentro) {
+      return { fluxo: porCentro, origem: 'CATEGORIA' };
+    }
+
+    return { fluxo: null, origem: 'PADRAO' };
+  }
 
   const preferido = atendeCentroCusto ? candidatos.find((f) => atendeCentroCusto(f)) : undefined;
   return { fluxo: preferido ?? candidatos[0], origem: 'CATEGORIA' };
@@ -93,21 +152,41 @@ export const NOMES_ETAPAS_APROVACAO: readonly string[] = Object.freeze([
 ]);
 
 /**
+ * Quantas aprovações a faixa de valor pede: até R$ 1.000 → 1, até R$ 5.000 → 2, acima → 3.
+ * Vale para a esteira padrão e também dentro da regra da categoria (#194).
+ */
+export function etapasPelaFaixaDeValor(valor: number): number {
+  return valor > 5000 ? 3 : valor > 1000 ? 2 : 1;
+}
+
+/** Quantas etapas a regra declara em `steps` (fluxos sem nós). `null` quando não declara. */
+export function etapasDaRegra(fluxo: { steps?: unknown } | null | undefined): number | null {
+  return Array.isArray(fluxo?.steps) && fluxo.steps.length > 0 ? fluxo.steps.length : null;
+}
+
+/**
+ * Total de aprovações de um fluxo de categoria **sem nós** (dados antigos, só com `steps`).
+ *
+ * A categoria muda o fluxo, mas não anula a faixa de valor: a regra só pode pedir menos
+ * aprovações que a faixa, nunca mais. Antes do #194 valia `steps.length` para qualquer valor,
+ * e um pedido de R$ 50 passava por 3 ou 4 aprovações.
+ */
+export function totalEtapasDaRegraSemNos(valor: number, etapasDaRegra?: number | null): number {
+  const pelaFaixa = etapasPelaFaixaDeValor(valor);
+  return typeof etapasDaRegra === 'number' && etapasDaRegra >= 1
+    ? Math.min(pelaFaixa, etapasDaRegra)
+    : pelaFaixa;
+}
+
+/**
  * Prévia de quem vai aprovar o pedido, para avisar o solicitante antes do envio.
  *
- * Espelha o que a API faz ao criar o pedido (`SolicitacoesService.avaliarFluxoCompativel`) e ao
- * aprová-lo (`DecisoesService.aprovarSolicitacao`): a regra da categoria só define o total de etapas
- * quando tem mais de uma; sem isso vale a faixa de valor (até R$ 1.000 → 1, até R$ 5.000 → 2,
- * acima → 3). A Diretoria/CFO encerra o fluxo, então são no máximo 3 aprovações.
+ * Espelha o que a API grava em `totalEtapas` quando o fluxo não tem nós
+ * (`SolicitacoesService.avaliarFluxoCompativel` e `DecisoesService`): a faixa de valor, limitada
+ * pelas etapas da regra da categoria (`totalEtapasDaRegraSemNos`). A Diretoria/CFO encerra o
+ * fluxo, então são no máximo 3 aprovações. Fluxos com nós usam `aplicarFluxo`.
  */
 export function previaDeAprovadores(valor: number, etapasDaRegra?: number | null): string[] {
-  const total =
-    typeof etapasDaRegra === 'number' && etapasDaRegra > 1
-      ? etapasDaRegra
-      : valor > 5000
-        ? 3
-        : valor > 1000
-          ? 2
-          : 1;
+  const total = totalEtapasDaRegraSemNos(valor, etapasDaRegra);
   return NOMES_ETAPAS_APROVACAO.slice(0, Math.min(total, NOMES_ETAPAS_APROVACAO.length));
 }
