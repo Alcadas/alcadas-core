@@ -207,4 +207,23 @@ describe('LimitsService', () => {
       expect(deptsCuritibaNagoya).toEqual(['Engenharia Industrial']);
     });
   });
+
+  describe('Persistência de regras customizadas e isolamento de localStorage', () => {
+    it('atribui id estável ao criar regra customizada via addRuleTemplate', () => {
+      service.addRuleTemplate({
+        type: 'CONDITION_VALUE',
+        title: 'Regra Persistida Teste',
+        description: 'Teste de persistência',
+        icon: 'calculate',
+        badge: 'Até R$ 10.000',
+        badgeColor: '#644EF3',
+        category: 'CUSTOM',
+        defaultConfig: { operator: '<=', valueMin: 0, valueMax: 10000, currency: 'BRL' },
+      });
+
+      const criada = service.ruleTemplatesState().find((r) => r.title === 'Regra Persistida Teste');
+      expect(criada).toBeDefined();
+      expect(criada?.id).toMatch(/^rule-/);
+    });
+  });
 });

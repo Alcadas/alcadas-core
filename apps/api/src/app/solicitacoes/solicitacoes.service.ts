@@ -282,7 +282,9 @@ export class SolicitacoesService {
       ...(fluxo.quorumFluxo ? { quorumFluxo: fluxo.quorumFluxo } : {}),
       ...(fluxo.slaHoras !== undefined ? { slaHoras: fluxo.slaHoras } : {}),
       ...(slaExpiraEm ? { slaExpiraEm } : {}),
-      ...(fluxo.quorumFluxo === 'DUPLO' ? { aprovacoesEtapaAtual: [] as string[] } : {}),
+      ...(fluxo.quorumFluxo === 'DUPLO' || fluxo.quorumFluxo === 'UNANIME'
+        ? { aprovacoesEtapaAtual: [] as string[] }
+        : {}),
       ...(fluxo.tetoMaximo !== undefined ? { tetoMaximo: fluxo.tetoMaximo } : {}),
       aprovadorEsperadoPapel: fluxo.aprovadorEsperadoPapel,
       aprovadorEsperadoNivel: fluxo.aprovadorEsperadoNivel,

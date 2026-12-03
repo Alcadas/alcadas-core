@@ -83,7 +83,7 @@
         </div>
 
         <div class="table-actions-strip">
-          <button type="button" class="btn-header-outline" (click)="showToast('Exportando dados em formato CSV...', 'info')">
+          <button type="button" class="btn-header-outline" data-testid="btn-exportar-csv" (click)="exportarCsv()">
             <span class="material-symbols-rounded">file_download</span>
             <span>Exportar</span>
           </button>
@@ -799,6 +799,33 @@
               [style.width.%]="getWorkflowProgress(req)"
             ></div>
           </div>
+
+          @if (canOpenWorkflowEditor(req) || canAccessAudit()) {
+            <div style="display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.75rem;">
+              @if (canOpenWorkflowEditor(req)) {
+                <button
+                  type="button"
+                  class="btn-header-outline"
+                  data-testid="link-abrir-fluxo"
+                  (click)="goToWorkflowEditor(req)"
+                >
+                  <span class="material-symbols-rounded">account_tree</span>
+                  <span>Abrir fluxo</span>
+                </button>
+              }
+              @if (canAccessAudit()) {
+                <button
+                  type="button"
+                  class="btn-header-outline"
+                  data-testid="link-ver-trilha"
+                  (click)="goToAuditTrail(req)"
+                >
+                  <span class="material-symbols-rounded">fact_check</span>
+                  <span>Ver trilha completa</span>
+                </button>
+              }
+            </div>
+          }
         </div>
 
         <!-- Trilha de Aprovação das Etapas do Fluxo -->

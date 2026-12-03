@@ -345,12 +345,16 @@ describe('SaasController — RBAC dos fluxos da organização (ADR-007, #152)', 
       expect(() => guard.canActivate(contextoPara('deleteTenantWorkflow', role))).toThrow(
         ForbiddenException,
       );
+      expect(() => guard.canActivate(contextoPara('deleteTenantRuleCatalogItem', role))).toThrow(
+        ForbiddenException,
+      );
     },
   );
 
   it.each(PAPEIS_GESTAO_FLUXOS)('%s altera e exclui fluxos', (role) => {
     expect(guard.canActivate(contextoPara('saveTenantWorkflowsAndRules', role))).toBe(true);
     expect(guard.canActivate(contextoPara('deleteTenantWorkflow', role))).toBe(true);
+    expect(guard.canActivate(contextoPara('deleteTenantRuleCatalogItem', role))).toBe(true);
   });
 
   it.each<UserRole>(['SOLICITANTE', 'AUDITOR', 'APROVADOR_N2'])('%s ainda lê os fluxos', (role) => {

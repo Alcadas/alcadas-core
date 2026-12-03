@@ -315,8 +315,22 @@ export class ApprovalsComponent implements OnInit, OnDestroy {
         }
       }
 
-      // 3. Checagem de alçada: limite de valor para aprovadores com teto fixo
-      if (!isGlobalApprover && approvalLimit > 0 && r.valor > approvalLimit) {
+      // 3. Checagem de alçada: limite de valor para aprovadores com teto fixo.
+      //    Quando o pedido veio de um fluxo customizado ou está em etapa intermediária
+      //    destinada ao papel do usuário, respeita a competência definida no fluxo.
+      const papelEsperado = r.aprovadorEsperadoPapel;
+      const batePapelEtapa = papelEsperado
+        ? userRole === papelEsperado || userRoles.includes(papelEsperado)
+        : false;
+      const ehEtapaIntermediaria =
+        (r.fluxoDestinado?.etapaAtualNumero ?? 1) < (r.fluxoDestinado?.totalEtapas ?? 1);
+      const ehFluxoCustomizado = r.fluxoDestinado?.origem === 'CATEGORIA';
+      if (
+        !isGlobalApprover &&
+        !(batePapelEtapa && (ehFluxoCustomizado || ehEtapaIntermediaria)) &&
+        approvalLimit > 0 &&
+        r.valor > approvalLimit
+      ) {
         return false;
       }
 

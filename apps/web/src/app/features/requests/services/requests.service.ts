@@ -674,6 +674,53 @@ export class RequestsService {
       .pipe(map(etapasDaTrilha));
   }
 
+  /** US-07 — elos brutos (com hashAtual/hashAnterior) para a tela de Auditoria. */
+  loadRawTrail(id: string): Observable<EloAuditoriaDto[]> {
+    if (!this.http) {
+      return of([]);
+    }
+    return this.http.get<EloAuditoriaDto[]>(
+      `${this.apiBaseUrl}/solicitacoes/${encodeURIComponent(id)}/trilha`,
+    );
+  }
+
+  /** US-08 — verificação determinística da cadeia criptográfica (< 1s). */
+  verifyTrail(id: string): Observable<{
+    status: 'INTEGRA' | 'INCONSISTENTE';
+    totalElos: number;
+    tempoProcessamentoMs: number;
+    eloInconsistente: number | null;
+    mensagem: string;
+  }> {
+    if (!this.http) {
+      return of({
+        status: 'INTEGRA' as const,
+        totalElos: 0,
+        tempoProcessamentoMs: 1,
+        eloInconsistente: null,
+        mensagem: 'Cadeia íntegra (modo local).',
+      });
+    }
+    return this.http.post<{
+      status: 'INTEGRA' | 'INCONSISTENTE';
+      totalElos: number;
+      tempoProcessamentoMs: number;
+      eloInconsistente: number | null;
+      mensagem: string;
+    }>(`${this.apiBaseUrl}/solicitacoes/${encodeURIComponent(id)}/trilha/verificar`, {});
+  }
+
+  /** US-13 / RF09 — exportação da trilha em JSON ou CSV. */
+  exportTrail(id: string, formato: 'json' | 'csv'): Observable<string> {
+    if (!this.http) {
+      return of(formato === 'json' ? '[]' : 'sequencia,tipoEvento\n');
+    }
+    return this.http.get(
+      `${this.apiBaseUrl}/solicitacoes/${encodeURIComponent(id)}/trilha/exportar?formato=${formato}`,
+      { responseType: 'text' },
+    );
+  }
+
   getRequestById(id: string): RequestItem | undefined {
     return this._requests().find((r) => r.id === id);
   }
