@@ -152,21 +152,41 @@ export const NOMES_ETAPAS_APROVACAO: readonly string[] = Object.freeze([
 ]);
 
 /**
+ * Quantas aprovações a faixa de valor pede: até R$ 1.000 → 1, até R$ 5.000 → 2, acima → 3.
+ * Vale para a esteira padrão e também dentro da regra da categoria (#194).
+ */
+export function etapasPelaFaixaDeValor(valor: number): number {
+  return valor > 5000 ? 3 : valor > 1000 ? 2 : 1;
+}
+
+/** Quantas etapas a regra declara em `steps` (fluxos sem nós). `null` quando não declara. */
+export function etapasDaRegra(fluxo: { steps?: unknown } | null | undefined): number | null {
+  return Array.isArray(fluxo?.steps) && fluxo.steps.length > 0 ? fluxo.steps.length : null;
+}
+
+/**
+ * Total de aprovações de um fluxo de categoria **sem nós** (dados antigos, só com `steps`).
+ *
+ * A categoria muda o fluxo, mas não anula a faixa de valor: a regra só pode pedir menos
+ * aprovações que a faixa, nunca mais. Antes do #194 valia `steps.length` para qualquer valor,
+ * e um pedido de R$ 50 passava por 3 ou 4 aprovações.
+ */
+export function totalEtapasDaRegraSemNos(valor: number, etapasDaRegra?: number | null): number {
+  const pelaFaixa = etapasPelaFaixaDeValor(valor);
+  return typeof etapasDaRegra === 'number' && etapasDaRegra >= 1
+    ? Math.min(pelaFaixa, etapasDaRegra)
+    : pelaFaixa;
+}
+
+/**
  * Prévia de quem vai aprovar o pedido, para avisar o solicitante antes do envio.
  *
- * Espelha o que a API faz ao criar o pedido (`SolicitacoesService.avaliarFluxoCompativel`) e ao
- * aprová-lo (`DecisoesService.aprovarSolicitacao`): a regra da categoria só define o total de etapas
- * quando tem mais de uma; sem isso vale a faixa de valor (até R$ 1.000 → 1, até R$ 5.000 → 2,
- * acima → 3). A Diretoria/CFO encerra o fluxo, então são no máximo 3 aprovações.
+ * Espelha o que a API grava em `totalEtapas` quando o fluxo não tem nós
+ * (`SolicitacoesService.avaliarFluxoCompativel` e `DecisoesService`): a faixa de valor, limitada
+ * pelas etapas da regra da categoria (`totalEtapasDaRegraSemNos`). A Diretoria/CFO encerra o
+ * fluxo, então são no máximo 3 aprovações. Fluxos com nós usam `aplicarFluxo`.
  */
 export function previaDeAprovadores(valor: number, etapasDaRegra?: number | null): string[] {
-  const total =
-    typeof etapasDaRegra === 'number' && etapasDaRegra > 1
-      ? etapasDaRegra
-      : valor > 5000
-        ? 3
-        : valor > 1000
-          ? 2
-          : 1;
+  const total = totalEtapasDaRegraSemNos(valor, etapasDaRegra);
   return NOMES_ETAPAS_APROVACAO.slice(0, Math.min(total, NOMES_ETAPAS_APROVACAO.length));
 }

@@ -21,6 +21,8 @@ import {
   mapearPapelRegraParaSistema,
   nivelPorPapelSistema,
   resolverFluxoPorCategoria,
+  etapasDaRegra,
+  totalEtapasDaRegraSemNos,
 } from '@alcadas-core/models';
 import { AuditoriaService, VerificacaoTrilhaResultado } from '../auditoria/auditoria.service';
 import { FirestoreService } from '../database/firestore.service';
@@ -1001,13 +1003,7 @@ export class DecisoesService {
         const totalEtapas =
           etapasMapeadas.length > 0
             ? etapasMapeadas.length
-            : Array.isArray(ativo['steps']) && ativo['steps'].length > 1
-              ? ativo['steps'].length
-              : valor > 5000
-                ? 3
-                : valor > 1000
-                  ? 2
-                  : 1;
+            : totalEtapasDaRegraSemNos(valor, etapasDaRegra(ativo));
         return {
           fluxoId: String(ativo['id'] ?? 'wf-custom'),
           fluxoNome: String(ativo['title'] ?? 'Fluxo Customizado de Alçada'),
@@ -1025,13 +1021,7 @@ export class DecisoesService {
 
       const tetoWf = this.extrairTetoDeWorkflow(ativo);
       const totalEtapas =
-        Array.isArray(ativo['steps']) && ativo['steps'].length > 1
-          ? ativo['steps'].length
-          : valor > 5000
-            ? 3
-            : valor > 1000
-              ? 2
-              : 1;
+        totalEtapasDaRegraSemNos(valor, etapasDaRegra(ativo));
       return {
         fluxoId: String(ativo['id'] ?? 'wf-custom'),
         fluxoNome: String(ativo['title'] ?? 'Fluxo Customizado de Alçada'),
