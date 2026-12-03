@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { Component, inject } from '@angular/core';
+import { Component, inject, signal } from '@angular/core';
 import { Router, RouterModule } from '@angular/router';
 import { AuthService } from '../../core/auth/auth.service';
 
@@ -8,6 +8,11 @@ export interface LandingFeature {
   title: string;
   description: string;
   accent: string;
+}
+
+export interface LandingFaq {
+  question: string;
+  answer: string;
 }
 
 @Component({
@@ -65,6 +70,40 @@ export class LandingComponent {
       accent: '#6366f1',
     },
   ];
+
+  readonly openFaqIndex = signal<number | null>(0);
+
+  readonly faqs: LandingFaq[] = [
+    {
+      question: 'Como funcionam as alçadas e os fluxos automáticos?',
+      answer:
+        'Cada categoria e departamento pode ter um fluxo próprio com faixas de valor, quórum simples ou duplo e SLA. Quando um pedido é criado, o sistema identifica o fluxo correspondente e encaminha apenas para os aprovadores necessários.',
+    },
+    {
+      question: 'O que acontece se uma solicitação quebrar uma regra ou ultrapassar o teto?',
+      answer:
+        'O motor de regras intercepta automaticamente o pedido, sinaliza o motivo (teto excedido, suspeita de fracionamento em 30 dias ou duplicidade em 7 dias) e devolve para ajuste ou escalona para o nível superior conforme configurado.',
+    },
+    {
+      question: 'Como funciona a Segregação de Funções (SoD)?',
+      answer:
+        'Quem cria a solicitação nunca pode aprovar o próprio pedido. Além disso, o sistema valida papéis e departamentos no backend antes de qualquer transição de estado.',
+    },
+    {
+      question: 'As aprovações possuem validade para auditoria?',
+      answer:
+        'Sim. Toda criação, ajuste, aprovação ou rejeição grava um elo encadeado com hash criptográfico SHA-256 e carimbo de data/hora, além de rubrica digital na decisão final.',
+    },
+    {
+      question: 'Posso testar o sistema antes de configurar minha empresa?',
+      answer:
+        'Sim. Ao clicar em "Ir para o Sistema", você pode entrar com uma conta corporativa ou usar o acesso de demonstração para explorar fluxos, solicitações, aprovações e trilha de auditoria.',
+    },
+  ];
+
+  toggleFaq(index: number): void {
+    this.openFaqIndex.update((current) => (current === index ? null : index));
+  }
 
   goToSystem(): void {
     if (this.authService.isAuthenticated()) {

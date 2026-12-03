@@ -75,6 +75,25 @@
           </select>
         </div>
 
+        <!-- Filtro Fluxo -->
+        @if (availableFluxos().length > 0) {
+          <div class="select-wrapper">
+            <label for="approvalsFluxoFilter" class="select-label">Fluxo:</label>
+            <select
+              id="approvalsFluxoFilter"
+              class="custom-select"
+              data-testid="approvals-filter-fluxo"
+              [ngModel]="selectedFluxoId()"
+              (ngModelChange)="setFluxoFilter($event)"
+            >
+              <option value="TODOS">Todos os Fluxos</option>
+              @for (fl of availableFluxos(); track fl.id) {
+                <option [value]="fl.id">{{ fl.nome }}</option>
+              }
+            </select>
+          </div>
+        }
+
         <!-- Ordenação -->
         <div class="select-wrapper">
           <label for="sortBySelect" class="select-label">Ordenar:</label>
@@ -474,12 +493,37 @@
     [title]="selectedRequest()?.codigo || 'Detalhes da Solicitação'"
     [subtitle]="selectedRequest()?.titulo"
     icon="timeline"
-    width="580px"
+    width="600px"
     [badge]="selectedRequest() ? { text: selectedRequest()!.statusLabel, variant: selectedRequest()!.status === 'APROVADA' ? 'success' : selectedRequest()!.status === 'PENDENTE' ? 'warning' : 'neutral' } : undefined"
     (closed)="closeDetailDrawer()"
   >
     @if (selectedRequest(); as req) {
       <div class="detail-container">
+        @if (alertasDeRegra(req).length > 0) {
+          <div class="governance-alert-card rule-alert-card" role="alert" data-testid="alerta-regra">
+            <span class="material-symbols-rounded alert-icon" aria-hidden="true">warning</span>
+            <div class="alert-body">
+              <div class="alert-header-row">
+                <strong class="alert-title">Alerta de regra violada</strong>
+                @if (req.splitSuspected) {
+                  <span class="alert-rule-chip">Fracionamento (30d)</span>
+                }
+                @if (req.suspiciousDuplicate) {
+                  <span class="alert-rule-chip">Duplicidade (7d)</span>
+                }
+              </div>
+              @for (alerta of alertasDeRegra(req); track alerta) {
+                <p class="alert-desc">{{ alerta }}</p>
+              }
+              @if (req.splitSuspected && req.somaJanela30Dias) {
+                <span class="alert-author">
+                  Acumulado 30d: {{ req.somaJanela30Dias | currency:'BRL':'symbol':'1.2-2' }}
+                </span>
+              }
+            </div>
+          </div>
+        }
+
         <!-- Card de Prioridade: Nome, Valor, Solicitante e Data -->
         <div class="detail-summary-card">
           <div class="drawer-priority-header">
@@ -519,14 +563,22 @@
               <span class="meta-label">Centro de Custo</span>
               <span class="meta-val">{{ req.centroCustoNome }}</span>
             </div>
-            <div class="meta-item">
-              <span class="meta-label">Departamento</span>
-              <span class="meta-val font-semibold">{{ req.departamento }}</span>
-            </div>
+            @if (req.departamento) {
+              <div class="meta-item">
+                <span class="meta-label">Departamento</span>
+                <span class="meta-val font-semibold">{{ req.departamento }}</span>
+              </div>
+            }
             <div class="meta-item">
               <span class="meta-label">Categoria</span>
               <span class="meta-val">{{ req.categoriaLabel }}</span>
             </div>
+            @if (req.fornecedor) {
+              <div class="meta-item">
+                <span class="meta-label">Fornecedor</span>
+                <span class="meta-val">{{ req.fornecedor }}</span>
+              </div>
+            }
           </div>
         </div>
 
@@ -537,9 +589,36 @@
               <span class="material-symbols-rounded wf-icon">account_tree</span>
               <div>
                 <span class="wf-eyebrow">{{ req.status === 'APROVADA' || req.status === 'REJEITADA' ? 'Fluxo Encerrado' : 'Fluxo em Andamento' }}</span>
-                <strong class="wf-name">{{ req.fluxoDestinado.nome }}</strong>
+                <strong class="wf-name">
+                  {{ req.fluxoDestinado.nome }}
+                  @if (req.fluxoId) {
+                    <span class="wf-id-tag">(#{{ req.fluxoId }})</span>
+                  }
+                </strong>
               </div>
             </div>
+            @if (req.fluxoDestinado.origemLabel) {
+              <span
+                class="meta-origin"
+                [class.is-default]="req.fluxoDestinado.origem === 'PADRAO'"
+                [style.--origin-color]="req.categoriaColor"
+              >
+                <span class="material-symbols-rounded" aria-hidden="true">{{ req.categoriaIcon }}</span>
+                {{ req.fluxoDestinado.origemLabel }}
+              </span>
+            }
+            @if (req.quorumFluxo === 'DUPLO') {
+              <span class="meta-origin" data-testid="detail-quorum-badge" [style.--origin-color]="'#644ef3'">
+                <span class="material-symbols-rounded" aria-hidden="true">group</span>
+                Quórum duplo ({{ (req.aprovacoesEtapaAtual?.length ?? 0) }}/2 assinaturas)
+              </span>
+            }
+            @if (req.slaHoras) {
+              <span class="meta-origin" data-testid="detail-sla-badge" [style.--origin-color]="'#d97706'">
+                <span class="material-symbols-rounded" aria-hidden="true">schedule</span>
+                SLA {{ req.slaHoras }}h
+              </span>
+            }
           </div>
 
           <div class="wf-details-grid">
@@ -555,15 +634,14 @@
           </div>
         </div>
 
-        @if (req.alertaRisco) {
-          <div class="governance-alert-card" role="alert">
-            <span class="material-symbols-rounded alert-icon">warning</span>
-            <div class="alert-body">
-              <strong class="alert-title">Alerta de Governança Orçamentária</strong>
-              <p class="alert-desc">{{ req.alertaRisco }}</p>
-            </div>
-          </div>
-        }
+        <!-- Andamento das aprovações (#198): o mesmo componente da tela do solicitante -->
+        <app-progresso-aprovacao
+          [fluxo]="req.fluxoDestinado"
+          [fluxoId]="req.fluxoId"
+          [fluxoNome]="req.fluxoNome"
+          [status]="req.status"
+          [desde]="req.dataAtualizacao"
+        />
 
         <!-- Justificativa da Demanda -->
         <div class="detail-section">
@@ -577,29 +655,28 @@
         </div>
 
         <!-- Anexos e Comprovantes -->
-        <div class="detail-section">
-          <h4 class="section-heading">
-            <span class="material-symbols-rounded">attach_file</span>
-            <span>Comprovantes & Cotações Anexadas ({{ req.anexos.length }})</span>
-          </h4>
-          <div class="attachments-list">
-            @for (att of req.anexos; track att.id) {
-              <div class="attachment-item">
-                <span class="material-symbols-rounded att-icon">{{ att.icone }}</span>
-                <div class="att-info">
-                  <span class="att-name">{{ att.nome }}</span>
-                  <span class="att-size">{{ att.tamanho }}</span>
+        @if (req.anexos && req.anexos.length > 0) {
+          <div class="detail-section">
+            <h4 class="section-heading">
+              <span class="material-symbols-rounded">attach_file</span>
+              <span>Comprovantes & Cotações Anexadas ({{ req.anexos.length }})</span>
+            </h4>
+            <div class="attachments-list">
+              @for (att of req.anexos; track att.id) {
+                <div class="attachment-item">
+                  <span class="material-symbols-rounded att-icon">{{ att.icone }}</span>
+                  <div class="att-info">
+                    <span class="att-name">{{ att.nome }}</span>
+                    <span class="att-size">{{ att.tamanho }}</span>
+                  </div>
+                  <button type="button" class="btn-att-download" title="Visualizar anexo">
+                    <span class="material-symbols-rounded">visibility</span>
+                  </button>
                 </div>
-                <button type="button" class="btn-att-download" title="Visualizar anexo">
-                  <span class="material-symbols-rounded">visibility</span>
-                </button>
-              </div>
-            }
+              }
+            </div>
           </div>
-        </div>
-
-        <!-- Andamento das aprovações (#198): o mesmo componente da tela do solicitante -->
-        <app-progresso-aprovacao [fluxo]="req.fluxoDestinado" [status]="req.status" [desde]="req.dataAtualizacao" />
+        }
 
         @if (req.status === 'APROVADA' && getSignerName(req); as signer) {
           @let ultimaAssinatura = req.fluxoDestinado.etapas[req.fluxoDestinado.etapas.length - 1]?.assinatura;

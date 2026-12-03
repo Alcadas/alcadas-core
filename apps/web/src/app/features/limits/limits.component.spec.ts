@@ -64,23 +64,9 @@ describe('LimitsComponent', () => {
     expect(component.flowDepartment()).toBe('Operações & Logística');
   });
 
-  it('inicia no Modo Simples com simulador ao vivo e alterna para Modo Avançado sem Modelos Prontos', () => {
+  it('inicia no Modo Fluxograma (advanced) e alterna para Formulário (simple) com simulador ao vivo', () => {
     const el: HTMLElement = fixture.nativeElement;
-    expect(component.editorMode()).toBe('simple');
-    expect(el.querySelector('[data-testid="flow-simple-editor"]')).not.toBeNull();
-    expect(el.querySelector('[data-testid="editor-live-simulator"]')).not.toBeNull();
-
-    // Edição no Modo Simples regenera os nós e atualiza o simulador
-    component.updateSimpleFaixa(0, { valorMaximo: 10000, papelAprovador: 'GERENTE' });
-    component.simulatorAmount.set(12000);
-    expect(component.simulationResult().violouTeto).toBe(true);
-
-    component.simulatorAmount.set(8000);
-    expect(component.simulationResult().violouTeto).toBe(false);
-    expect(component.simulationApproversLabel()).toContain('Gerência');
-
-    // Alterna para Modo Avançado e verifica coluna vertical + biblioteca só com regras
-    component.switchEditorMode('advanced');
+    expect(component.editorMode()).toBe('advanced');
     component.isLibraryExpanded.set(true);
     fixture.detectChanges();
 
@@ -88,6 +74,21 @@ describe('LimitsComponent', () => {
     expect(el.querySelector('[data-testid="flow-vertical-column"]')).not.toBeNull();
     expect(el.textContent).not.toContain('Modelos Prontos');
     expect(component.filteredTemplates().length).toBeGreaterThan(0);
+
+    // Alterna para Formulário (simple) e verifica simulador ao vivo
+    component.switchEditorMode('simple');
+    fixture.detectChanges();
+    expect(el.querySelector('[data-testid="flow-simple-editor"]')).not.toBeNull();
+    expect(el.querySelector('[data-testid="editor-live-simulator"]')).not.toBeNull();
+
+    // Edição no Modo Formulário regenera os nós e atualiza o simulador
+    component.updateSimpleFaixa(0, { valorMaximo: 10000, papelAprovador: 'GERENTE' });
+    component.simulatorAmount.set(12000);
+    expect(component.simulationResult().violouTeto).toBe(true);
+
+    component.simulatorAmount.set(8000);
+    expect(component.simulationResult().violouTeto).toBe(false);
+    expect(component.simulationApproversLabel()).toContain('Gerência');
   });
 
   it('bloqueia salvar como ativo quando há conflito de categoria + departamento', () => {
@@ -205,6 +206,27 @@ describe('LimitsComponent', () => {
       reaberto.detectChanges();
 
       expect(reaberto.componentInstance.editorMode()).toBe('advanced');
+    });
+  });
+
+  describe('Torre de Controle — Aba Pedidos no Fluxo e Simulador de Impacto', () => {
+    it('alterna para a aba Pedidos no Fluxo e exibe estado vazio quando não há pedidos', () => {
+      component.openRequestsView();
+      fixture.detectChanges();
+
+      expect(component.activeView()).toBe('requests');
+      expect(fixture.nativeElement.querySelector('[data-testid="flow-requests-monitor"]')).toBeTruthy();
+      expect(fixture.nativeElement.querySelector('[data-testid="flow-requests-empty"]')).toBeTruthy();
+    });
+
+    it('navega para /solicitacoes?fluxoId=... ao clicar em Filtrar em Solicitações', () => {
+      const router = TestBed.inject(Router);
+      const navSpy = jest.spyOn(router, 'navigate').mockResolvedValue(true);
+
+      component.openAllFlowRequests();
+      expect(navSpy).toHaveBeenCalledWith(['/solicitacoes'], {
+        queryParams: { fluxoId: 'ALC-TEST' },
+      });
     });
   });
 });

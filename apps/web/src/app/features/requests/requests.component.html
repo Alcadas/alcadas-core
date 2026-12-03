@@ -135,6 +135,25 @@
             </select>
           </div>
 
+          <!-- Filtro Fluxo -->
+          @if (availableFluxos().length > 0) {
+            <div class="select-wrapper">
+              <label for="fluxoSelectFilter" class="select-label">Fluxo:</label>
+              <select
+                id="fluxoSelectFilter"
+                class="custom-select"
+                data-testid="filter-fluxo-select"
+                [ngModel]="selectedFluxoId()"
+                (ngModelChange)="setFluxoFilter($event)"
+              >
+                <option value="TODOS">Todos os Fluxos</option>
+                @for (fl of availableFluxos(); track fl.id) {
+                  <option [value]="fl.id">{{ fl.nome }}</option>
+                }
+              </select>
+            </div>
+          }
+
           <!-- Ordenação -->
           <div class="select-wrapper">
             <label for="sortBySelect" class="select-label">Ordenar:</label>
@@ -150,7 +169,7 @@
             </select>
           </div>
 
-          @if (searchQuery().trim() || selectedCategory() !== 'TODAS' || selectedCostCenter() !== 'TODOS' || currentTab() !== 'todas') {
+          @if (searchQuery().trim() || selectedCategory() !== 'TODAS' || selectedCostCenter() !== 'TODOS' || selectedFluxoId() !== 'TODOS' || currentTab() !== 'todas') {
             <button
               type="button"
               class="btn-header-outline"
@@ -637,19 +656,19 @@
   </main>
 
   <!-- ========================================================================= -->
-  <!-- MODAL: DETALHES DA SOLICITAÇÃO                                            -->
+  <!-- DRAWER LATERAL: DETALHES DA SOLICITAÇÃO (IGUAL AO DO APROVADOR)          -->
   <!-- ========================================================================= -->
-  <app-dialog-modal
+  <app-right-drawer
     [isOpen]="isDetailDrawerOpen()"
     [title]="selectedRequest()?.codigo || 'Detalhes da Solicitação'"
     [subtitle]="selectedRequest()?.titulo"
     icon="timeline"
-    width="820px"
+    width="600px"
     [badge]="selectedRequest() ? { text: selectedRequest()!.statusLabel, variant: getStatusBadgeVariant(selectedRequest()!.status) } : undefined"
     (closed)="closeDetailDrawer()"
   >
     @if (selectedRequest(); as req) {
-      <div modal-header-actions class="copy-code-area">
+      <div drawer-header-actions class="copy-code-area">
         <button
           type="button"
           class="btn-copy-code"
@@ -696,12 +715,31 @@
               </button>
             }
           </div>
-        } @else if (req.alertaRisco) {
-          <div class="governance-alert-card" role="alert">
-            <span class="material-symbols-rounded alert-icon">warning</span>
+        }
+        @if (
+          alertasDeRegra(req).length > 0 &&
+          (req.status !== 'EM_AJUSTE' || motivoDoAjuste()?.autor !== null || req.splitSuspected || req.suspiciousDuplicate)
+        ) {
+          <div class="governance-alert-card rule-alert-card" role="alert" data-testid="alerta-regra">
+            <span class="material-symbols-rounded alert-icon" aria-hidden="true">warning</span>
             <div class="alert-body">
-              <strong class="alert-title">Atenção antes de decidir</strong>
-              <p class="alert-desc">{{ req.alertaRisco }}</p>
+              <div class="alert-header-row">
+                <strong class="alert-title">Alerta de regra violada</strong>
+                @if (req.splitSuspected) {
+                  <span class="alert-rule-chip">Fracionamento (30d)</span>
+                }
+                @if (req.suspiciousDuplicate) {
+                  <span class="alert-rule-chip">Duplicidade (7d)</span>
+                }
+              </div>
+              @for (alerta of alertasDeRegra(req); track alerta) {
+                <p class="alert-desc">{{ alerta }}</p>
+              }
+              @if (req.splitSuspected && req.somaJanela30Dias) {
+                <span class="alert-author">
+                  Acumulado 30d: {{ req.somaJanela30Dias | currency:'BRL':'symbol':'1.2-2' }}
+                </span>
+              }
             </div>
           </div>
         }
@@ -755,6 +793,12 @@
               <span class="meta-label">Categoria</span>
               <span class="meta-val">{{ req.categoriaLabel }}</span>
             </div>
+            @if (req.fornecedor) {
+              <div class="meta-item">
+                <span class="meta-label">Fornecedor</span>
+                <span class="meta-val">{{ req.fornecedor }}</span>
+              </div>
+            }
           </div>
         </div>
 
@@ -765,7 +809,12 @@
               <span class="material-symbols-rounded wf-icon">account_tree</span>
               <div>
                 <span class="wf-eyebrow">{{ req.status === 'APROVADA' || req.status === 'REJEITADA' ? 'Fluxo Encerrado' : 'Fluxo em Andamento' }}</span>
-                <strong class="wf-name">{{ req.fluxoDestinado.nome }}</strong>
+                <strong class="wf-name">
+                  {{ req.fluxoDestinado.nome }}
+                  @if (req.fluxoId) {
+                    <span class="wf-id-tag">(#{{ req.fluxoId }})</span>
+                  }
+                </strong>
               </div>
             </div>
             @if (req.fluxoDestinado.origemLabel) {
@@ -833,7 +882,13 @@
         </div>
 
         <!-- Andamento das aprovações (#198): o mesmo componente da tela do aprovador -->
-        <app-progresso-aprovacao [fluxo]="req.fluxoDestinado" [status]="req.status" [desde]="req.dataAtualizacao" />
+        <app-progresso-aprovacao
+          [fluxo]="req.fluxoDestinado"
+          [fluxoId]="req.fluxoId"
+          [fluxoNome]="req.fluxoNome"
+          [status]="req.status"
+          [desde]="req.dataAtualizacao"
+        />
 
         <!-- Trilha de Aprovação das Etapas do Fluxo -->
         <div class="workflow-timeline-section">
@@ -902,7 +957,7 @@
       </div>
     }
 
-    <div modal-footer class="drawer-footer-actions">
+    <div drawer-footer class="drawer-footer-actions">
       @if (isCancelConfirmOpen() && selectedRequest(); as req) {
         <div class="cancel-confirm" role="group" aria-labelledby="cancel-confirm-title">
           <p id="cancel-confirm-title" class="cancel-confirm-title">
@@ -966,7 +1021,7 @@
         </button>
       }
     </div>
-  </app-dialog-modal>
+  </app-right-drawer>
 </div>
 
 <!-- ========================================================================= -->

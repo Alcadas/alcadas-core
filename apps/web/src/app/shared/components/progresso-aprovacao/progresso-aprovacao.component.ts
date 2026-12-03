@@ -16,10 +16,15 @@ import { montarProgresso, tempoParado } from './progresso-aprovacao';
 })
 export class ProgressoAprovacaoComponent {
   readonly fluxo = input.required<WorkflowDestination>();
+  readonly fluxoId = input<string | null | undefined>(null);
+  readonly fluxoNome = input<string | null | undefined>(null);
   readonly status = input.required<RequestStatus>();
   /** Desde quando o pedido está na situação atual (ISO 8601), em geral o `updatedAt`. */
   readonly desde = input<string | null | undefined>(null);
 
+  readonly nomeDoFluxoAtrelado = computed(
+    () => this.fluxoNome() || this.fluxo().nome || 'Fluxo padrão',
+  );
   readonly progresso = computed(() => montarProgresso(this.fluxo(), this.status()));
   readonly parado = computed(() => (this.progresso().encerrado ? null : tempoParado(this.desde())));
   readonly registros = computed(() =>

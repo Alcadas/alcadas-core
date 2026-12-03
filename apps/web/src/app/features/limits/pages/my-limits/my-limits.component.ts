@@ -15,6 +15,15 @@ import { SidebarService } from '../../../../core/services/sidebar.service';
 import { LimitRuleItem } from '../../limits.models';
 import { LimitsService } from '../../services/limits.service';
 import { FlowQuestionnaireComponent } from '../../components/flow-questionnaire/flow-questionnaire.component';
+import { RequestsService } from '../../../requests/services/requests.service';
+
+export interface FlowLiveMetrics {
+  total: number;
+  pendentes: number;
+  valorPendente: number;
+  emAjuste: number;
+  aprovadas: number;
+}
 
 @Component({
   selector: 'app-my-limits',
@@ -26,7 +35,47 @@ import { FlowQuestionnaireComponent } from '../../components/flow-questionnaire/
 export class MyLimitsComponent {
   private readonly router = inject(Router);
   protected readonly limitsService = inject(LimitsService);
+  private readonly requestsService = inject(RequestsService, { optional: true });
   private readonly sidebarService = inject(SidebarService);
+
+  readonly flowMetricsById = computed<Record<string, FlowLiveMetrics>>(() => {
+    const mapa: Record<string, FlowLiveMetrics> = {};
+    const pedidos = this.requestsService?.requests() ?? [];
+    for (const req of pedidos) {
+      const fid = req.fluxoId;
+      if (!fid) continue;
+      const atual = mapa[fid] ?? {
+        total: 0,
+        pendentes: 0,
+        valorPendente: 0,
+        emAjuste: 0,
+        aprovadas: 0,
+      };
+      atual.total += 1;
+      if (req.status === 'PENDENTE') {
+        atual.pendentes += 1;
+        atual.valorPendente += Number(req.valor || 0);
+      } else if (req.status === 'EM_AJUSTE') {
+        atual.emAjuste += 1;
+      } else if (req.status === 'APROVADA') {
+        atual.aprovadas += 1;
+      }
+      mapa[fid] = atual;
+    }
+    return mapa;
+  });
+
+  metricsFor(ruleId: string): FlowLiveMetrics {
+    return (
+      this.flowMetricsById()[ruleId] ?? {
+        total: 0,
+        pendentes: 0,
+        valorPendente: 0,
+        emAjuste: 0,
+        aprovadas: 0,
+      }
+    );
+  }
 
   readonly isLoading = signal(true);
   readonly openMenuId = signal<string | null>(null);
@@ -85,6 +134,7 @@ export class MyLimitsComponent {
 
   constructor() {
     this.limitsService.loadFromBackend();
+    this.requestsService?.ensureLoaded?.();
     setTimeout(() => {
       this.isLoading.set(false);
     }, 300);
@@ -133,9 +183,12 @@ export class MyLimitsComponent {
     this.openMenuId.set(null);
   }
 
-  navigateToEditor(ruleId: string): void {
+  navigateToEditor(ruleId: string, aba?: 'pedidos'): void {
     this.sidebarService.collapse();
-    this.router.navigate(['/alcadas/editor', ruleId]);
+    this.router.navigate(
+      ['/alcadas/editor', ruleId],
+      aba ? { queryParams: { aba } } : undefined,
+    );
   }
 
   goToRulesCatalog(): void {

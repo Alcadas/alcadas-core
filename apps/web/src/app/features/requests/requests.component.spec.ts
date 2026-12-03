@@ -732,8 +732,8 @@ describe('RequestsComponent', () => {
     it('#120: abre como dialog com o código da solicitação no título', () => {
       const item = abrir();
       const dialogo: HTMLElement = fixture.nativeElement.querySelector('[role="dialog"]');
-      const titulo = document.getElementById(dialogo.getAttribute('aria-labelledby')!);
-      expect(titulo?.textContent).toContain(item.codigo);
+      expect(dialogo.getAttribute('aria-label')).toContain(item.codigo);
+      expect(dialogo.querySelector('.drawer-title')?.textContent).toContain(item.codigo);
     });
 
     it('#120: copia o código e avisa no botão', async () => {

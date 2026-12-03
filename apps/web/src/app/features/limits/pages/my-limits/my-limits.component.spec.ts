@@ -30,10 +30,13 @@ describe('MyLimitsComponent', () => {
     expect(tabIds).not.toContain('templates');
   });
 
-  it('exibe chips de Categoria e Departamento nos cards de fluxo', () => {
+  it('exibe chips de Categoria, Departamento, ID e número de passos nos cards de fluxo simplificados', () => {
     const el: HTMLElement = fixture.nativeElement;
     expect(el.querySelectorAll('[data-testid="card-category-chip"]').length).toBeGreaterThan(0);
     expect(el.querySelectorAll('[data-testid="card-department-chip"]').length).toBeGreaterThan(0);
+    expect(el.querySelectorAll('[data-testid="card-flow-id"]').length).toBeGreaterThan(0);
+    expect(el.querySelectorAll('[data-testid="card-steps-count"]').length).toBeGreaterThan(0);
+    expect(el.querySelector('[data-testid="flow-live-telemetry"]')).toBeNull();
   });
 
   it('abre o modal de questionário ao clicar em Nova Alçada e navega ao criar fluxo', () => {
@@ -124,5 +127,15 @@ describe('MyLimitsComponent', () => {
     expect(limitsService.getRuleById(f1.id)?.status).toBe('DRAFT');
     component.toggleFlowStatus(f2);
     expect(limitsService.getRuleById(f2.id)?.status).toBe('ACTIVE');
+  });
+
+  it('navega para a aba de pedidos do fluxo ao acionar navigateToEditor com aba=pedidos', () => {
+    const router = TestBed.inject(Router);
+    const navSpy = jest.spyOn(router, 'navigate').mockResolvedValue(true);
+
+    component.navigateToEditor('ALC-101', 'pedidos');
+    expect(navSpy).toHaveBeenCalledWith(['/alcadas/editor', 'ALC-101'], {
+      queryParams: { aba: 'pedidos' },
+    });
   });
 });

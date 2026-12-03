@@ -5,7 +5,13 @@
     <div>
       <h3 id="progresso-titulo" class="progresso-titulo">Andamento das aprovações</h3>
       <p class="progresso-sub">
-        {{ fluxo().nome }} ·
+        <span data-testid="progresso-fluxo-atrelado">
+          Fluxo: <strong>{{ nomeDoFluxoAtrelado() }}</strong>
+          @if (fluxoId()) {
+            <span> (#{{ fluxoId() }})</span>
+          }
+        </span>
+        ·
         <strong data-testid="progresso-resumo">{{ p.resumo }}</strong>
       </p>
     </div>

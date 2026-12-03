@@ -1,4 +1,4 @@
-import { Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, OnDestroy, OnInit, computed, effect, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Subscription } from 'rxjs';
@@ -15,10 +15,21 @@ import {
 } from './components/digital-signature-modal/digital-signature-modal.component';
 import { RequestsService } from '../requests/services/requests.service';
 import { RequestItem, RequestPriority, RequestStatus } from '../requests/requests.models';
+import { alertasDeRegra } from '../requests/requests.mapper';
 import { AuthService } from '../../core/auth/auth.service';
 import { SettingsService } from '../settings/services/settings.service';
 import { ProgressoAprovacaoComponent } from '../../shared/components/progresso-aprovacao/progresso-aprovacao.component';
 import { montarProgresso } from '../../shared/components/progresso-aprovacao/progresso-aprovacao';
+
+function lerModoVisualizacaoAprovacoes(): 'kanban' | 'list' {
+  try {
+    const salvo = localStorage.getItem('alcadas.pref.approvalsView');
+    if (salvo === 'kanban' || salvo === 'list') return salvo;
+  } catch {
+    // ignora se localStorage estiver indisponível
+  }
+  return 'kanban';
+}
 
 export type ApprovalsTab = 'pendentes' | 'ajustes' | 'aprovadas' | 'todas';
 
@@ -78,6 +89,7 @@ export const APPROVAL_STATUS_GROUPS: ApprovalStatusGroupConfig[] = [
 })
 export class ApprovalsComponent implements OnInit, OnDestroy {
   readonly requestsService = inject(RequestsService);
+  protected readonly alertasDeRegra = alertasDeRegra;
   private readonly authService = inject(AuthService);
   private readonly settingsService = inject(SettingsService);
 
@@ -85,7 +97,7 @@ export class ApprovalsComponent implements OnInit, OnDestroy {
   private visibilityListener: (() => void) | null = null;
 
   // Filtros e Navegação
-  readonly viewMode = signal<'kanban' | 'list'>('kanban');
+  readonly viewMode = signal<'kanban' | 'list'>(lerModoVisualizacaoAprovacoes());
   readonly currentTab = signal<ApprovalsTab>('todas');
   readonly statusGroups = APPROVAL_STATUS_GROUPS;
   readonly collapsedGroups = signal<Set<RequestStatus>>(new Set());
@@ -97,9 +109,22 @@ export class ApprovalsComponent implements OnInit, OnDestroy {
   readonly selectedDepartment = signal<string>('TODOS');
   readonly selectedCategory = signal<string>('TODAS');
   readonly selectedCostCenter = signal<string>('TODOS');
+  readonly selectedFluxoId = signal<string>('TODOS');
   readonly selectedPriority = signal<string>('TODAS');
   readonly sortBy = signal<'recentes' | 'maior_valor' | 'menor_valor' | 'prioridade'>('recentes');
   readonly showKpis = signal<boolean>(true);
+
+  readonly availableFluxos = computed<Array<{ id: string; nome: string }>>(() => {
+    const mapa = new Map<string, string>();
+    for (const r of this.requestsService.requests()) {
+      if (r.fluxoId && !mapa.has(r.fluxoId)) {
+        mapa.set(r.fluxoId, r.fluxoDestinado?.nome || r.fluxoId);
+      }
+    }
+    return Array.from(mapa.entries())
+      .map(([id, nome]) => ({ id, nome }))
+      .sort((a, b) => a.nome.localeCompare(b.nome));
+  });
 
   readonly hasActiveFilters = computed(
     () =>
@@ -107,6 +132,7 @@ export class ApprovalsComponent implements OnInit, OnDestroy {
       this.selectedDepartment() !== 'TODOS' ||
       this.selectedCategory() !== 'TODAS' ||
       this.selectedCostCenter() !== 'TODOS' ||
+      this.selectedFluxoId() !== 'TODOS' ||
       this.sortBy() !== 'recentes',
   );
 
@@ -115,8 +141,14 @@ export class ApprovalsComponent implements OnInit, OnDestroy {
     this.selectedDepartment.set('TODOS');
     this.selectedCategory.set('TODAS');
     this.selectedCostCenter.set('TODOS');
+    this.selectedFluxoId.set('TODOS');
     this.selectedPriority.set('TODAS');
     this.sortBy.set('recentes');
+    this.currentPage.set(1);
+  }
+
+  setFluxoFilter(fluxoId: string): void {
+    this.selectedFluxoId.set(fluxoId);
     this.currentPage.set(1);
   }
 
@@ -197,6 +229,14 @@ export class ApprovalsComponent implements OnInit, OnDestroy {
 
   constructor() {
     this.requestsService.ensureLoaded();
+    effect(() => {
+      const mode = this.viewMode();
+      try {
+        localStorage.setItem('alcadas.pref.approvalsView', mode);
+      } catch {
+        // ignora se localStorage estiver indisponível
+      }
+    });
   }
 
   ngOnInit(): void {
@@ -461,6 +501,12 @@ export class ApprovalsComponent implements OnInit, OnDestroy {
     // Filtro por Centro de Custo
     if (cc !== 'TODOS') {
       list = list.filter((r) => r.centroCustoId === cc);
+    }
+
+    // Filtro por Fluxo
+    const fluxoId = this.selectedFluxoId();
+    if (fluxoId !== 'TODOS') {
+      list = list.filter((r) => r.fluxoId === fluxoId);
     }
 
     // Filtro por Prioridade

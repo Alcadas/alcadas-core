@@ -1,0 +1,73 @@
+@if (palette.isOpen()) {
+  <div
+    class="palette-backdrop"
+    data-testid="command-palette-backdrop"
+    tabindex="-1"
+    (click)="palette.close()"
+    (keydown.escape)="palette.close()"
+  >
+    <div
+      class="palette-dialog"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Busca rápida e navegação"
+      data-testid="command-palette-dialog"
+      tabindex="-1"
+      (click)="$event.stopPropagation()"
+      (keydown.escape)="palette.close()"
+    >
+      <div class="palette-input-row">
+        <span class="material-symbols-rounded search-icon" aria-hidden="true">search</span>
+        <input
+          #searchInput
+          type="text"
+          class="palette-input"
+          data-testid="command-palette-input"
+          placeholder="Ir para página, ação rápida ou código #SOL-..."
+          [ngModel]="query()"
+          (ngModelChange)="onQueryChange($event)"
+        />
+        <kbd class="esc-kbd">ESC</kbd>
+      </div>
+
+      <div class="palette-results" role="listbox">
+        @if (filteredItems().length === 0) {
+          <div class="palette-empty" data-testid="command-palette-empty">
+            Nenhum resultado encontrado para "{{ query() }}".
+          </div>
+        } @else {
+          @for (item of filteredItems(); track item.id; let idx = $index) {
+            <button
+              type="button"
+              class="palette-item"
+              role="option"
+              data-testid="command-palette-item"
+              [attr.aria-selected]="activeIndex() === idx"
+              [class.is-active]="activeIndex() === idx"
+              (mouseenter)="activeIndex.set(idx)"
+              (click)="execute(item)"
+            >
+              <span class="material-symbols-rounded item-icon" aria-hidden="true">{{ item.icon }}</span>
+              <div class="item-text">
+                <strong class="item-label">{{ item.label }}</strong>
+                @if (item.subtitle) {
+                  <span class="item-sub">{{ item.subtitle }}</span>
+                }
+              </div>
+              @if (item.shortcut) {
+                <kbd class="item-kbd">{{ item.shortcut }}</kbd>
+              }
+              <span class="item-group">{{ item.group }}</span>
+            </button>
+          }
+        }
+      </div>
+
+      <footer class="palette-footer">
+        <span><kbd>↑</kbd> <kbd>↓</kbd> navegar</span>
+        <span><kbd>Enter</kbd> abrir</span>
+        <span><kbd>Esc</kbd> fechar</span>
+      </footer>
+    </div>
+  </div>
+}

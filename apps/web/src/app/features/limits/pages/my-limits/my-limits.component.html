@@ -100,7 +100,7 @@
       }
     } @else {
       @for (rule of limitsService.filteredRules(); track rule.id) {
-        <article class="limit-card" [style.border-left-color]="rule.accentColor">
+        <article class="limit-card">
           <div class="card-header-row">
             <div class="header-left">
               <h2 class="rule-title">{{ rule.title }}</h2>
@@ -136,7 +136,15 @@
                 <span>{{ rule.status === 'ACTIVE' ? 'Ativo' : 'Rascunho' }}</span>
               </button>
 
-              <span class="created-meta">Criado em {{ rule.createdAt }}</span>
+              <button
+                type="button"
+                class="btn-open-flow"
+                (click)="navigateToEditor(rule.id)"
+                title="Abrir editor de fluxo para esta alçada"
+              >
+                <span class="material-symbols-rounded">account_tree</span>
+                <span>Editar Fluxo</span>
+              </button>
 
               <div class="menu-container">
                 <button
@@ -170,65 +178,17 @@
           </div>
 
           <div class="card-meta-row">
-            <span class="meta-item">
+            <span class="meta-item" data-testid="card-flow-id">
               <span class="meta-label">ID:</span>
               <span class="meta-value">#{{ rule.id }}</span>
             </span>
             <span class="meta-separator">•</span>
-            <span class="meta-item">
-              <span class="meta-label">Teto Máx:</span>
-              <span class="meta-value highlight">R$ {{ rule.ceilingAmount | number: '1.2-2' }}</span>
+            <span class="meta-item" data-testid="card-steps-count">
+              <span class="meta-label">Passos:</span>
+              <span class="meta-value">
+                {{ rule.steps.length }} {{ rule.steps.length === 1 ? 'passo (regra)' : 'passos (regras)' }}
+              </span>
             </span>
-            <span class="meta-separator">•</span>
-            <span class="meta-item">
-              <span class="meta-label">Quórum:</span>
-              <span class="meta-value">{{ rule.quorumLabel }}</span>
-            </span>
-            <span class="meta-separator">•</span>
-            <span class="meta-item">
-              <span class="meta-label">SLA:</span>
-              <span class="meta-value">{{ rule.slaHours }}h limite</span>
-            </span>
-            <span class="meta-separator">•</span>
-            <span class="meta-item">
-              <span class="meta-label">Centro de Custo:</span>
-              <span class="meta-value">{{ rule.locationOrCenter }}</span>
-            </span>
-          </div>
-
-          <div class="card-pipeline-row">
-            <div class="pipeline-stepper" aria-label="Progresso da esteira de aprovação">
-              @for (step of rule.steps; track step.name; let isLast = $last) {
-                <div class="step-unit">
-                  <div class="step-indicator" [class]="'step-' + step.status">
-                    @if (step.status === 'completed') {
-                      <span class="material-symbols-rounded step-icon">check</span>
-                    } @else if (step.status === 'active') {
-                      <span class="material-symbols-rounded step-icon">radio_button_checked</span>
-                    } @else {
-                      <span class="material-symbols-rounded step-icon">radio_button_unchecked</span>
-                    }
-                    <span class="step-text">{{ step.name }}</span>
-                  </div>
-
-                  @if (!isLast) {
-                    <div class="step-line" [class.filled]="step.status === 'completed'"></div>
-                  }
-                </div>
-              }
-            </div>
-
-            <div class="pipeline-action">
-              <button
-                type="button"
-                class="btn-open-flow"
-                (click)="navigateToEditor(rule.id)"
-                title="Abrir editor de fluxo para esta alçada"
-              >
-                <span class="material-symbols-rounded">account_tree</span>
-                <span>Editar Fluxo</span>
-              </button>
-            </div>
           </div>
         </article>
       } @empty {

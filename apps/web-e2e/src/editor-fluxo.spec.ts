@@ -48,16 +48,16 @@ for (const largura of [1366, 360]) {
 test('CA-01.1: o editor reabre no último modo escolhido', async ({ page }) => {
   await entrar(page);
   await abrirEditor(page);
-  await expect(page.locator('[data-testid="flow-simple-editor"]')).toBeVisible();
-
-  await page.locator('[data-testid="btn-mode-advanced"]').click();
   await expect(page.locator('[data-testid="flow-vertical-column"]')).toBeVisible();
-
-  await page.reload();
-  await expect(page.locator('[data-testid="flow-vertical-column"]')).toBeVisible();
-  await expect(page.locator('[data-testid="btn-mode-advanced"]')).toHaveAttribute('aria-selected', 'true');
 
   await page.locator('[data-testid="btn-mode-simple"]').click();
+  await expect(page.locator('[data-testid="flow-simple-editor"]')).toBeVisible();
+
   await page.reload();
   await expect(page.locator('[data-testid="flow-simple-editor"]')).toBeVisible();
+  await expect(page.locator('[data-testid="btn-mode-simple"]')).toHaveAttribute('aria-selected', 'true');
+
+  await page.locator('[data-testid="btn-mode-advanced"]').click();
+  await page.reload();
+  await expect(page.locator('[data-testid="flow-vertical-column"]')).toBeVisible();
 });

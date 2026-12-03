@@ -257,7 +257,6 @@ $bg-card: #ffffff;
 .limit-card {
   background: $bg-card;
   border: 1px solid $border;
-  border-left: 3px solid $primary; // Borda de destaque lateral
   border-radius: 8px;
   padding: 0.85rem 1.15rem;
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.02);
@@ -546,34 +545,30 @@ $bg-card: #ffffff;
         }
       }
     }
+  }
 
-    .pipeline-action {
-      flex-shrink: 0;
+  .btn-open-flow {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.35rem 0.75rem;
+    border-radius: 6px;
+    border: 1px solid rgba($primary, 0.3);
+    background: #ffffff;
+    color: $primary;
+    font-size: 0.75rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.15s ease;
 
-      .btn-open-flow {
-        display: inline-flex;
-        align-items: center;
-        gap: 0.35rem;
-        padding: 0.35rem 0.75rem;
-        border-radius: 6px;
-        border: 1px solid rgba($primary, 0.3);
-        background: #ffffff;
-        color: $primary;
-        font-size: 0.75rem;
-        font-weight: 600;
-        cursor: pointer;
-        transition: all 0.15s ease;
+    .material-symbols-rounded {
+      font-size: 15px;
+    }
 
-        .material-symbols-rounded {
-          font-size: 15px;
-        }
-
-        &:hover {
-          background: $primary;
-          color: #ffffff;
-          box-shadow: 0 3px 8px rgba($primary, 0.2);
-        }
-      }
+    &:hover {
+      background: $primary;
+      color: #ffffff;
+      box-shadow: 0 3px 8px rgba($primary, 0.2);
     }
   }
 }
@@ -1291,7 +1286,6 @@ $bg-card: #ffffff;
 
 /* Skeletons das Alçadas */
 .skeleton-limit-card {
-  border-left-color: #e2e8f0 !important;
   pointer-events: none;
 
   .skeleton-header-row {
@@ -1505,5 +1499,75 @@ $bg-card: #ffffff;
     .toggle-thumb {
       transform: translateX(12px);
     }
+  }
+}
+
+.card-telemetry-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+  margin-top: 0.55rem;
+}
+
+.telemetry-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.22rem 0.6rem;
+  border-radius: 999px;
+  border: 1px solid #e2e8f0;
+  background: #f8fafc;
+  color: #475569;
+  font-size: 0.74rem;
+  font-weight: 600;
+  cursor: pointer;
+
+  .material-symbols-rounded {
+    font-size: 15px;
+  }
+
+  &.is-active {
+    background: #eef2ff;
+    border-color: #c7d2fe;
+    color: #4338ca;
+  }
+
+  &.is-warning {
+    background: #fff7ed;
+    border-color: #fed7aa;
+    color: #c2410c;
+  }
+
+  &.is-success {
+    background: #ecfdf5;
+    border-color: #a7f3d0;
+    color: #047857;
+    cursor: default;
+  }
+}
+
+.btn-view-requests {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.45rem 0.8rem;
+  border-radius: 8px;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: #334155;
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.14s ease;
+
+  .material-symbols-rounded {
+    font-size: 16px;
+  }
+
+  &:hover {
+    background: #f8fafc;
+    border-color: #94a3b8;
+    color: #0f172a;
   }
 }

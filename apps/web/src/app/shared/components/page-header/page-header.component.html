@@ -17,9 +17,22 @@
     <h1 class="breadcrumb-current">{{ breadcrumbCurrent() }}</h1>
   </nav>
 
-  <!-- Direita: Somente Ícones Utilitários (Notificação e Ajuda) -->
+  <!-- Direita: Busca Rápida (Ctrl+K) e Ícones Utilitários (Notificação e Ajuda) -->
   <div class="header-actions-container">
     @if (showQuickIcons()) {
+      <button
+        type="button"
+        class="btn-command-trigger"
+        data-testid="btn-open-command-palette"
+        title="Busca rápida e navegação (Ctrl+K)"
+        aria-label="Abrir busca rápida (Ctrl+K)"
+        (click)="openCommandPalette()"
+      >
+        <span class="material-symbols-rounded" aria-hidden="true">search</span>
+        <span class="cmd-label">Buscar…</span>
+        <kbd class="cmd-kbd">Ctrl K</kbd>
+      </button>
+
       <div class="quick-icons-strip">
         <div class="tutorial-dropdown-container">
           <button
