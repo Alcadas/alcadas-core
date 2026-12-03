@@ -54,6 +54,9 @@
                   <span class="item-sub">{{ item.subtitle }}</span>
                 }
               </div>
+              @if (item.shortcut) {
+                <kbd class="item-kbd">{{ item.shortcut }}</kbd>
+              }
               <span class="item-group">{{ item.group }}</span>
             </button>
           }

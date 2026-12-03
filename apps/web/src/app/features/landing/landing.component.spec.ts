@@ -53,4 +53,18 @@ describe('LandingComponent', () => {
     component.goToSystem();
     expect(router.navigate).toHaveBeenCalledWith(['/dashboard']);
   });
+
+  it('deve exibir seção Como Funciona, SAC de dúvidas com dropdowns e footer', () => {
+    const el: HTMLElement = fixture.nativeElement;
+    expect(el.querySelector('#como-funciona')).not.toBeNull();
+    expect(el.querySelector('#faq')).not.toBeNull();
+    expect(el.querySelector('.landing-footer')).not.toBeNull();
+    expect(component.faqs.length).toBeGreaterThanOrEqual(4);
+
+    expect(component.openFaqIndex()).toBe(0);
+    component.toggleFaq(1);
+    expect(component.openFaqIndex()).toBe(1);
+    component.toggleFaq(1);
+    expect(component.openFaqIndex()).toBeNull();
+  });
 });

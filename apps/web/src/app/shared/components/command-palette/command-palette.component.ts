@@ -25,6 +25,8 @@ export interface CommandItem {
   route: string;
   queryParams?: Record<string, string>;
   keywords: string;
+  shortcut?: string;
+  altKey?: string;
 }
 
 @Component({
@@ -73,6 +75,8 @@ export class CommandPaletteComponent {
         icon: 'add_circle',
         route: '/solicitacoes/nova',
         keywords: 'nova criar pedido solicitacao compra despesa',
+        shortcut: 'Alt+N',
+        altKey: 'n',
       });
     }
 
@@ -86,6 +90,8 @@ export class CommandPaletteComponent {
         route: '/aprovacoes',
         queryParams: { status: 'PENDENTE' },
         keywords: 'aprovar pendentes fila deliberar assinar',
+        shortcut: 'Alt+P',
+        altKey: 'p',
       });
     }
 
@@ -107,16 +113,20 @@ export class CommandPaletteComponent {
       icon: string;
       route: string;
       keywords: string;
+      shortcut?: string;
+      altKey?: string;
     }> = [
-      { id: 'nav-dashboard', label: 'Dashboard', icon: 'dashboard', route: '/dashboard', keywords: 'inicio painel kpi resumo' },
-      { id: 'nav-solicitacoes', label: 'Solicitações', icon: 'receipt_long', route: '/solicitacoes', keywords: 'pedidos minhas compras' },
-      { id: 'nav-aprovacoes', label: 'Aprovações', icon: 'task_alt', route: '/aprovacoes', keywords: 'aprovar assinar deliberar' },
-      { id: 'nav-fluxos', label: 'Meus Fluxos', icon: 'account_tree', route: '/alcadas/minhas-alcadas', keywords: 'alcadas esteiras fluxos' },
-      { id: 'nav-regras', label: 'Regras Reutilizáveis', icon: 'rule', route: '/alcadas/regras', keywords: 'catalogo regras teto sla quorum' },
-      { id: 'nav-auditoria', label: 'Auditoria (SHA-256)', icon: 'fact_check', route: '/auditoria', keywords: 'trilha hash integridade exportar' },
-      { id: 'nav-riscos', label: 'Motor de Riscos', icon: 'security', route: '/riscos', keywords: 'fracionamento duplicidade fraude' },
-      { id: 'nav-tutoriais', label: 'Tutoriais e Guia', icon: 'school', route: '/tutoriais', keywords: 'ajuda manual faq' },
-      { id: 'nav-config', label: 'Configurações', icon: 'settings', route: '/configuracoes/perfil', keywords: 'perfil organizacao seguranca delegacoes' },
+      { id: 'nav-dashboard', label: 'Dashboard', icon: 'dashboard', route: '/dashboard', keywords: 'inicio painel kpi resumo', shortcut: 'Alt+D', altKey: 'd' },
+      { id: 'nav-solicitacoes', label: 'Solicitações', icon: 'receipt_long', route: '/solicitacoes', keywords: 'pedidos minhas compras', shortcut: 'Alt+S', altKey: 's' },
+      { id: 'nav-aprovacoes', label: 'Aprovações', icon: 'task_alt', route: '/aprovacoes', keywords: 'aprovar assinar deliberar', shortcut: 'Alt+A', altKey: 'a' },
+      { id: 'nav-fluxos', label: 'Meus Fluxos', icon: 'account_tree', route: '/alcadas/minhas-alcadas', keywords: 'alcadas esteiras fluxos', shortcut: 'Alt+F', altKey: 'f' },
+      { id: 'nav-regras', label: 'Regras Reutilizáveis', icon: 'rule', route: '/alcadas/regras', keywords: 'catalogo regras teto sla quorum', shortcut: 'Alt+R', altKey: 'r' },
+      { id: 'nav-riscos', label: 'Motor de Riscos', icon: 'security', route: '/riscos', keywords: 'fracionamento duplicidade fraude', shortcut: 'Alt+M', altKey: 'm' },
+      { id: 'nav-auditoria', label: 'Auditoria (SHA-256)', icon: 'fact_check', route: '/auditoria', keywords: 'trilha hash integridade exportar', shortcut: 'Alt+H', altKey: 'h' },
+      { id: 'nav-delegacoes', label: 'Delegações', icon: 'supervisor_account', route: '/delegacoes', keywords: 'substituto ferias delegar aprovacao', shortcut: 'Alt+G', altKey: 'g' },
+      { id: 'nav-organizacao', label: 'Organização & Membros', icon: 'corporate_fare', route: '/configuracoes/organizacao', keywords: 'empresa departamentos centros custo membros', shortcut: 'Alt+O', altKey: 'o' },
+      { id: 'nav-config', label: 'Perfil & Segurança', icon: 'settings', route: '/configuracoes/perfil', keywords: 'perfil senha conta seguranca', shortcut: 'Alt+U', altKey: 'u' },
+      { id: 'nav-tutoriais', label: 'Tutoriais e Guia', icon: 'school', route: '/tutoriais', keywords: 'ajuda manual faq', shortcut: 'Alt+T', altKey: 't' },
     ];
 
     for (const p of paginas) {
@@ -128,6 +138,8 @@ export class CommandPaletteComponent {
           icon: p.icon,
           route: p.route,
           keywords: p.keywords,
+          shortcut: p.shortcut,
+          altKey: p.altKey,
         });
       }
     }
@@ -155,7 +167,7 @@ export class CommandPaletteComponent {
     const q = this.query().trim().toLowerCase();
     const all = this.allItems();
     if (!q) {
-      return all.filter((i) => i.group !== 'Solicitações').slice(0, 10);
+      return all.filter((i) => i.group !== 'Solicitações').slice(0, 16);
     }
     return all
       .filter(
@@ -174,6 +186,22 @@ export class CommandPaletteComponent {
       event.preventDefault();
       this.palette.toggle();
       return;
+    }
+
+    if (event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
+      if (this.authService && !this.authService.isAuthenticated()) return;
+      const target = event.target as HTMLElement | null;
+      const tag = target?.tagName?.toLowerCase();
+      if (tag === 'input' || tag === 'textarea' || tag === 'select' || target?.isContentEditable) {
+        return;
+      }
+      const key = event.key.toLowerCase();
+      const match = this.allItems().find((i) => i.altKey === key);
+      if (match) {
+        event.preventDefault();
+        this.execute(match);
+        return;
+      }
     }
 
     if (!this.palette.isOpen()) return;
