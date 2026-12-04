@@ -754,6 +754,38 @@
         </div>
 
         <div class="inspector-body">
+          @if (selectedNode()!.config.regraCatalogoId; as linkedRuleId) {
+            <div
+              class="linked-rule-banner"
+              data-testid="linked-rule-banner"
+              style="margin-bottom: 0.9rem; padding: 0.65rem 0.8rem; border-radius: 8px; background: #eef2ff; border: 1px solid #c7d2fe; color: #312e81; font-size: 0.8rem; display: flex; flex-direction: column; gap: 0.45rem;"
+            >
+              <div style="display: flex; align-items: center; gap: 0.4rem; font-weight: 600;">
+                <span class="material-symbols-rounded" style="font-size: 16px;">link</span>
+                <span>Vinculada ao catálogo: {{ linkedCatalogRule()?.title || linkedRuleId }}</span>
+              </div>
+              <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+                <button
+                  type="button"
+                  class="btn-header-outline"
+                  style="padding: 0.25rem 0.55rem; font-size: 0.75rem;"
+                  (click)="goToRulesCatalog()"
+                >
+                  Ver no Catálogo
+                </button>
+                <button
+                  type="button"
+                  class="btn-header-outline"
+                  data-testid="btn-unlink-catalog-rule"
+                  style="padding: 0.25rem 0.55rem; font-size: 0.75rem;"
+                  (click)="unlinkSelectedNodeFromCatalog()"
+                >
+                  Desvincular
+                </button>
+              </div>
+            </div>
+          }
+
           <!-- Nome & Descrição Geral da Regra -->
           <div class="form-group">
             <label for="ruleTitle">Nome da Etapa / Regra</label>

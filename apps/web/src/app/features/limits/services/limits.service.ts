@@ -329,17 +329,26 @@ export class LimitsService {
     }
   }
 
-  countFlowsUsingRule(ruleTitle: string, ruleId?: string): number {
+  getFlowsUsingRule(
+    ruleTitle: string,
+    ruleId?: string,
+  ): Array<{ id: string; title: string; status: LimitRuleStatus }> {
     const norm = ruleTitle.trim().toLowerCase();
-    if (!norm && !ruleId) return 0;
-    return this.rulesState().filter((wf) =>
-      (wf.nodes ?? []).some(
-        (n) =>
-          (ruleId && n.config?.regraCatalogoId === ruleId) ||
-          n.config?.regraCatalogoId === ruleTitle ||
-          (norm && n.title.toLowerCase().includes(norm)),
-      ),
-    ).length;
+    if (!norm && !ruleId) return [];
+    return this.rulesState()
+      .filter((wf) =>
+        (wf.nodes ?? []).some(
+          (n) =>
+            (ruleId && n.config?.regraCatalogoId === ruleId) ||
+            n.config?.regraCatalogoId === ruleTitle ||
+            (norm && n.title.toLowerCase().includes(norm)),
+        ),
+      )
+      .map((wf) => ({ id: wf.id, title: wf.title, status: wf.status }));
+  }
+
+  countFlowsUsingRule(ruleTitle: string, ruleId?: string): number {
+    return this.getFlowsUsingRule(ruleTitle, ruleId).length;
   }
 
   // Lista central de regras de alçada (inicia com fluxos salvos em storage ou padrão e sincroniza do Firestore via API)

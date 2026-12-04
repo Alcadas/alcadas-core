@@ -89,4 +89,23 @@ describe('RulesCatalogComponent (Regras Reutilizáveis Reais)', () => {
     expect(component.allRules().some((r) => r.title === 'Regra Vinculada Teste')).toBe(true);
     expect(component.deleteWarningMessage()).toContain('em uso em 2 fluxo(s)');
   });
+
+  it('exibe feedback de propagação ao editar uma regra usada em fluxos', () => {
+    const custom = component.allRules().find((r) => r.category === 'CUSTOM');
+    expect(custom).toBeDefined();
+    if (!custom) return;
+
+    jest
+      .spyOn(component['limitsService'], 'updateRuleTemplate')
+      .mockReturnValue({ updatedFlowsCount: 2 });
+
+    component.openEditModal(custom);
+    component.formTitle.set('Regra Editada Propagada');
+    component.saveRule();
+    fixture.detectChanges();
+
+    expect(component.saveFeedbackMessage()).toContain('propagada automaticamente para 2 fluxo(s)');
+    const banner = fixture.nativeElement.querySelector('[data-testid="rule-propagation-feedback"]');
+    expect(banner).not.toBeNull();
+  });
 });

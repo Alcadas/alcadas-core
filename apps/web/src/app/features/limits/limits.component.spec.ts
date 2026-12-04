@@ -259,6 +259,39 @@ describe('LimitsComponent', () => {
       expect(trigger?.subtitle).toContain('Serviços de Terceiros');
     });
 
+    it('grava regraCatalogoId ao adicionar regra personalizada, preserva no Modo Simples e permite desvincular', () => {
+      component.addNode({
+        id: 'REG-TI-FAIXAS',
+        type: 'CONDITION_VALUE',
+        title: 'Teto TI Personalizado',
+        description: 'Regra vinculada ao catálogo',
+        icon: 'payments',
+        badge: 'Até R$ 40.000',
+        badgeColor: '#644EF3',
+        category: 'CUSTOM',
+        defaultConfig: { operator: '<=', valueMin: 0, valueMax: 40000, currency: 'BRL' },
+      });
+
+      expect(component.selectedNode()?.config.regraCatalogoId).toBe('REG-TI-FAIXAS');
+
+      // Editar faixa no Modo Simples preserva o vínculo regraCatalogoId
+      component.updateSimpleFaixa(0, { valorMaximo: 25000 });
+      expect(
+        component.workflowNodes().some((n) => n.config?.regraCatalogoId === 'REG-TI-FAIXAS'),
+      ).toBe(true);
+
+      // Seleciona o nó vinculado e desvincula
+      const vinculado = component
+        .workflowNodes()
+        .find((n) => n.config?.regraCatalogoId === 'REG-TI-FAIXAS');
+      expect(vinculado).toBeDefined();
+      if (vinculado) {
+        component.selectNode(vinculado.id);
+        component.unlinkSelectedNodeFromCatalog();
+        expect(component.selectedNode()?.config.regraCatalogoId).toBeUndefined();
+      }
+    });
+
     it('CA-01.1: depois de escolher "Avançado", o editor reabre no "Avançado"', () => {
       component.switchEditorMode('advanced');
 

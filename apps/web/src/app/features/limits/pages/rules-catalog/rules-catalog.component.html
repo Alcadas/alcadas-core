@@ -99,7 +99,26 @@
                   {{ rule.category === 'CUSTOM' ? 'Personalizada' : 'Padrão' }}
                 </span>
               </td>
-              <td>{{ flowsUsingCount(rule) }} fluxo(s)</td>
+              <td>
+                @if (flowsUsing(rule).length > 0) {
+                  <div style="display: flex; flex-wrap: wrap; gap: 0.35rem;">
+                    @for (fl of flowsUsing(rule); track fl.id) {
+                      <button
+                        type="button"
+                        class="rc-origin-pill"
+                        [attr.data-testid]="'rule-flow-link-' + fl.id"
+                        style="cursor: pointer; border: 1px solid #c7d2fe; background: #eef2ff; color: #3730a3;"
+                        [title]="'Abrir fluxo ' + fl.title + ' no editor'"
+                        (click)="openFlowInEditor(fl.id)"
+                      >
+                        {{ fl.title }}
+                      </button>
+                    }
+                  </div>
+                } @else {
+                  <span class="rc-muted">Sem vínculos</span>
+                }
+              </td>
               <td>
                 @if (rule.category === 'CUSTOM') {
                   <div class="rc-row-actions">
@@ -133,6 +152,16 @@
           }
         </tbody>
       </table>
+      @if (saveFeedbackMessage()) {
+        <div
+          class="rc-success-banner"
+          data-testid="rule-propagation-feedback"
+          role="status"
+          style="margin-top: 0.75rem; padding: 0.65rem 0.9rem; border-radius: 8px; background: #f0fdf4; border: 1px solid #bbf7d0; color: #166534; font-size: 0.85rem;"
+        >
+          {{ saveFeedbackMessage() }}
+        </div>
+      }
       @if (deleteWarningMessage()) {
         <div
           class="rc-warning-banner"

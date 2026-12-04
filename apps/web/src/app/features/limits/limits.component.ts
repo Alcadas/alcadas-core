@@ -432,7 +432,12 @@ export class LimitsComponent {
 
   // Adiciona novo nó no fluxo baseado num modelo da esquerda
   addNode(template: RuleTemplateItem): void {
+    this.hasUserEdited = true;
     const newId = `node-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    const regraCatalogoId =
+      template.category === 'CUSTOM' || template.id
+        ? template.id || template.title
+        : undefined;
     const newNode: WorkflowNode = {
       id: newId,
       type: template.type,
@@ -442,7 +447,10 @@ export class LimitsComponent {
       tagColor: template.badgeColor,
       icon: template.icon,
       isNew: true, // Borda dashed e indicação clara de nova regra em criação
-      config: { ...template.defaultConfig },
+      config: {
+        ...template.defaultConfig,
+        ...(regraCatalogoId ? { regraCatalogoId } : {}),
+      },
     };
 
     const insertIdx = this.pendingInsertIndex();
@@ -674,9 +682,21 @@ export class LimitsComponent {
   }
 
   private rebuildNodesFromSimpleState(): void {
+    this.hasUserEdited = true;
     const depto = ehDepartamentoTodos(this.flowDepartment())
       ? 'Todos os Departamentos'
       : this.flowDepartment();
+
+    // Preserva vínculos regraCatalogoId por tipo de nó antes de regenerar as faixas
+    const vinculosPorTipo = new Map<string, string[]>();
+    for (const node of this.workflowNodes()) {
+      const refId = node.config?.regraCatalogoId;
+      if (!refId) continue;
+      const lista = vinculosPorTipo.get(node.type) ?? [];
+      lista.push(refId);
+      vinculosPorTipo.set(node.type, lista);
+    }
+
     const generated = construirNosDeFaixas(this.simpleFaixas(), {
       ruleTitle: this.currentRuleTitle().trim() || 'Fluxo de Alçadas',
       costCenter: depto,
@@ -684,9 +704,42 @@ export class LimitsComponent {
       quorum: this.simpleDuplaAprovacao() ? 'DUPLO' : 'UNICO',
       slaHours: this.simpleSlaHours(),
       includeRiskCheck: this.simpleAntiFracionamento(),
+    }).map((node) => {
+      const fila = vinculosPorTipo.get(node.type);
+      const refId = fila && fila.length > 0 ? fila.shift() : undefined;
+      if (!refId) return node;
+      return {
+        ...node,
+        config: {
+          ...node.config,
+          regraCatalogoId: refId,
+        },
+      };
     });
     this.workflowNodes.set(generated);
     this.flowThreshold.set(calculateCeilingFromNodes(generated));
+  }
+
+  readonly linkedCatalogRule = computed<RuleTemplateItem | null>(() => {
+    const refId = this.selectedNode()?.config?.regraCatalogoId;
+    if (!refId) return null;
+    return (
+      this.ruleTemplates().find((r) => r.id === refId || r.title === refId) ?? null
+    );
+  });
+
+  unlinkSelectedNodeFromCatalog(): void {
+    const node = this.selectedNode();
+    if (!node?.config?.regraCatalogoId) return;
+    this.hasUserEdited = true;
+    this.workflowNodes.update((nodes) =>
+      nodes.map((n) => {
+        if (n.id !== node.id) return n;
+        const nextConfig = { ...n.config };
+        delete nextConfig.regraCatalogoId;
+        return { ...n, config: nextConfig };
+      }),
+    );
   }
 
   updateSimpleFaixa(index: number, patch: Partial<FaixaRegraAlcada>): void {
