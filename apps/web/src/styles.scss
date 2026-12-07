@@ -1285,3 +1285,222 @@ html, body {
     }
   }
 }
+
+/* ========================================================================= */
+/* PADRÃO UNIFICADO CRUD: Abas + Busca + Filtros Expansíveis + Tabela         */
+/* ========================================================================= */
+.crud-shell {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  min-width: 0;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.03);
+
+  &.is-kanban-mode {
+    border-bottom: none;
+    border-radius: 10px 10px 0 0;
+    margin-bottom: -0.25rem;
+  }
+}
+
+.crud-tabs-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0 1rem;
+  border-bottom: 1px solid #e2e8f0;
+  background: #ffffff;
+  overflow-x: auto;
+  scrollbar-width: none;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+.crud-tab-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.72rem 0.85rem;
+  border: none;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: #475569;
+  font-size: 0.82rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color 0.15s ease, border-color 0.15s ease;
+
+  .pill-icon {
+    font-size: 16px;
+  }
+
+  .pill-count {
+    font-size: 0.72rem;
+    font-weight: 700;
+    padding: 0.08rem 0.45rem;
+    border-radius: 6px;
+    background: #f1f5f9;
+    color: #475569;
+  }
+
+  &:hover {
+    color: #0f172a;
+  }
+
+  &.is-active {
+    color: var(--color-primary, #644ef3);
+    border-bottom-color: var(--color-primary, #644ef3);
+
+    .pill-count {
+      background: #ede9fe;
+      color: var(--color-primary, #644ef3);
+    }
+  }
+}
+
+.crud-toolbar-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.65rem 1rem;
+  border-bottom: 1px solid #eef2f6;
+  background: #ffffff;
+  flex-wrap: wrap;
+}
+
+.crud-search-box {
+  position: relative;
+  flex: 1 1 260px;
+  max-width: 420px;
+  min-width: 180px;
+
+  .material-symbols-rounded {
+    position: absolute;
+    left: 0.7rem;
+    top: 50%;
+    transform: translateY(-50%);
+    font-size: 17px;
+    color: #94a3b8;
+    pointer-events: none;
+  }
+
+  .crud-search-input {
+    width: 100%;
+    height: 34px;
+    padding: 0 0.75rem 0 2.15rem;
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    font-size: 0.8rem;
+    color: #0f172a;
+    background: #ffffff;
+    box-sizing: border-box;
+
+    &::placeholder {
+      color: #94a3b8;
+    }
+
+    &:focus {
+      outline: none;
+      border-color: var(--color-primary, #644ef3);
+      box-shadow: 0 0 0 2px rgba(100, 78, 243, 0.12);
+    }
+  }
+}
+
+.crud-toolbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.btn-filters-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  height: 34px;
+  padding: 0 0.75rem;
+  border-radius: 8px;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: #334155;
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+
+  .material-symbols-rounded {
+    font-size: 17px;
+    color: #64748b;
+  }
+
+  .filter-badge-count {
+    background: var(--color-primary, #644ef3);
+    color: #ffffff;
+    font-size: 0.68rem;
+    font-weight: 700;
+    padding: 0.05rem 0.4rem;
+    border-radius: 999px;
+  }
+
+  &.is-expanded {
+    background: #f5f3ff;
+    border-color: #c4b5fd;
+    color: var(--color-primary, #644ef3);
+
+    .material-symbols-rounded {
+      color: var(--color-primary, #644ef3);
+    }
+  }
+}
+
+.crud-filters-drawer {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+  padding: 0.65rem 1rem;
+  background: #f8fafc;
+  border-bottom: 1px solid #e2e8f0;
+
+  &[hidden] {
+    display: none;
+  }
+}
+
+.crud-shell .table-container-card {
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+/* Kanban de Aprovações: somente Para Deliberar é arrastável; destinos mostram dropzone ao arrastar */
+.kanban-card.is-static {
+  cursor: pointer;
+
+  &:active {
+    cursor: pointer;
+  }
+}
+
+.kanban-drop-banner {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  padding: 0.55rem 0.75rem;
+  border-radius: 8px;
+  border: 1.5px dashed var(--color-primary, #644ef3);
+  background: #f5f3ff;
+  color: var(--color-primary, #644ef3);
+  font-size: 0.76rem;
+  font-weight: 700;
+}

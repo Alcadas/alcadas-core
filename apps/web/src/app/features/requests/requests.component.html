@@ -55,35 +55,62 @@
       </section>
     }
 
-    <!-- Toolbar Unificada: Visão (Kanban/Tabela), Status, Filtros e Ações -->
-    <section class="toolbar-section">
-      <div class="toolbar-top-row">
-        <div class="toolbar-tabs-group">
-          <div class="status-filter-pills" role="tablist" aria-label="Filtrar solicitações por status">
-            @for (tab of headerTabs(); track tab.id) {
-              <button
-                type="button"
-                role="tab"
-                class="status-filter-pill"
-                [class.is-active]="currentTab() === tab.id"
-                [attr.aria-selected]="currentTab() === tab.id"
-                (click)="setTab($any(tab.id))"
-              >
-                @if (tab.icon) {
-                  <span class="material-symbols-rounded pill-icon">{{ tab.icon }}</span>
-                }
-                <span>{{ tab.label }}</span>
-                @if (tab.badge !== undefined && tab.badge !== null) {
-                  <span class="pill-count" [ngClass]="'badge-' + (tab.badgeVariant || 'neutral')">
-                    {{ tab.badge }}
-                  </span>
-                }
-              </button>
+    <!-- Toolbar Unificada colada na tabela: Abas, Busca, Filtros Expansíveis e Ações -->
+    <section class="crud-shell" [class.is-kanban-mode]="viewMode() === 'kanban'">
+      <div class="crud-tabs-bar" role="tablist" aria-label="Filtrar solicitações por status">
+        @for (tab of headerTabs(); track tab.id) {
+          <button
+            type="button"
+            role="tab"
+            class="crud-tab-btn"
+            [class.is-active]="currentTab() === tab.id"
+            [attr.aria-selected]="currentTab() === tab.id"
+            (click)="setTab($any(tab.id))"
+          >
+            @if (tab.icon) {
+              <span class="material-symbols-rounded pill-icon">{{ tab.icon }}</span>
             }
-          </div>
+            <span>{{ tab.label }}</span>
+            @if (tab.badge !== undefined && tab.badge !== null) {
+              <span class="pill-count">{{ tab.badge }}</span>
+            }
+          </button>
+        }
+      </div>
+
+      <div class="crud-toolbar-bar">
+        <div class="crud-search-box">
+          <span class="material-symbols-rounded" aria-hidden="true">search</span>
+          <input
+            type="text"
+            class="crud-search-input"
+            placeholder="Buscar por título, código, categoria ou centro de custo..."
+            [ngModel]="searchQuery()"
+            (ngModelChange)="setSearchQuery($event)"
+          />
         </div>
 
-        <div class="table-actions-strip">
+        <div class="crud-toolbar-actions">
+          <span class="counter-indicator">
+            <strong>{{ viewMode() === 'kanban' ? filteredRequests().length : paginatedRequests().length }}</strong>
+            de <strong>{{ filteredRequests().length }}</strong>
+          </span>
+
+          <button
+            type="button"
+            class="btn-filters-toggle"
+            [class.is-expanded]="filtersExpanded()"
+            [attr.aria-expanded]="filtersExpanded()"
+            data-testid="btn-toggle-filters"
+            (click)="toggleFilters()"
+          >
+            <span class="material-symbols-rounded" aria-hidden="true">tune</span>
+            <span>Filtros</span>
+            @if (activeFiltersCount() > 0) {
+              <span class="filter-badge-count">{{ activeFiltersCount() }}</span>
+            }
+          </button>
+
           <button type="button" class="btn-header-outline" data-testid="btn-exportar-csv" (click)="exportarCsv()">
             <span class="material-symbols-rounded">file_download</span>
             <span>Exportar</span>
@@ -101,94 +128,84 @@
         </div>
       </div>
 
-      <div class="toolbar-filters-row">
-        <div class="filter-dropdowns">
-          <!-- Filtro Categoria -->
+      <div class="crud-filters-drawer" [hidden]="!filtersExpanded()" data-testid="requests-filters-drawer">
+        <!-- Filtro Categoria -->
+        <div class="select-wrapper">
+          <label for="categorySelectFilter" class="select-label">Categoria:</label>
+          <select
+            id="categorySelectFilter"
+            class="custom-select"
+            [ngModel]="selectedCategory()"
+            (ngModelChange)="setCategoryFilter($event)"
+          >
+            <option value="TODAS">Todas as Categorias</option>
+            @for (cat of requestsService.categories; track cat.id) {
+              <option [value]="cat.id">{{ cat.label }}</option>
+            }
+          </select>
+        </div>
+
+        <!-- Filtro Centro de Custo -->
+        <div class="select-wrapper">
+          <label for="ccSelectFilter" class="select-label">Centro de Custo:</label>
+          <select
+            id="ccSelectFilter"
+            class="custom-select"
+            [ngModel]="selectedCostCenter()"
+            (ngModelChange)="setCostCenterFilter($event)"
+          >
+            <option value="TODOS">Todos os Centros</option>
+            @for (cc of requestsService.costCenters(); track cc.id) {
+              <option [value]="cc.id">{{ cc.nome }}</option>
+            }
+          </select>
+        </div>
+
+        <!-- Filtro Fluxo -->
+        @if (availableFluxos().length > 0) {
           <div class="select-wrapper">
-            <label for="categorySelectFilter" class="select-label">Categoria:</label>
+            <label for="fluxoSelectFilter" class="select-label">Fluxo:</label>
             <select
-              id="categorySelectFilter"
+              id="fluxoSelectFilter"
               class="custom-select"
-              [ngModel]="selectedCategory()"
-              (ngModelChange)="setCategoryFilter($event)"
+              data-testid="filter-fluxo-select"
+              [ngModel]="selectedFluxoId()"
+              (ngModelChange)="setFluxoFilter($event)"
             >
-              <option value="TODAS">Todas as Categorias</option>
-              @for (cat of requestsService.categories; track cat.id) {
-                <option [value]="cat.id">{{ cat.label }}</option>
+              <option value="TODOS">Todos os Fluxos</option>
+              @for (fl of availableFluxos(); track fl.id) {
+                <option [value]="fl.id">{{ fl.nome }}</option>
               }
             </select>
           </div>
+        }
 
-          <!-- Filtro Centro de Custo -->
-          <div class="select-wrapper">
-            <label for="ccSelectFilter" class="select-label">Centro de Custo:</label>
-            <select
-              id="ccSelectFilter"
-              class="custom-select"
-              [ngModel]="selectedCostCenter()"
-              (ngModelChange)="setCostCenterFilter($event)"
-            >
-              <option value="TODOS">Todos os Centros</option>
-              @for (cc of requestsService.costCenters(); track cc.id) {
-                <option [value]="cc.id">{{ cc.nome }}</option>
-              }
-            </select>
-          </div>
-
-          <!-- Filtro Fluxo -->
-          @if (availableFluxos().length > 0) {
-            <div class="select-wrapper">
-              <label for="fluxoSelectFilter" class="select-label">Fluxo:</label>
-              <select
-                id="fluxoSelectFilter"
-                class="custom-select"
-                data-testid="filter-fluxo-select"
-                [ngModel]="selectedFluxoId()"
-                (ngModelChange)="setFluxoFilter($event)"
-              >
-                <option value="TODOS">Todos os Fluxos</option>
-                @for (fl of availableFluxos(); track fl.id) {
-                  <option [value]="fl.id">{{ fl.nome }}</option>
-                }
-              </select>
-            </div>
-          }
-
-          <!-- Ordenação -->
-          <div class="select-wrapper">
-            <label for="sortBySelect" class="select-label">Ordenar:</label>
-            <select
-              id="sortBySelect"
-              class="custom-select"
-              [ngModel]="sortBy()"
-              (ngModelChange)="setSortBy($event)"
-            >
-              <option value="recentes">Mais Recentes</option>
-              <option value="maior_valor">Maior Valor (R$)</option>
-              <option value="menor_valor">Menor Valor (R$)</option>
-            </select>
-          </div>
-
-          @if (searchQuery().trim() || selectedCategory() !== 'TODAS' || selectedCostCenter() !== 'TODOS' || selectedFluxoId() !== 'TODOS' || currentTab() !== 'todas') {
-            <button
-              type="button"
-              class="btn-header-outline"
-              data-testid="requests-clear-filters"
-              (click)="clearFilters()"
-            >
-              <span class="material-symbols-rounded">filter_alt_off</span>
-              <span>Limpar filtros</span>
-            </button>
-          }
+        <!-- Ordenação -->
+        <div class="select-wrapper">
+          <label for="sortBySelect" class="select-label">Ordenar:</label>
+          <select
+            id="sortBySelect"
+            class="custom-select"
+            [ngModel]="sortBy()"
+            (ngModelChange)="setSortBy($event)"
+          >
+            <option value="recentes">Mais Recentes</option>
+            <option value="maior_valor">Maior Valor (R$)</option>
+            <option value="menor_valor">Menor Valor (R$)</option>
+          </select>
         </div>
 
-        <div class="counter-indicator">
-          <span>
-            Exibindo
-            <strong>{{ viewMode() === 'kanban' ? filteredRequests().length : paginatedRequests().length }}</strong>
-            de <strong>{{ filteredRequests().length }}</strong> solicitações
-          </span>
-        </div>
+        @if (searchQuery().trim() || selectedCategory() !== 'TODAS' || selectedCostCenter() !== 'TODOS' || selectedFluxoId() !== 'TODOS' || currentTab() !== 'todas') {
+          <button
+            type="button"
+            class="btn-header-outline"
+            data-testid="requests-clear-filters"
+            (click)="clearFilters()"
+          >
+            <span class="material-symbols-rounded">filter_alt_off</span>
+            <span>Limpar filtros</span>
+          </button>
+        }
       </div>
     </section>
 

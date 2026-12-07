@@ -198,6 +198,19 @@ export class RequestsComponent implements OnInit, OnDestroy {
   });
   readonly sortBy = signal<RequestSort>('recentes');
   readonly showKpis = signal<boolean>(true);
+  readonly filtersExpanded = signal<boolean>(false);
+
+  readonly activeFiltersCount = computed(
+    () =>
+      (this.selectedCategory() !== 'TODAS' ? 1 : 0) +
+      (this.selectedCostCenter() !== 'TODOS' ? 1 : 0) +
+      (this.selectedFluxoId() !== 'TODOS' ? 1 : 0) +
+      (this.sortBy() !== 'recentes' ? 1 : 0),
+  );
+
+  toggleFilters(): void {
+    this.filtersExpanded.update((v) => !v);
+  }
 
   // Drag & Drop no Kanban
   readonly draggedRequestId = signal<string | null>(null);

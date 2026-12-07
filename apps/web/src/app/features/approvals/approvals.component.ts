@@ -127,6 +127,21 @@ export class ApprovalsComponent implements OnInit, OnDestroy {
   });
 
   readonly onlySlaCritical = signal<boolean>(false);
+  readonly filtersExpanded = signal<boolean>(false);
+
+  readonly activeFiltersCount = computed(
+    () =>
+      (this.selectedDepartment() !== 'TODOS' ? 1 : 0) +
+      (this.selectedCategory() !== 'TODAS' ? 1 : 0) +
+      (this.selectedCostCenter() !== 'TODOS' ? 1 : 0) +
+      (this.selectedFluxoId() !== 'TODOS' ? 1 : 0) +
+      (this.onlySlaCritical() ? 1 : 0) +
+      (this.sortBy() !== 'recentes' ? 1 : 0),
+  );
+
+  toggleFilters(): void {
+    this.filtersExpanded.update((v) => !v);
+  }
 
   readonly slaCriticalCount = computed(
     () => this.approvalEligibleRequests().filter((r) => this.isSlaCritical(r)).length,
@@ -620,6 +635,10 @@ export class ApprovalsComponent implements OnInit, OnDestroy {
   }
 
   onDragStart(event: DragEvent, req: RequestItem): void {
+    if (req.status !== 'PENDENTE') {
+      event.preventDefault();
+      return;
+    }
     this.draggedRequestId.set(req.id);
     if (event.dataTransfer) {
       event.dataTransfer.effectAllowed = 'move';

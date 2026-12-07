@@ -445,5 +445,18 @@ describe('ApprovalsComponent', () => {
       expect(component.isSignModalOpen()).toBe(true);
       expect(component.signingRequest()?.id).toBe(pending.id);
     });
+
+    it('não inicia drag para solicitações que não estão pendentes e alterna painel de filtros', () => {
+      const aprovada = component.groupedRequests().APROVADA[0];
+      if (aprovada) {
+        const evt = criarDragEvent(aprovada.id);
+        component.onDragStart(evt, aprovada);
+        expect(component.draggedRequestId()).toBeNull();
+      }
+
+      expect(component.filtersExpanded()).toBe(false);
+      component.toggleFilters();
+      expect(component.filtersExpanded()).toBe(true);
+    });
   });
 });
