@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { Component, computed, input } from '@angular/core';
+import { Component, computed, input, output } from '@angular/core';
 import { EloAuditoriaDto } from '@alcadas-core/models';
 import { WorkflowNode } from '../../../features/limits/limits.models';
 import { RequestItem } from '../../../features/requests/requests.models';
@@ -24,6 +24,9 @@ export interface ActionsPipelineStage {
   detailNote?: string;
   shortHash?: string;
   sequencia?: number;
+  /** Sequências de elos SHA-256 vinculadas a esta etapa (ligação relacional Etapa ↔ Trilha). */
+  relatedSeqs: number[];
+  relatedElos: Array<{ sequencia: number; shortHash: string }>;
 }
 
 const ROTULOS_PAPEL: Record<string, string> = {
@@ -90,7 +93,10 @@ export function montarEtapasPipelineActions(
 
   const stages: ActionsPipelineStage[] = [];
 
-  // 1. Etapa inicial: Submissão do Pedido
+  // 1. Etapa inicial: Submissão do Pedido (vinculada a CRIACAO_SOLICITACAO e REENVIO_SOLICITACAO)
+  const submitElos = orderedElos.filter(
+    (e) => e.tipoEvento === 'CRIACAO_SOLICITACAO' || e.tipoEvento === 'REENVIO_SOLICITACAO',
+  );
   stages.push({
     id: 'stage-submit',
     title: 'Submissão do Pedido',
@@ -102,12 +108,20 @@ export function montarEtapasPipelineActions(
     timestamp: formatarDataCurta(criacaoElo?.timestampUtc ?? request.dataCriacao),
     shortHash: criacaoElo?.hashAtual ? criacaoElo.hashAtual.slice(0, 7) : undefined,
     sequencia: criacaoElo?.sequencia,
+    relatedSeqs: submitElos.map((e) => e.sequencia),
+    relatedElos: submitElos.map((e) => ({
+      sequencia: e.sequencia,
+      shortHash: e.hashAtual.slice(0, 7),
+    })),
   });
 
   // 2. Etapa de Motor de Riscos (se houver nó RISK_CHECK no fluxo ou alerta registrado)
   const hasRiskNode = nodes.some((n) => n.type === 'RISK_CHECK');
   if (hasRiskNode || riscoElo || request.alertaRisco) {
     const temRisco = Boolean(riscoElo || request.alertaRisco);
+    const riskElos = orderedElos.filter(
+      (e) => e.tipoEvento === 'BLOQUEIO_FRACIONAMENTO' || e.tipoEvento === 'ALERTA_DUPLICIDADE',
+    );
     stages.push({
       id: 'stage-risk',
       title: 'Motor de Riscos (30d / 7d)',
@@ -119,6 +133,11 @@ export function montarEtapasPipelineActions(
       statusLabel: temRisco ? 'Alerta' : 'Aprovado',
       shortHash: riscoElo?.hashAtual ? riscoElo.hashAtual.slice(0, 7) : undefined,
       sequencia: riscoElo?.sequencia,
+      relatedSeqs: riskElos.map((e) => e.sequencia),
+      relatedElos: riskElos.map((e) => ({
+        sequencia: e.sequencia,
+        shortHash: e.hashAtual.slice(0, 7),
+      })),
     });
   }
 
@@ -211,10 +230,22 @@ export function montarEtapasPipelineActions(
             ? ` · Quórum ${request.aprovacoesEtapaAtual?.length ?? 0}/2`
             : '';
         detailNote = `Aguardando decisão${quorumText}`;
+        if (eloAprov) {
+          actorName = eloAprov.authorId;
+          timestamp = formatarDataCurta(eloAprov.timestampUtc);
+          shortHash = eloAprov.hashAtual.slice(0, 7);
+          sequencia = eloAprov.sequencia;
+        }
       } else {
         status = 'pending';
       }
     }
+
+    const stageElos: EloAuditoriaDto[] = [];
+    if (eloAprov) stageElos.push(eloAprov);
+    if (status === 'rejected' && rejeicaoElo) stageElos.push(rejeicaoElo);
+    if (status === 'adjustment' && ajusteElo) stageElos.push(ajusteElo);
+    const uniqueStageElos = Array.from(new Map(stageElos.map((e) => [e.sequencia, e])).values());
 
     stages.push({
       id: `stage-app-${i + 1}`,
@@ -231,6 +262,11 @@ export function montarEtapasPipelineActions(
       detailNote,
       shortHash,
       sequencia,
+      relatedSeqs: uniqueStageElos.map((e) => e.sequencia),
+      relatedElos: uniqueStageElos.map((e) => ({
+        sequencia: e.sequencia,
+        shortHash: e.hashAtual.slice(0, 7),
+      })),
     });
   }
 
@@ -241,6 +277,9 @@ export function montarEtapasPipelineActions(
       : request.status === 'REJEITADA'
         ? 'rejected'
         : 'pending';
+  const lastElo = orderedElos[orderedElos.length - 1];
+  const terminalElos =
+    (finalStatus === 'approved' || finalStatus === 'rejected') && lastElo ? [lastElo] : [];
 
   stages.push({
     id: 'stage-terminal',
@@ -259,6 +298,13 @@ export function montarEtapasPipelineActions(
         : finalStatus === 'rejected'
           ? 'Reprovado'
           : 'Pendente',
+    shortHash: terminalElos[0]?.hashAtual.slice(0, 7),
+    sequencia: terminalElos[0]?.sequencia,
+    relatedSeqs: terminalElos.map((e) => e.sequencia),
+    relatedElos: terminalElos.map((e) => ({
+      sequencia: e.sequencia,
+      shortHash: e.hashAtual.slice(0, 7),
+    })),
   });
 
   return stages;
@@ -275,6 +321,8 @@ function buildBlueprintStages(nodes: readonly WorkflowNode[]): ActionsPipelineSt
       roleLabel: n.config?.approverRole ? formatarPapel(n.config.approverRole) : n.tag,
       status: 'blueprint' as const,
       statusLabel: n.tag || 'Configurado',
+      relatedSeqs: [],
+      relatedElos: [],
     }));
 }
 
@@ -290,10 +338,21 @@ export class WorkflowActionsPipelineComponent {
   readonly request = input<RequestItem | null>(null);
   readonly elos = input<readonly EloAuditoriaDto[]>([]);
   readonly flowTitle = input<string>('Esteira de Aprovação');
+  readonly showHeader = input<boolean>(true);
+  readonly selectedStageId = input<string | null>(null);
+  readonly stageSelect = output<ActionsPipelineStage | null>();
 
   readonly stages = computed(() =>
     montarEtapasPipelineActions(this.nodes(), this.request(), this.elos()),
   );
+
+  onStageClick(stage: ActionsPipelineStage): void {
+    if (this.selectedStageId() === stage.id) {
+      this.stageSelect.emit(null);
+      return;
+    }
+    this.stageSelect.emit(stage);
+  }
 
   readonly overallBadge = computed<{ label: string; kind: ActionsStageStatus }>(() => {
     const req = this.request();

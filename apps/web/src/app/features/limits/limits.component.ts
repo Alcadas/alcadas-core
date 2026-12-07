@@ -26,7 +26,11 @@ import { SidebarService } from '../../core/services/sidebar.service';
 import { RequestsService } from '../requests/services/requests.service';
 import { RequestItem } from '../requests/requests.models';
 import { AuditTrailGraphComponent } from '../../shared/components/audit-trail-graph/audit-trail-graph.component';
-import { WorkflowActionsPipelineComponent } from '../../shared/components/workflow-actions-pipeline/workflow-actions-pipeline.component';
+import {
+  ActionsPipelineStage,
+  WorkflowActionsPipelineComponent,
+  montarEtapasPipelineActions,
+} from '../../shared/components/workflow-actions-pipeline/workflow-actions-pipeline.component';
 import { EloAuditoriaDto } from '@alcadas-core/models';
 import {
   ModoDoEditor,
@@ -64,11 +68,46 @@ export class LimitsComponent {
   readonly selectedAuditTrail = signal<EloAuditoriaDto[]>([]);
   readonly loadingAuditTrail = signal<boolean>(false);
   readonly verifyingAuditTrail = signal<boolean>(false);
+  readonly selectedPipelineStageId = signal<string | null>(null);
   readonly auditVerification = signal<{
     status: 'INTEGRA' | 'INCONSISTENTE';
     totalElos: number;
     mensagem: string;
   } | null>(null);
+
+  readonly pipelineStages = computed<ActionsPipelineStage[]>(() =>
+    montarEtapasPipelineActions(
+      this.workflowNodes(),
+      this.selectedAuditRequest(),
+      this.selectedAuditTrail(),
+    ),
+  );
+
+  readonly highlightedAuditSeqs = computed<number[]>(() => {
+    const stageId = this.selectedPipelineStageId();
+    if (!stageId) return [];
+    return this.pipelineStages().find((s) => s.id === stageId)?.relatedSeqs ?? [];
+  });
+
+  readonly stageLabelBySeq = computed<Record<number, string>>(() => {
+    const map: Record<number, string> = {};
+    for (const stage of this.pipelineStages()) {
+      for (const seq of stage.relatedSeqs) {
+        if (!map[seq]) {
+          map[seq] = stage.title.replace(/^Aprovação\s+\d+\s+·\s+/, 'Aprovação · ');
+        }
+      }
+    }
+    return map;
+  });
+
+  readonly flowCategoryLabel = computed(
+    () => this.categoriesList.find((c) => c.id === this.flowCategory())?.label ?? this.flowCategory(),
+  );
+
+  readonly flowDepartmentLabel = computed(() =>
+    ehDepartamentoTodos(this.flowDepartment()) ? 'Todos os departamentos' : this.flowDepartment(),
+  );
 
   readonly filteredAuditRequests = computed<RequestItem[]>(() => {
     const f = this.auditRunFilter();
@@ -918,6 +957,7 @@ export class LimitsComponent {
 
   selectAuditRequest(req: RequestItem | null): void {
     this.auditVerification.set(null);
+    this.selectedPipelineStageId.set(null);
     if (!req) {
       this.selectedAuditRequestId.set('');
       this.selectedAuditTrail.set([]);
@@ -937,6 +977,35 @@ export class LimitsComponent {
       error: () => {
         this.selectedAuditTrail.set([]);
         this.loadingAuditTrail.set(false);
+      },
+    });
+  }
+
+  onPipelineStageSelect(stage: ActionsPipelineStage | null): void {
+    this.selectedPipelineStageId.set(stage?.id ?? null);
+  }
+
+  onTrailSeqSelect(seq: number): void {
+    const stage = this.pipelineStages().find((s) => s.relatedSeqs.includes(seq));
+    if (stage) {
+      this.selectedPipelineStageId.set(stage.id);
+    }
+  }
+
+  exportSelectedAuditTrail(formato: 'json' | 'csv'): void {
+    const req = this.selectedAuditRequest();
+    if (!req || !this.requestsService) return;
+    this.requestsService.exportTrail(req.id, formato).subscribe({
+      next: (conteudo) => {
+        const blob = new Blob([conteudo], {
+          type: formato === 'json' ? 'application/json' : 'text/csv;charset=utf-8',
+        });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `trilha-${req.codigo}.${formato}`;
+        a.click();
+        URL.revokeObjectURL(url);
       },
     });
   }

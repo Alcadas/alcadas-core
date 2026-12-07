@@ -173,6 +173,9 @@ describe('LimitsComponent', () => {
 
   describe('Editor sem "Unidade" e lembrando o modo (#196)', () => {
     it('CA-01.1: não mostra o campo "Unidade" e lista todos os departamentos do tenant', () => {
+      component.switchEditorMode('simple');
+      fixture.detectChanges();
+
       const el: HTMLElement = fixture.nativeElement;
       expect(el.querySelector('#flowCompSelect')).toBeNull();
       const rotulos = Array.from(el.querySelectorAll('.meta-field-label')).map((l) =>

@@ -20,7 +20,9 @@
           data-testid="audit-trail-block"
           [class.is-active]="activeSeq() === node.sequencia"
           [class.is-pinned]="pinnedSeq() === node.sequencia"
-          [class.is-faded]="idx >= 6 && activeSeq() !== node.sequencia"
+          [class.is-stage-linked]="isHighlighted(node.sequencia)"
+          [class.is-stage-dimmed]="isDimmedByStage(node.sequencia)"
+          [class.is-faded]="idx >= 6 && activeSeq() !== node.sequencia && !isHighlighted(node.sequencia)"
           (mouseenter)="onRowEnter(node.sequencia)"
           (mouseleave)="onRowLeave(node.sequencia)"
         >
@@ -82,6 +84,10 @@
             </svg>
 
             <span class="graph-row-title">{{ node.title }}</span>
+            @if (stageLabelBySeq()[node.sequencia]; as stageLabel) {
+              <span class="graph-stage-pill" data-testid="trail-stage-pill">{{ stageLabel }}</span>
+            }
+            <code class="graph-row-hash">#{{ node.sequencia }} · {{ node.shortHash }}</code>
             <span class="graph-row-time">{{ node.relativeTime }}</span>
           </button>
 

@@ -1,35 +1,37 @@
 <section class="gh-actions-shell" data-testid="workflow-actions-pipeline">
-  <header class="gh-actions-header">
-    <div class="gh-header-left">
-      <span class="gh-status-dot" [class]="'status-' + overallBadge().kind">
-        <span class="material-symbols-rounded">{{ iconForStatus(overallBadge().kind) }}</span>
-      </span>
-      <div>
-        <h3 class="gh-title">
-          @if (request(); as req) {
-            {{ req.codigo }} · {{ req.titulo }}
-          } @else {
-            {{ flowTitle() }}
-          }
-        </h3>
-        <p class="gh-subtitle">
-          @if (request(); as req) {
-            {{ req.solicitante.nome }} · {{ req.valor | currency: 'BRL' }} · {{ req.categoriaLabel }}
-          } @else {
-            Pipeline estático (somente visualização) — selecione uma solicitação para ver aprovado/reprovado por etapa
-          }
-        </p>
+  @if (showHeader()) {
+    <header class="gh-actions-header">
+      <div class="gh-header-left">
+        <span class="gh-status-dot" [class]="'status-' + overallBadge().kind">
+          <span class="material-symbols-rounded">{{ iconForStatus(overallBadge().kind) }}</span>
+        </span>
+        <div>
+          <h3 class="gh-title">
+            @if (request(); as req) {
+              {{ req.codigo }} · {{ req.titulo }}
+            } @else {
+              {{ flowTitle() }}
+            }
+          </h3>
+          <p class="gh-subtitle">
+            @if (request(); as req) {
+              {{ req.solicitante.nome }} · {{ req.valor | currency: 'BRL' }} · {{ req.categoriaLabel }}
+            } @else {
+              Pipeline estático (somente visualização) — selecione uma solicitação para ver aprovado/reprovado por etapa
+            }
+          </p>
+        </div>
       </div>
-    </div>
 
-    <span
-      class="gh-overall-pill"
-      [class]="'pill-' + overallBadge().kind"
-      data-testid="pipeline-overall-badge"
-    >
-      {{ overallBadge().label }}
-    </span>
-  </header>
+      <span
+        class="gh-overall-pill"
+        [class]="'pill-' + overallBadge().kind"
+        data-testid="pipeline-overall-badge"
+      >
+        {{ overallBadge().label }}
+      </span>
+    </header>
+  }
 
   <div class="gh-pipeline-scroll">
     <ol class="gh-pipeline-track" aria-label="Etapas do fluxo de aprovação">
@@ -38,8 +40,14 @@
           class="gh-stage-item"
           [attr.data-testid]="'pipeline-stage-' + stage.id"
           [class]="'is-' + stage.status"
+          [class.is-stage-selected]="selectedStageId() === stage.id"
         >
-          <div class="gh-stage-card">
+          <button
+            type="button"
+            class="gh-stage-card"
+            [attr.aria-pressed]="selectedStageId() === stage.id"
+            (click)="onStageClick(stage)"
+          >
             <div class="gh-stage-top">
               <span class="gh-stage-icon" [class]="'icon-' + stage.status" aria-hidden="true">
                 <span class="material-symbols-rounded">{{ iconForStatus(stage.status) }}</span>
@@ -61,11 +69,13 @@
               @if (stage.timestamp) {
                 <span class="gh-meta-time">{{ stage.timestamp }}</span>
               }
-              @if (stage.shortHash) {
-                <code class="gh-meta-hash">#{{ stage.sequencia }} · {{ stage.shortHash }}</code>
+              @for (elo of stage.relatedElos; track elo.sequencia) {
+                <code class="gh-meta-hash" [attr.data-testid]="'stage-hash-' + elo.sequencia">
+                  #{{ elo.sequencia }} · {{ elo.shortHash }}
+                </code>
               }
             </footer>
-          </div>
+          </button>
 
           @if (!isLast) {
             <div class="gh-connector" aria-hidden="true">

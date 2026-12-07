@@ -1,16 +1,14 @@
-<!-- 1. Header Global Componentizado (Tier 2 oculto para maximizar espaço das ferramentas) -->
+<!-- 1. Header Global Componentizado -->
 <app-page-header
-  breadcrumbRoot="Alçadas & Tetos"
+  breadcrumbRoot="Fluxos & Auditoria"
   breadcrumbRootRoute="/alcadas/minhas-alcadas"
-  breadcrumbCurrent="Editor de Fluxo"
-  searchPlaceholder="Buscar nós no fluxo..."
+  [breadcrumbCurrent]="currentRuleTitle() || 'Fluxo'"
   [showTier2]="false"
 >
 </app-page-header>
 
-<!-- 2. Barra de Metadados e Edição Rápida do Fluxo -->
-<div class="flow-meta-toolbar" role="toolbar" aria-label="Edição e Metadados do Fluxo">
-  <!-- Linha 1: Voltar + Título + Código à esquerda; Modo + Configurações + Salvar à direita -->
+<!-- 2. Barra Enxuta do Fluxo -->
+<div class="flow-meta-toolbar" role="toolbar" aria-label="Navegação e Configuração do Fluxo">
   <div class="toolbar-row-top">
     <div class="toolbar-left-group">
       <button type="button" class="btn-header-outline btn-back-compact" (click)="goBack()" title="Voltar para Meus Fluxos">
@@ -18,22 +16,28 @@
         <span>Voltar</span>
       </button>
 
-      <div class="flow-title-edit-wrap">
-        <span class="material-symbols-rounded edit-flow-icon">edit_document</span>
-        <input
-          type="text"
-          class="flow-name-input"
-          [ngModel]="currentRuleTitle()"
-          (ngModelChange)="currentRuleTitle.set($event)"
-          placeholder="Digite o nome do fluxo..."
-          title="Clique para editar o nome do fluxo"
-        />
-      </div>
+      @if (activeView() === 'editor' && editorMode() === 'simple') {
+        <div class="flow-title-edit-wrap">
+          <span class="material-symbols-rounded edit-flow-icon">edit_document</span>
+          <input
+            type="text"
+            class="flow-name-input"
+            [ngModel]="currentRuleTitle()"
+            (ngModelChange)="currentRuleTitle.set($event)"
+            placeholder="Digite o nome do fluxo..."
+            title="Clique para editar o nome do fluxo"
+          />
+        </div>
+      } @else {
+        <h1 class="flow-readonly-title" style="margin: 0; font-size: 1rem; font-weight: 700; color: #0f172a;">
+          {{ currentRuleTitle() }}
+        </h1>
+      }
       <span class="flow-code-chip">#{{ currentRuleId() || 'FLX-104' }}</span>
     </div>
 
     <div class="flow-actions-wrap">
-      <div class="editor-mode-switch" role="tablist" aria-label="Modo de edição do fluxo">
+      <div class="editor-mode-switch" role="tablist" aria-label="Modo de visualização do fluxo">
         <button
           type="button"
           role="tab"
@@ -52,127 +56,89 @@
           [attr.aria-selected]="activeView() === 'editor' && editorMode() === 'simple'"
           (click)="switchEditorMode('simple')"
         >
-          Formulário
-        </button>
-        <button
-          type="button"
-          role="tab"
-          data-testid="btn-mode-requests"
-          [class.active]="activeView() === 'requests'"
-          [attr.aria-selected]="activeView() === 'requests'"
-          (click)="openRequestsView()"
-        >
-          Pedidos ({{ flowRequestsStats().total }})
+          Configurar
         </button>
       </div>
 
-      <div class="settings-dropdown-wrap">
+      @if (activeView() === 'editor' && editorMode() === 'simple') {
         <button
           type="button"
-          class="btn-header-outline"
-          data-testid="btn-flow-settings"
-          [attr.aria-expanded]="isSettingsMenuOpen()"
-          (click)="toggleSettingsMenu($event)"
-          title="Configurações do fluxo"
+          class="btn-header-primary"
+          [disabled]="!!activeConflict() || isSaving()"
+          (click)="saveWorkflow()"
         >
-          <span class="material-symbols-rounded">settings</span>
-          <span>Configurações</span>
-          <span class="material-symbols-rounded">expand_more</span>
+          <span class="material-symbols-rounded">save</span>
+          <span>{{ isSaving() ? 'Salvando...' : 'Salvar' }}</span>
         </button>
-
-        @if (isSettingsMenuOpen()) {
-          <div class="settings-dropdown-menu" role="menu">
-            <button
-              type="button"
-              class="settings-menu-item"
-              role="menuitem"
-              (click)="toggleLibrary(); closeSettingsMenu()"
-            >
-              <span class="material-symbols-rounded">rule</span>
-              <span>{{ isLibraryExpanded() ? 'Ocultar regras' : 'Ver regras' }} ({{ ruleTemplates().length }})</span>
-            </button>
-            @if (currentRuleId()) {
-              <hr class="settings-menu-divider" />
-              <button
-                type="button"
-                class="settings-menu-item danger"
-                role="menuitem"
-                (click)="deleteWorkflow(); closeSettingsMenu()"
-              >
-                <span class="material-symbols-rounded">delete</span>
-                <span>Excluir fluxo</span>
-              </button>
-            }
-          </div>
-        }
-      </div>
-
-      <button
-        type="button"
-        class="btn-header-primary"
-        [disabled]="!!activeConflict() || isSaving()"
-        (click)="saveWorkflow()"
-      >
-        <span class="material-symbols-rounded">save</span>
-        <span>{{ isSaving() ? 'Salvando...' : 'Salvar' }}</span>
-      </button>
+      }
     </div>
   </div>
 
-  <!-- Linha 2: grade de 4 campos (Departamento, Categoria, Status e Teto calculado) -->
-  <div class="toolbar-row-fields" data-testid="flow-meta-grid">
-    <div class="meta-field">
-      <label for="flowDeptSelect" class="meta-field-label">Departamento</label>
-      <select
-        id="flowDeptSelect"
-        class="meta-select"
-        [ngModel]="flowDepartment()"
-        (ngModelChange)="onDepartmentChange($event)"
-      >
-        <option [value]="DEPARTAMENTO_TODOS">Todos os departamentos</option>
-        @for (dept of availableDepartments(); track dept) {
-          <option [value]="dept">{{ dept }}</option>
-        }
-      </select>
-    </div>
+  <!-- Grade de configuração aparece apenas na aba Configurar; na visualização, mostra chips compactos -->
+  @if (activeView() === 'editor' && editorMode() === 'simple') {
+    <div class="toolbar-row-fields" data-testid="flow-meta-grid">
+      <div class="meta-field">
+        <label for="flowDeptSelect" class="meta-field-label">Departamento</label>
+        <select
+          id="flowDeptSelect"
+          class="meta-select"
+          [ngModel]="flowDepartment()"
+          (ngModelChange)="onDepartmentChange($event)"
+        >
+          <option [value]="DEPARTAMENTO_TODOS">Todos os departamentos</option>
+          @for (dept of availableDepartments(); track dept) {
+            <option [value]="dept">{{ dept }}</option>
+          }
+        </select>
+      </div>
 
-    <div class="meta-field">
-      <label for="flowCatSelect" class="meta-field-label">Categoria</label>
-      <select
-        id="flowCatSelect"
-        class="meta-select"
-        [ngModel]="flowCategory()"
-        (ngModelChange)="onCategoryChange($event)"
-      >
-        @for (cat of categoriesList; track cat.id) {
-          <option [value]="cat.id">{{ cat.label }}</option>
-        }
-      </select>
-    </div>
+      <div class="meta-field">
+        <label for="flowCatSelect" class="meta-field-label">Categoria</label>
+        <select
+          id="flowCatSelect"
+          class="meta-select"
+          [ngModel]="flowCategory()"
+          (ngModelChange)="onCategoryChange($event)"
+        >
+          @for (cat of categoriesList; track cat.id) {
+            <option [value]="cat.id">{{ cat.label }}</option>
+          }
+        </select>
+      </div>
 
-    <div class="meta-field">
-      <label for="flowStatusSelect" class="meta-field-label">Status</label>
-      <select
-        id="flowStatusSelect"
-        class="meta-select status-select"
-        [class.is-active]="flowStatus() === 'ATIVO'"
-        [class.is-draft]="flowStatus() === 'RASCUNHO'"
-        [ngModel]="flowStatus()"
-        (ngModelChange)="flowStatus.set($event)"
-      >
-        <option value="ATIVO">● Ativo</option>
-        <option value="RASCUNHO">● Rascunho</option>
-        <option value="HOMOLOGACAO">● Homologação</option>
-      </select>
-    </div>
+      <div class="meta-field">
+        <label for="flowStatusSelect" class="meta-field-label">Status</label>
+        <select
+          id="flowStatusSelect"
+          class="meta-select status-select"
+          [class.is-active]="flowStatus() === 'ATIVO'"
+          [class.is-draft]="flowStatus() === 'RASCUNHO'"
+          [ngModel]="flowStatus()"
+          (ngModelChange)="flowStatus.set($event)"
+        >
+          <option value="ATIVO">● Ativo</option>
+          <option value="RASCUNHO">● Rascunho</option>
+          <option value="HOMOLOGACAO">● Homologação</option>
+        </select>
+      </div>
 
-    <div class="meta-field">
-      <span class="meta-field-label">Teto calculado</span>
-      <div class="meta-readonly-value" data-testid="flow-calculated-ceiling">
-        {{ calculatedCeiling() > 0 ? formatCurrency(calculatedCeiling()) : 'Sem teto fixo' }}
+      <div class="meta-field">
+        <span class="meta-field-label">Teto calculado</span>
+        <div class="meta-readonly-value" data-testid="flow-calculated-ceiling">
+          {{ calculatedCeiling() > 0 ? formatCurrency(calculatedCeiling()) : 'Sem teto fixo' }}
+        </div>
       </div>
     </div>
-  </div>
+  } @else {
+    <div class="flow-compact-summary" style="display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; padding-top: 0.35rem; font-size: 0.78rem; color: #475569;">
+      <span class="flow-code-chip">{{ flowDepartmentLabel() }}</span>
+      <span class="flow-code-chip">{{ flowCategoryLabel() }}</span>
+      <span class="flow-code-chip">{{ flowStatus() === 'ATIVO' ? '● Ativo' : flowStatus() === 'HOMOLOGACAO' ? '● Homologação' : '● Rascunho' }}</span>
+      <span class="flow-code-chip" data-testid="flow-calculated-ceiling">
+        Teto: {{ calculatedCeiling() > 0 ? formatCurrency(calculatedCeiling()) : 'Sem teto fixo' }}
+      </span>
+    </div>
+  }
 
   @if (activeConflict(); as conflict) {
     <div class="toolbar-conflict-banner" role="alert">
@@ -477,6 +443,20 @@
             </div>
           </div>
         </section>
+
+        @if (currentRuleId()) {
+          <div style="display: flex; justify-content: flex-end; margin-top: 0.75rem;">
+            <button
+              type="button"
+              class="btn-header-outline"
+              style="color: #dc2626; border-color: #fecaca;"
+              (click)="deleteWorkflow()"
+            >
+              <span class="material-symbols-rounded">delete</span>
+              <span>Excluir fluxo</span>
+            </button>
+          </div>
+        }
       </div>
     </main>
   } @else {
@@ -541,13 +521,15 @@
           </div>
         </aside>
 
-        <!-- Coluna Direita: Pipeline Estático Estilo GitHub Actions + Trilha SHA-256 -->
+        <!-- Coluna Direita: Pipeline Estático Estilo GitHub Actions + Trilha SHA-256 Relacional -->
         <section class="actions-detail-pane">
           <app-workflow-actions-pipeline
             [nodes]="workflowNodes()"
             [request]="selectedAuditRequest()"
             [elos]="selectedAuditTrail()"
             [flowTitle]="currentRuleTitle()"
+            [selectedStageId]="selectedPipelineStageId()"
+            (stageSelect)="onPipelineStageSelect($event)"
           />
 
           @if (selectedAuditRequest(); as req) {
@@ -555,7 +537,13 @@
               <div class="actions-trail-header">
                 <div>
                   <h3>Trilha de Auditoria SHA-256 · {{ req.codigo }}</h3>
-                  <p>Registro criptográfico imutável das decisões deste pedido</p>
+                  <p>
+                    @if (highlightedAuditSeqs().length > 0) {
+                      Exibindo vínculo com a etapa selecionada ({{ highlightedAuditSeqs().length }} elo) — clique na etapa novamente para limpar
+                    } @else {
+                      Clique em qualquer etapa acima para destacar os elos SHA-256 correspondentes
+                    }
+                  </p>
                 </div>
                 <div class="actions-trail-buttons">
                   <button
@@ -568,9 +556,13 @@
                     <span class="material-symbols-rounded">verified_user</span>
                     <span>{{ verifyingAuditTrail() ? 'Verificando…' : 'Verificar integridade' }}</span>
                   </button>
-                  <button type="button" class="btn-header-outline" (click)="openRequestDetail(req)">
-                    <span class="material-symbols-rounded">open_in_new</span>
-                    <span>Abrir pedido</span>
+                  <button type="button" class="btn-header-outline" (click)="exportSelectedAuditTrail('json')">
+                    <span class="material-symbols-rounded">data_object</span>
+                    <span>JSON</span>
+                  </button>
+                  <button type="button" class="btn-header-outline" (click)="exportSelectedAuditTrail('csv')">
+                    <span class="material-symbols-rounded">table_view</span>
+                    <span>CSV</span>
                   </button>
                 </div>
               </div>
@@ -585,7 +577,14 @@
               @if (loadingAuditTrail()) {
                 <div class="runs-empty">Carregando trilha criptográfica…</div>
               } @else {
-                <app-audit-trail-graph [elos]="selectedAuditTrail()" mode="full" [showHeader]="false" />
+                <app-audit-trail-graph
+                  [elos]="selectedAuditTrail()"
+                  [highlightedSeqs]="highlightedAuditSeqs()"
+                  [stageLabelBySeq]="stageLabelBySeq()"
+                  (seqSelect)="onTrailSeqSelect($event)"
+                  mode="full"
+                  [showHeader]="false"
+                />
               }
             </div>
           }

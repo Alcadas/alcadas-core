@@ -171,13 +171,32 @@ describe('WorkflowActionsPipelineComponent (estilo GitHub Actions)', () => {
     expect(terminal?.status).toBe('rejected');
   });
 
-  it('marca etapa em execução (running) quando PENDENTE', () => {
+  it('marca etapa em execução (running) quando PENDENTE e vincula assinatura parcial 1/2 pelo hash', () => {
     const stages = montarEtapasPipelineActions(
       nodes,
-      baseReq({ status: 'PENDENTE', etapaAtual: 1 }),
-      elosBase,
+      baseReq({
+        status: 'PENDENTE',
+        etapaAtual: 1,
+        quorumFluxo: 'DUPLO',
+        aprovacoesEtapaAtual: ['gerente-1'],
+      }),
+      [
+        ...elosBase,
+        {
+          sequencia: 2,
+          hashAnterior: 'abc1234deadbeef',
+          hashAtual: '777bbbb88889999',
+          tipoEvento: 'APROVACAO',
+          authorId: 'Gerente Startop',
+          timestampUtc: '2026-12-03T11:30:00.000Z',
+          payload: {},
+        },
+      ],
     );
-    expect(stages.find((s) => s.id === 'stage-app-1')?.status).toBe('running');
+    const app1 = stages.find((s) => s.id === 'stage-app-1');
+    expect(app1?.status).toBe('running');
+    expect(app1?.relatedSeqs).toEqual([2]);
+    expect(app1?.relatedElos[0]?.shortHash).toBe('777bbbb');
     expect(stages.find((s) => s.id === 'stage-app-2')?.status).toBe('pending');
   });
 });
