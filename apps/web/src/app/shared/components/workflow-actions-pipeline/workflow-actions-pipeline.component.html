@@ -1,0 +1,80 @@
+<section class="gh-actions-shell" data-testid="workflow-actions-pipeline">
+  <header class="gh-actions-header">
+    <div class="gh-header-left">
+      <span class="gh-status-dot" [class]="'status-' + overallBadge().kind">
+        <span class="material-symbols-rounded">{{ iconForStatus(overallBadge().kind) }}</span>
+      </span>
+      <div>
+        <h3 class="gh-title">
+          @if (request(); as req) {
+            {{ req.codigo }} · {{ req.titulo }}
+          } @else {
+            {{ flowTitle() }}
+          }
+        </h3>
+        <p class="gh-subtitle">
+          @if (request(); as req) {
+            {{ req.solicitante.nome }} · {{ req.valor | currency: 'BRL' }} · {{ req.categoriaLabel }}
+          } @else {
+            Pipeline estático (somente visualização) — selecione uma solicitação para ver aprovado/reprovado por etapa
+          }
+        </p>
+      </div>
+    </div>
+
+    <span
+      class="gh-overall-pill"
+      [class]="'pill-' + overallBadge().kind"
+      data-testid="pipeline-overall-badge"
+    >
+      {{ overallBadge().label }}
+    </span>
+  </header>
+
+  <div class="gh-pipeline-scroll">
+    <ol class="gh-pipeline-track" aria-label="Etapas do fluxo de aprovação">
+      @for (stage of stages(); track stage.id; let isLast = $last) {
+        <li
+          class="gh-stage-item"
+          [attr.data-testid]="'pipeline-stage-' + stage.id"
+          [class]="'is-' + stage.status"
+        >
+          <div class="gh-stage-card">
+            <div class="gh-stage-top">
+              <span class="gh-stage-icon" [class]="'icon-' + stage.status" aria-hidden="true">
+                <span class="material-symbols-rounded">{{ iconForStatus(stage.status) }}</span>
+              </span>
+              <span class="gh-stage-title">{{ stage.title }}</span>
+              <span class="gh-stage-badge" [class]="'badge-' + stage.status">
+                {{ stage.statusLabel }}
+              </span>
+            </div>
+
+            <p class="gh-stage-sub">{{ stage.subtitle }}</p>
+
+            @if (stage.detailNote) {
+              <p class="gh-stage-note">{{ stage.detailNote }}</p>
+            }
+
+            <footer class="gh-stage-meta">
+              <span class="gh-meta-role">{{ stage.actorName || stage.roleLabel }}</span>
+              @if (stage.timestamp) {
+                <span class="gh-meta-time">{{ stage.timestamp }}</span>
+              }
+              @if (stage.shortHash) {
+                <code class="gh-meta-hash">#{{ stage.sequencia }} · {{ stage.shortHash }}</code>
+              }
+            </footer>
+          </div>
+
+          @if (!isLast) {
+            <div class="gh-connector" aria-hidden="true">
+              <span class="gh-connector-line" [class]="'line-' + stage.status"></span>
+              <span class="gh-connector-dot"></span>
+            </div>
+          }
+        </li>
+      }
+    </ol>
+  </div>
+</section>

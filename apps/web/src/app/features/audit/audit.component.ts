@@ -7,6 +7,9 @@ import { rotuloDoPapel } from '../../core/auth/roles';
 import { mensagemDeErroDaApi } from '../../core/http/api-error';
 import { PageHeaderComponent } from '../../shared/components/page-header/page-header.component';
 import { AuditTrailGraphComponent } from '../../shared/components/audit-trail-graph/audit-trail-graph.component';
+import { WorkflowActionsPipelineComponent } from '../../shared/components/workflow-actions-pipeline/workflow-actions-pipeline.component';
+import { LimitsService } from '../limits/services/limits.service';
+import { WorkflowNode } from '../limits/limits.models';
 import { RequestItem } from '../requests/requests.models';
 import { RequestsService } from '../requests/services/requests.service';
 
@@ -21,7 +24,13 @@ export interface VerificacaoUiResultado {
 @Component({
   selector: 'app-audit',
   standalone: true,
-  imports: [CommonModule, FormsModule, PageHeaderComponent, AuditTrailGraphComponent],
+  imports: [
+    CommonModule,
+    FormsModule,
+    PageHeaderComponent,
+    AuditTrailGraphComponent,
+    WorkflowActionsPipelineComponent,
+  ],
   template: `
     <app-page-header
       breadcrumbRoot="Início"
@@ -165,6 +174,13 @@ export interface VerificacaoUiResultado {
             } @else if (trailBlocks().length === 0) {
               <div class="pane-state">Nenhum elo registrado para esta solicitação.</div>
             } @else {
+              <app-workflow-actions-pipeline
+                [nodes]="selectedRequestFlowNodes()"
+                [request]="req"
+                [elos]="trailBlocks()"
+                [flowTitle]="req.fluxoNome || 'Esteira de Aprovação'"
+              />
+
               <app-audit-trail-graph
                 [elos]="trailBlocks()"
                 title="Histórico Criptográfico (SHA-256)"
@@ -430,6 +446,7 @@ export interface VerificacaoUiResultado {
 })
 export class AuditComponent {
   protected readonly requestsService = inject(RequestsService);
+  private readonly limitsService = inject(LimitsService, { optional: true });
   private readonly route = inject(ActivatedRoute);
 
   readonly searchQuery = signal('');
@@ -458,6 +475,12 @@ export class AuditComponent {
     const id = this.selectedId();
     if (!id) return null;
     return this.requestsService.requests().find((r) => r.id === id) ?? null;
+  });
+
+  readonly selectedRequestFlowNodes = computed<WorkflowNode[]>(() => {
+    const req = this.selectedRequest();
+    if (!req?.fluxoId) return [];
+    return this.limitsService?.getRuleById(req.fluxoId)?.nodes ?? [];
   });
 
   constructor() {

@@ -65,16 +65,15 @@ describe('LimitsComponent', () => {
     expect(component.flowDepartment()).toBe('Operações & Logística');
   });
 
-  it('inicia no Modo Fluxograma (advanced) e alterna para Formulário (simple) com simulador ao vivo', () => {
+  it('inicia no Modo Fluxo & Auditoria estático (sem edição interativa de nós) e alterna para Formulário com simulador ao vivo', () => {
     const el: HTMLElement = fixture.nativeElement;
     expect(component.editorMode()).toBe('advanced');
-    component.isLibraryExpanded.set(true);
     fixture.detectChanges();
 
-    expect(el.querySelector('[data-testid="rules-only-library"]')).not.toBeNull();
-    expect(el.querySelector('[data-testid="flow-vertical-column"]')).not.toBeNull();
-    expect(el.textContent).not.toContain('Modelos Prontos');
-    expect(component.filteredTemplates().length).toBeGreaterThan(0);
+    expect(el.querySelector('[data-testid="flow-actions-audit-view"]')).not.toBeNull();
+    expect(el.querySelector('[data-testid="workflow-actions-pipeline"]')).not.toBeNull();
+    expect(el.querySelector('[data-testid="rules-only-library"]')).toBeNull();
+    expect(el.querySelector('.btn-insert-rule')).toBeNull();
 
     // Alterna para Formulário (simple) e verifica simulador ao vivo
     component.switchEditorMode('simple');
