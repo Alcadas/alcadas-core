@@ -109,6 +109,21 @@
           </select>
         </div>
 
+        <button
+          type="button"
+          class="btn-header-outline"
+          data-testid="approvals-filter-sla-critical"
+          [attr.aria-pressed]="onlySlaCritical()"
+          [style.borderColor]="onlySlaCritical() ? '#dc2626' : null"
+          [style.color]="onlySlaCritical() ? '#b91c1c' : null"
+          [style.backgroundColor]="onlySlaCritical() ? '#fef2f2' : null"
+          (click)="toggleSlaCriticalFilter()"
+          title="Filtrar pedidos pendentes com SLA vencido ou vencendo em menos de 4 horas"
+        >
+          <span class="material-symbols-rounded">schedule</span>
+          <span>SLA crítico ({{ slaCriticalCount() }})</span>
+        </button>
+
         @if (hasActiveFilters()) {
           <button
             type="button"

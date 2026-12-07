@@ -1,4 +1,4 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, effect, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -14,7 +14,7 @@ import {
   normalizarCategoriaFluxo,
   rotuloPapelAprovador,
 } from '@alcadas-core/models';
-import { LimitRuleStatus, RuleTemplateItem, WorkflowNode } from './limits.models';
+import { LimitRuleItem, LimitRuleStatus, RuleTemplateItem, WorkflowNode } from './limits.models';
 import {
   buildWorkflowNodesFromFaixas,
   calculateCeilingFromNodes,
@@ -173,6 +173,9 @@ export class LimitsComponent {
   readonly flowStatus = signal<'ATIVO' | 'RASCUNHO' | 'HOMOLOGACAO'>('ATIVO');
   readonly flowThreshold = signal<number>(150000);
   readonly flowVersion = signal<string>('v2.4');
+  readonly isSaving = signal<boolean>(false);
+  private hasUserEdited = false;
+  private lastHydratedSignature: string | null = null;
 
   readonly DEPARTAMENTO_TODOS = DEPARTAMENTO_TODOS;
   readonly approverRoles = PAPEIS_APROVADOR_REGRA;
@@ -429,7 +432,12 @@ export class LimitsComponent {
 
   // Adiciona novo nó no fluxo baseado num modelo da esquerda
   addNode(template: RuleTemplateItem): void {
+    this.hasUserEdited = true;
     const newId = `node-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    const regraCatalogoId =
+      template.category === 'CUSTOM' || template.id
+        ? template.id || template.title
+        : undefined;
     const newNode: WorkflowNode = {
       id: newId,
       type: template.type,
@@ -439,7 +447,10 @@ export class LimitsComponent {
       tagColor: template.badgeColor,
       icon: template.icon,
       isNew: true, // Borda dashed e indicação clara de nova regra em criação
-      config: { ...template.defaultConfig },
+      config: {
+        ...template.defaultConfig,
+        ...(regraCatalogoId ? { regraCatalogoId } : {}),
+      },
     };
 
     const insertIdx = this.pendingInsertIndex();
@@ -548,53 +559,85 @@ export class LimitsComponent {
     if (this.route.snapshot.queryParamMap?.get('aba') === 'pedidos') {
       this.activeView.set('requests');
     }
+    this.limitsService.loadFromBackend();
     const id = this.route.snapshot.paramMap.get('id');
     if (id) {
       this.currentRuleId.set(id);
       const rule = this.limitsService.getRuleById(id);
       if (rule) {
-        this.currentRuleTitle.set(rule.title);
-        const permitidos = this.availableDepartments();
-        if (ehDepartamentoTodos(rule.department)) {
-          this.flowDepartment.set(DEPARTAMENTO_TODOS);
-        } else if (rule.department && permitidos.includes(rule.department)) {
-          this.flowDepartment.set(rule.department);
-        } else {
-          this.flowDepartment.set(permitidos[0] ?? DEPARTAMENTO_TODOS);
-        }
-        const categoriaDoFluxo = normalizarCategoriaFluxo(rule.category);
-        if (categoriaDoFluxo) this.flowCategory.set(categoriaDoFluxo);
-        if (rule.status) {
-          this.flowStatus.set(
-            rule.status === 'ACTIVE'
-              ? 'ATIVO'
-              : rule.status === 'COMPLETED'
-                ? 'HOMOLOGACAO'
-                : 'RASCUNHO',
-          );
-        }
-        if (rule.ceilingAmount) this.flowThreshold.set(rule.ceilingAmount);
-
-        if (rule.nodes && rule.nodes.length > 0) {
-          this.workflowNodes.set(rule.nodes);
-        } else if (rule.faixas && rule.faixas.length > 0) {
-          const generated = buildWorkflowNodesFromFaixas(rule.faixas, {
-            ruleTitle: rule.title,
-            costCenter: rule.locationOrCenter || rule.department,
-            quorum: rule.quorumLabel,
-            slaHours: rule.slaHours,
-            category: rule.category,
-          });
-          this.workflowNodes.set(generated);
-        }
+        this.hydrateFromRule(rule);
       } else {
         this.currentRuleTitle.set(`Alçada #${id}`);
       }
     }
 
+    effect(() => {
+      const ruleId = this.currentRuleId();
+      const rules = this.limitsService.allRules();
+      if (!ruleId || this.hasUserEdited) return;
+      const latest = rules.find((r) => r.id === ruleId);
+      if (!latest) return;
+      const signature = this.buildRuleSignature(latest);
+      if (signature !== this.lastHydratedSignature) {
+        this.hydrateFromRule(latest);
+      }
+    });
+
     setTimeout(() => {
       this.isLoading.set(false);
     }, 300);
+    this.syncSimpleStateFromNodes();
+  }
+
+  private buildRuleSignature(rule: LimitRuleItem): string {
+    return JSON.stringify({
+      title: rule.title,
+      department: rule.department,
+      category: rule.category,
+      status: rule.status,
+      ceilingAmount: rule.ceilingAmount,
+      nodesCount: rule.nodes?.length ?? 0,
+      triggerCat: rule.nodes?.find((n) => n.type === 'TRIGGER')?.config?.category ?? null,
+    });
+  }
+
+  private hydrateFromRule(rule: LimitRuleItem): void {
+    this.lastHydratedSignature = this.buildRuleSignature(rule);
+    this.currentRuleTitle.set(rule.title);
+    const permitidos = this.availableDepartments();
+    if (ehDepartamentoTodos(rule.department)) {
+      this.flowDepartment.set(DEPARTAMENTO_TODOS);
+    } else if (rule.department && permitidos.includes(rule.department)) {
+      this.flowDepartment.set(rule.department);
+    } else {
+      this.flowDepartment.set(permitidos[0] ?? DEPARTAMENTO_TODOS);
+    }
+    const categoriaDoFluxo = normalizarCategoriaFluxo(rule.category);
+    if (categoriaDoFluxo) this.flowCategory.set(categoriaDoFluxo);
+    if (rule.status) {
+      this.flowStatus.set(
+        rule.status === 'ACTIVE'
+          ? 'ATIVO'
+          : rule.status === 'COMPLETED'
+            ? 'HOMOLOGACAO'
+            : 'RASCUNHO',
+      );
+    }
+    if (rule.ceilingAmount) this.flowThreshold.set(rule.ceilingAmount);
+
+    if (rule.nodes && rule.nodes.length > 0) {
+      this.workflowNodes.set(rule.nodes);
+    } else if (rule.faixas && rule.faixas.length > 0) {
+      const generated = buildWorkflowNodesFromFaixas(rule.faixas, {
+        ruleTitle: rule.title,
+        costCenter: rule.locationOrCenter || rule.department,
+        quorum: rule.quorumLabel,
+        slaHours: rule.slaHours,
+        category: rule.category,
+      });
+      this.workflowNodes.set(generated);
+    }
+    this.syncTriggerNodeWithMeta();
     this.syncSimpleStateFromNodes();
   }
 
@@ -639,9 +682,21 @@ export class LimitsComponent {
   }
 
   private rebuildNodesFromSimpleState(): void {
+    this.hasUserEdited = true;
     const depto = ehDepartamentoTodos(this.flowDepartment())
       ? 'Todos os Departamentos'
       : this.flowDepartment();
+
+    // Preserva vínculos regraCatalogoId por tipo de nó antes de regenerar as faixas
+    const vinculosPorTipo = new Map<string, string[]>();
+    for (const node of this.workflowNodes()) {
+      const refId = node.config?.regraCatalogoId;
+      if (!refId) continue;
+      const lista = vinculosPorTipo.get(node.type) ?? [];
+      lista.push(refId);
+      vinculosPorTipo.set(node.type, lista);
+    }
+
     const generated = construirNosDeFaixas(this.simpleFaixas(), {
       ruleTitle: this.currentRuleTitle().trim() || 'Fluxo de Alçadas',
       costCenter: depto,
@@ -649,9 +704,42 @@ export class LimitsComponent {
       quorum: this.simpleDuplaAprovacao() ? 'DUPLO' : 'UNICO',
       slaHours: this.simpleSlaHours(),
       includeRiskCheck: this.simpleAntiFracionamento(),
+    }).map((node) => {
+      const fila = vinculosPorTipo.get(node.type);
+      const refId = fila && fila.length > 0 ? fila.shift() : undefined;
+      if (!refId) return node;
+      return {
+        ...node,
+        config: {
+          ...node.config,
+          regraCatalogoId: refId,
+        },
+      };
     });
     this.workflowNodes.set(generated);
     this.flowThreshold.set(calculateCeilingFromNodes(generated));
+  }
+
+  readonly linkedCatalogRule = computed<RuleTemplateItem | null>(() => {
+    const refId = this.selectedNode()?.config?.regraCatalogoId;
+    if (!refId) return null;
+    return (
+      this.ruleTemplates().find((r) => r.id === refId || r.title === refId) ?? null
+    );
+  });
+
+  unlinkSelectedNodeFromCatalog(): void {
+    const node = this.selectedNode();
+    if (!node?.config?.regraCatalogoId) return;
+    this.hasUserEdited = true;
+    this.workflowNodes.update((nodes) =>
+      nodes.map((n) => {
+        if (n.id !== node.id) return n;
+        const nextConfig = { ...n.config };
+        delete nextConfig.regraCatalogoId;
+        return { ...n, config: nextConfig };
+      }),
+    );
   }
 
   updateSimpleFaixa(index: number, patch: Partial<FaixaRegraAlcada>): void {
@@ -746,8 +834,50 @@ export class LimitsComponent {
     }
   }
 
+  onCategoryChange(categoria: string): void {
+    this.hasUserEdited = true;
+    const normalizada = normalizarCategoriaFluxo(categoria) ?? categoria;
+    this.flowCategory.set(normalizada);
+    this.syncTriggerNodeWithMeta();
+  }
+
+  onDepartmentChange(departamento: string): void {
+    this.hasUserEdited = true;
+    this.flowDepartment.set(departamento);
+    this.syncTriggerNodeWithMeta();
+  }
+
+  private syncTriggerNodeWithMeta(): void {
+    const categoriaId = normalizarCategoriaFluxo(this.flowCategory()) ?? this.flowCategory();
+    const categoriaLabel =
+      this.categoriesList.find((c) => c.id === categoriaId)?.label ?? categoriaId;
+    const deptoLabel = ehDepartamentoTodos(this.flowDepartment())
+      ? 'Todos os Departamentos'
+      : this.flowDepartment();
+
+    this.workflowNodes.update((nodes) =>
+      nodes.map((node) => {
+        if (node.type !== 'TRIGGER') return node;
+        const ehTituloAutomatico =
+          /^(nova solicita[çc][aã]o|solicita[çc][aã]o de)/i.test(node.title.trim());
+        return {
+          ...node,
+          ...(ehTituloAutomatico ? { title: `Nova Solicitação de ${categoriaLabel}` } : {}),
+          subtitle: `Categoria ${categoriaLabel} · ${deptoLabel}`,
+          config: {
+            ...node.config,
+            category: categoriaId,
+            costCenter: deptoLabel,
+          },
+        };
+      }),
+    );
+  }
+
   saveWorkflow(): void {
+    if (this.isSaving()) return;
     this.saveErrorMessage.set(null);
+    this.saveSuccessMessage.set(null);
 
     const conflict = this.activeConflict();
     if (conflict) {
@@ -757,6 +887,7 @@ export class LimitsComponent {
       return;
     }
 
+    this.syncTriggerNodeWithMeta();
     this.workflowNodes.update((nodes) => nodes.map((n) => ({ ...n, isNew: false })));
 
     const ruleId = this.currentRuleId() || `ALC-${Math.floor(1000 + Math.random() * 9000)}`;
@@ -770,20 +901,40 @@ export class LimitsComponent {
           : 'DRAFT';
 
     const ceiling = calculateCeilingFromNodes(this.workflowNodes());
+    const categoriaNormalizada =
+      normalizarCategoriaFluxo(this.flowCategory()) ?? this.flowCategory();
 
-    this.limitsService.saveWorkflow(ruleId, {
-      title: this.currentRuleTitle().trim() || 'Fluxo de Alçadas',
-      department: this.flowDepartment(),
-      company: UNIDADE_GLOBAL,
-      category: this.flowCategory(),
-      status: statusVal,
-      ceilingAmount: ceiling || this.flowThreshold(),
-      nodes: this.workflowNodes(),
-    });
-
-    this.saveSuccessMessage.set('Workflow de alçadas salvo e versionado com sucesso no Firestore!');
-    setTimeout(() => {
-      this.saveSuccessMessage.set(null);
-    }, 3500);
+    this.isSaving.set(true);
+    this.limitsService
+      .saveWorkflowWithFeedback(ruleId, {
+        title: this.currentRuleTitle().trim() || 'Fluxo de Alçadas',
+        department: this.flowDepartment(),
+        company: UNIDADE_GLOBAL,
+        category: categoriaNormalizada,
+        status: statusVal,
+        ceilingAmount: ceiling || this.flowThreshold(),
+        nodes: this.workflowNodes(),
+      })
+      .subscribe({
+        next: (saved) => {
+          this.isSaving.set(false);
+          this.hasUserEdited = false;
+          this.lastHydratedSignature = this.buildRuleSignature(saved);
+          this.saveSuccessMessage.set(
+            'Workflow de alçadas salvo e versionado com sucesso no Firestore!',
+          );
+          setTimeout(() => {
+            this.saveSuccessMessage.set(null);
+          }, 3500);
+        },
+        error: (err: unknown) => {
+          this.isSaving.set(false);
+          const msg =
+            err instanceof Error && err.message
+              ? err.message
+              : 'Não foi possível salvar o fluxo no servidor.';
+          this.saveErrorMessage.set(msg);
+        },
+      });
   }
 }

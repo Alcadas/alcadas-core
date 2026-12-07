@@ -126,6 +126,12 @@ export class ApprovalsComponent implements OnInit, OnDestroy {
       .sort((a, b) => a.nome.localeCompare(b.nome));
   });
 
+  readonly onlySlaCritical = signal<boolean>(false);
+
+  readonly slaCriticalCount = computed(
+    () => this.approvalEligibleRequests().filter((r) => this.isSlaCritical(r)).length,
+  );
+
   readonly hasActiveFilters = computed(
     () =>
       Boolean(this.searchQuery().trim()) ||
@@ -133,8 +139,21 @@ export class ApprovalsComponent implements OnInit, OnDestroy {
       this.selectedCategory() !== 'TODAS' ||
       this.selectedCostCenter() !== 'TODOS' ||
       this.selectedFluxoId() !== 'TODOS' ||
+      this.onlySlaCritical() ||
       this.sortBy() !== 'recentes',
   );
+
+  isSlaCritical(req: RequestItem): boolean {
+    if (req.status !== 'PENDENTE' || !req.slaExpiraEm) return false;
+    const expiraMs = Date.parse(req.slaExpiraEm);
+    if (!Number.isFinite(expiraMs)) return false;
+    return expiraMs <= Date.now() + 4 * 3600_000;
+  }
+
+  toggleSlaCriticalFilter(): void {
+    this.onlySlaCritical.update((v) => !v);
+    this.currentPage.set(1);
+  }
 
   clearFilters(): void {
     this.searchQuery.set('');
@@ -143,6 +162,7 @@ export class ApprovalsComponent implements OnInit, OnDestroy {
     this.selectedCostCenter.set('TODOS');
     this.selectedFluxoId.set('TODOS');
     this.selectedPriority.set('TODAS');
+    this.onlySlaCritical.set(false);
     this.sortBy.set('recentes');
     this.currentPage.set(1);
   }
@@ -512,6 +532,11 @@ export class ApprovalsComponent implements OnInit, OnDestroy {
     // Filtro por Prioridade
     if (prio !== 'TODAS') {
       list = list.filter((r) => r.prioridade === prio);
+    }
+
+    // Filtro por SLA crítico (vencido ou vencendo em < 4h)
+    if (this.onlySlaCritical()) {
+      list = list.filter((r) => this.isSlaCritical(r));
     }
 
     // Filtro por Busca Textual

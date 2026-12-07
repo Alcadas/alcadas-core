@@ -252,15 +252,49 @@ export class RulesCatalogComponent {
 
     const original = this.editingOriginalTitle();
     if (original) {
-      this.limitsService.updateRuleTemplate(original, template);
+      const { updatedFlowsCount } = this.limitsService.updateRuleTemplate(original, template);
+      const msg =
+        updatedFlowsCount > 0
+          ? `Regra "${template.title}" atualizada e propagada automaticamente para ${updatedFlowsCount} fluxo(s).`
+          : `Regra "${template.title}" atualizada no catálogo.`;
+      this.saveFeedbackMessage.set(msg);
+      setTimeout(() => {
+        if (this.saveFeedbackMessage() === msg) {
+          this.saveFeedbackMessage.set(null);
+        }
+      }, 4500);
     } else {
       this.limitsService.addRuleTemplate(template);
     }
     this.closeModal();
   }
 
+  readonly deleteWarningMessage = signal<string | null>(null);
+  readonly saveFeedbackMessage = signal<string | null>(null);
+
+  flowsUsing(rule: RuleTemplateItem): Array<{ id: string; title: string; status: string }> {
+    return this.limitsService.getFlowsUsingRule(rule.title, rule.id);
+  }
+
+  openFlowInEditor(flowId: string): void {
+    this.router.navigate(['/alcadas/editor', flowId]);
+  }
+
   deleteRule(rule: RuleTemplateItem): void {
     if (rule.category !== 'CUSTOM') return;
+    const emUso = this.flowsUsingCount(rule);
+    if (emUso > 0) {
+      this.deleteWarningMessage.set(
+        `Não é possível excluir "${rule.title}": em uso em ${emUso} fluxo(s). Remova o vínculo nos fluxos antes de excluir.`,
+      );
+      setTimeout(() => {
+        if (this.deleteWarningMessage()?.includes(rule.title)) {
+          this.deleteWarningMessage.set(null);
+        }
+      }, 4500);
+      return;
+    }
+    this.deleteWarningMessage.set(null);
     this.limitsService.deleteRuleTemplate(rule.title);
   }
 }

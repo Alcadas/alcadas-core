@@ -220,6 +220,14 @@ export class SaasController {
       normalized = this.removerSenhas(normalized);
     }
 
+    // 0. Lê configuração anterior para detectar renomeação de departamentos e propagar para fluxos
+    const anterior = await this.firestore.getTenantDocument<SaasTenantPayload>(
+      tenantId,
+      'organization',
+      'config',
+    );
+    const departamentosAnteriores = anterior?.organization?.departments ?? [];
+
     // 1. Grava no registro global SaaS e no escopo isolado do próprio tenant no Firestore
     await this.firestore.setTenantDocument(
       PLATFORM_TENANT_ID,
@@ -250,6 +258,50 @@ export class SaasController {
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
       });
+    }
+
+    // 2b. Se algum departamento foi renomeado, propaga o novo nome para os fluxos vinculados
+    const renomeacoes = new Map<string, string>();
+    for (const novo of departments) {
+      const antigo = departamentosAnteriores.find((d) => d.id === novo.id);
+      const nomeAntigo = antigo?.name?.trim();
+      const nomeNovo = novo.name?.trim();
+      if (nomeAntigo && nomeNovo && nomeAntigo.toLowerCase() !== nomeNovo.toLowerCase()) {
+        renomeacoes.set(nomeAntigo.toLowerCase(), nomeNovo);
+      }
+    }
+    if (renomeacoes.size > 0) {
+      const workflows = await this.firestore.listTenantCollection<Record<string, unknown>>(
+        tenantId,
+        WORKFLOWS_COLLECTION,
+      );
+      for (const wf of workflows) {
+        const depAtual = typeof wf['department'] === 'string' ? wf['department'].trim() : '';
+        const novoNome = renomeacoes.get(depAtual.toLowerCase());
+        if (!novoNome) continue;
+        const wfId = String(wf['id'] || '');
+        if (!wfId) continue;
+        const nodes = Array.isArray(wf['nodes'])
+          ? (wf['nodes'] as Array<Record<string, unknown>>).map((n) => {
+              if (n?.['type'] !== 'TRIGGER') return n;
+              const cfg = (n['config'] as Record<string, unknown> | undefined) ?? {};
+              const subtitle =
+                typeof n['subtitle'] === 'string'
+                  ? n['subtitle'].replace(depAtual, novoNome)
+                  : n['subtitle'];
+              return {
+                ...n,
+                subtitle,
+                config: { ...cfg, costCenter: novoNome },
+              };
+            })
+          : wf['nodes'];
+        await this.firestore.setTenantDocument(tenantId, WORKFLOWS_COLLECTION, wfId, {
+          ...wf,
+          department: novoNome,
+          nodes,
+        });
+      }
     }
 
     // 3. Garante que o tenant tenha faixas de alçada N1, N2 e N3 no Firestore
@@ -454,6 +506,25 @@ export class SaasController {
     @Param('id') id: string,
   ): Promise<{ success: boolean; deletedId: string }> {
     const tenantId = user.tenantId || 'startop';
+    const workflows = await this.firestore.listTenantCollection<Record<string, unknown>>(
+      tenantId,
+      WORKFLOWS_COLLECTION,
+    );
+    const fluxosVinculados = workflows
+      .filter((wf) => {
+        const nodes = Array.isArray(wf['nodes'])
+          ? (wf['nodes'] as Array<{ config?: { regraCatalogoId?: string } }>)
+          : [];
+        return nodes.some((n) => n?.config?.regraCatalogoId === id);
+      })
+      .map((wf) => String(wf['title'] || wf['id'] || 'Fluxo'));
+
+    if (fluxosVinculados.length > 0) {
+      throw new ConflictException(
+        `Não é possível excluir esta regra porque ela está vinculada ao(s) fluxo(s): ${fluxosVinculados.join(', ')}. Remova o vínculo antes de excluir.`,
+      );
+    }
+
     await this.firestore.deleteTenantDocument(tenantId, RULES_CATALOG_COLLECTION, id);
     return { success: true, deletedId: id };
   }
