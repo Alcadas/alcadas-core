@@ -782,10 +782,17 @@
               </strong>
             </div>
 
-            <div class="priority-stat-box">
+            <div class="priority-stat-box requester-stat-box">
               <span class="meta-label">Solicitante</span>
-              <strong class="priority-val-strong">{{ req.solicitante.nome }}</strong>
-              <span class="priority-sub">{{ req.solicitante.cargo }}</span>
+              <div class="requester-identity-row">
+                <span class="requester-avatar-badge" aria-hidden="true">{{ getInitials(req.solicitante.nome) }}</span>
+                <div class="requester-identity-text">
+                  <strong class="priority-val-strong">{{ req.solicitante.nome }}</strong>
+                  @if (req.departamento || (req.solicitante.cargo && req.solicitante.cargo !== 'Solicitante')) {
+                    <span class="priority-sub">{{ req.departamento || req.solicitante.cargo }}</span>
+                  }
+                </div>
+              </div>
             </div>
 
             <div class="priority-stat-box">
@@ -897,15 +904,6 @@
             </div>
           }
         </div>
-
-        <!-- Andamento das aprovações (#198): o mesmo componente da tela do aprovador -->
-        <app-progresso-aprovacao
-          [fluxo]="req.fluxoDestinado"
-          [fluxoId]="req.fluxoId"
-          [fluxoNome]="req.fluxoNome"
-          [status]="req.status"
-          [desde]="req.dataAtualizacao"
-        />
 
         <!-- Trilha de Aprovação das Etapas do Fluxo -->
         <div class="workflow-timeline-section">

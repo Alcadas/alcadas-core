@@ -107,6 +107,15 @@ describe('DashboardComponent', () => {
         expect(el().querySelector('.dashboard-kpis-grid')).not.toBeNull();
       }
     });
+
+    it('exibe alerta de pendências de assinatura para diretor/gerência quando há pedidos pendentes', () => {
+      entrarComo('DIRETOR_CFO');
+      if (component.pendingForSignature().length > 0) {
+        expect(el().querySelector('[data-testid="pending-signature-banner"]')).not.toBeNull();
+      }
+      entrarComo('SOLICITANTE');
+      expect(el().querySelector('[data-testid="pending-signature-banner"]')).toBeNull();
+    });
   });
 
   it('should toggle period filter', () => {

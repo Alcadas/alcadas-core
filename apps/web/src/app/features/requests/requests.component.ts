@@ -31,7 +31,6 @@ import {
 import { RequestsService } from './services/requests.service';
 import { LimitsService } from '../limits/services/limits.service';
 import { valorPorExtenso } from './valor-por-extenso';
-import { ProgressoAprovacaoComponent } from '../../shared/components/progresso-aprovacao/progresso-aprovacao.component';
 import { montarProgresso } from '../../shared/components/progresso-aprovacao/progresso-aprovacao';
 import { AuditTrailGraphComponent } from '../../shared/components/audit-trail-graph/audit-trail-graph.component';
 
@@ -102,7 +101,6 @@ const MENSAGEM_DE_SUCESSO: Record<DecisionAction, string> = {
     FormsModule,
     RightDrawerComponent,
     PageHeaderComponent,
-    ProgressoAprovacaoComponent,
     AuditTrailGraphComponent,
   ],
   templateUrl: './requests.component.html',

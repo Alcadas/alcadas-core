@@ -1,5 +1,6 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { AuthService } from '../../core/auth/auth.service';
 import { PageHeaderComponent } from '../../shared/components/page-header/page-header.component';
@@ -50,7 +51,7 @@ export interface ApprovalRequest {
 @Component({
   selector: 'app-dashboard',
   standalone: true,
-  imports: [CommonModule, PageHeaderComponent, RequestBarChartComponent, PainelSolicitanteComponent],
+  imports: [CommonModule, FormsModule, PageHeaderComponent, RequestBarChartComponent, PainelSolicitanteComponent],
   templateUrl: './dashboard.component.html',
   styleUrl: './dashboard.component.scss',
 })
@@ -171,6 +172,65 @@ export class DashboardComponent {
   readonly selectedPeriod = signal<'dia' | 'semana' | 'mes'>('mes');
   readonly selectedTab = signal<'pendentes' | 'todas' | 'aprovadas'>('pendentes');
   readonly searchQuery = signal('');
+  readonly recentSearch = signal('');
+
+  readonly pendingForSignature = computed(() =>
+    this.requestsService.requests().filter((r) => r.status === 'PENDENTE'),
+  );
+
+  readonly recentRequests = computed(() => {
+    const q = this.recentSearch().trim().toLowerCase();
+    const list = [...this.requestsService.requests()].sort(
+      (a, b) => Date.parse(b.dataCriacao) - Date.parse(a.dataCriacao),
+    );
+    const filtered = q
+      ? list.filter(
+          (r) =>
+            r.codigo.toLowerCase().includes(q) ||
+            r.titulo.toLowerCase().includes(q) ||
+            r.solicitante.nome.toLowerCase().includes(q) ||
+            r.categoriaLabel.toLowerCase().includes(q),
+        )
+      : list;
+    return filtered.slice(0, 6);
+  });
+
+  readonly approvalRate = computed(() => {
+    const stats = this.requestsService.stats();
+    const decided = stats.aprovadas + stats.rejeitadas;
+    return decided > 0 ? Math.round((stats.aprovadas / decided) * 100) : 100;
+  });
+
+  readonly categoryBreakdown = computed(() => {
+    const reqs = this.requestsService.requests().filter((r) => r.status !== 'REJEITADA');
+    const totalVal = reqs.reduce((acc, r) => acc + r.valor, 0) || 1;
+    const mapa = new Map<string, { label: string; valor: number; count: number; color: string }>();
+    for (const r of reqs) {
+      const atual = mapa.get(r.categoria) ?? {
+        label: r.categoriaLabel,
+        valor: 0,
+        count: 0,
+        color: r.categoriaColor || '#644EF3',
+      };
+      atual.valor += r.valor;
+      atual.count += 1;
+      mapa.set(r.categoria, atual);
+    }
+    return Array.from(mapa.values())
+      .map((item) => ({
+        ...item,
+        pct: Math.round((item.valor / totalVal) * 100),
+      }))
+      .sort((a, b) => b.valor - a.valor);
+  });
+
+  openRequestTarget(id: string): void {
+    if (this.podeVerAprovacoes()) {
+      void this.router.navigate(['/aprovacoes'], { queryParams: { status: 'PENDENTE' } });
+    } else {
+      void this.router.navigate(['/solicitacoes'], { queryParams: { abrir: id } });
+    }
+  }
 
   readonly quickCards = computed<QuickActionCard[]>(() => {
     const stats = this.requestsService.stats();
