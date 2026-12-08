@@ -76,13 +76,13 @@
   font-weight: 500;
 
   &.active {
-    color: #4f46e5;
+    color: var(--color-primary);
     font-weight: 700;
 
     .fq-step-num {
-      background: #4f46e5;
+      background: var(--color-primary);
       color: #fff;
-      border-color: #4f46e5;
+      border-color: var(--color-primary);
     }
   }
 
@@ -280,9 +280,9 @@
   cursor: pointer;
 
   &.selected {
-    background: #eef2ff;
+    background: var(--color-primary-subtle);
     border-color: #644ef3;
-    color: #4f46e5;
+    color: var(--color-primary);
   }
 }
 
@@ -457,4 +457,16 @@
     background: transparent;
     color: #475569;
   }
+}
+
+.fq-sla-chips { margin-top: 0.65rem; }
+
+[data-node-kind='TRIGGER'] { --node-accent: var(--color-info); }
+[data-node-kind='CONDITION_VALUE'] { --node-accent: var(--color-primary); }
+[data-node-kind='APPROVER'] { --node-accent: var(--color-success); }
+[data-node-kind='SLA_TIMER'] { --node-accent: var(--color-warning); }
+
+.fq-preview-node > .material-symbols-rounded,
+.fq-preview-node .fq-node-tag {
+  color: var(--node-accent, var(--color-text-muted));
 }

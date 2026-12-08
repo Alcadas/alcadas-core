@@ -1,0 +1,25 @@
+@use '../recovery';
+
+.codigo {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: var(--space-1);
+}
+
+.digito {
+  box-sizing: border-box;
+  min-inline-size: 0;
+  min-block-size: 2.75rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-text);
+  text-align: center;
+  font: inherit;
+}
+
+.digito:focus-visible { outline: 2px solid var(--color-primary); }
+.digito.invalido { border-color: var(--color-danger); }
+.reenviar { text-align: center; font-size: var(--font-size-xs); }
+.link { background: none; border: 0; font: inherit; cursor: pointer; text-decoration: underline; }
+.link:disabled { color: var(--color-text-muted); cursor: default; }

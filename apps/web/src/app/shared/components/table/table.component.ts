@@ -26,6 +26,7 @@ export class TableCellDirective {
     <div class="scroll"><table data-testid="table">
       <thead><tr>
         @for (column of columns(); track column.key) {
+          <!-- runtime: Largura e alinhamento vêm da configuração da coluna. -->
           <th scope="col" [style.width]="column.width" [style.text-align]="column.align"
             [attr.aria-sort]="sort()?.key === column.key ? (sort()?.direction === 'asc' ? 'ascending' : 'descending') : null">
             @if (column.sortable) {
@@ -46,6 +47,7 @@ export class TableCellDirective {
             <tr data-testid="table-row" tabindex="0" [class.selected]="selectedId() === trackBy()(row)"
               (click)="activate(row, $event)" (keydown.enter)="activate(row, $event)">
               @for (column of columns(); track column.key) {
+                <!-- runtime: A célula segue o alinhamento configurado na coluna. -->
                 <td [style.text-align]="column.align">
                   @if (templates().get(column.key); as template) {
                     <ng-container [ngTemplateOutlet]="template" [ngTemplateOutletContext]="{ $implicit: row }" />
@@ -58,17 +60,7 @@ export class TableCellDirective {
       </tbody>
     </table></div>
   `,
-  styles: [`
-    :host { display: block; min-width: 0; }
-    .scroll { overflow-x: auto; border: var(--border-width) solid var(--color-border); border-radius: var(--radius-lg); }
-    table { width: 100%; border-collapse: collapse; background: var(--color-surface); }
-    th, td { padding: var(--space-3) var(--space-4); border-bottom: var(--border-width) solid var(--color-border); }
-    tbody tr:last-child td { border-bottom: 0; }
-    th { background: var(--color-surface-muted); text-align: start; white-space: nowrap; }
-    tr[tabindex] { cursor: pointer; }
-    tr[tabindex]:hover, tr.selected { background: var(--color-surface-muted); }
-    tr:focus-visible { outline: var(--border-width) solid var(--color-primary); outline-offset: calc(-1 * var(--border-width)); }
-  `],
+  styleUrl: './table.component.scss',
 })
 export class TableComponent<T> {
   readonly columns = input.required<TableColumn<T>[]>();

@@ -15,16 +15,7 @@ import { Component, input, output } from '@angular/core';
       }
     </div>
   `,
-  styles: [`
-    [data-testid='alert'] { display: flex; align-items: flex-start; gap: var(--space-2);
-      padding: var(--space-3); border-radius: var(--radius-md); }
-    strong { display: block; }
-    button { margin-inline-start: auto; }
-    .info { background: var(--color-info-bg); color: var(--color-info-text); }
-    .success { background: var(--color-success-bg); color: var(--color-success-text); }
-    .warning { background: var(--color-warning-bg); color: var(--color-warning-text); }
-    .danger { background: var(--color-danger-bg); color: var(--color-danger-text); }
-  `],
+  styleUrl: './alert.component.scss',
 })
 export class AlertComponent {
   readonly severity = input<'info' | 'success' | 'warning' | 'danger'>('info');

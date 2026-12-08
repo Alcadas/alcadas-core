@@ -894,7 +894,7 @@ function criarPerfilInicial(ctx: { email: string; role: string; name: string }):
       costCenters: [],
       activeDelegation: null,
       signatureStyle: 'drawn',
-      certificateIssuer: 'ICP-Brasil · SHA-256 ECDSA Ativo',
+      certificateIssuer: 'ICP-Brasil · Certificado ativo',
       lastAccess: new Date(),
       isActive: true,
       recentApprovals: [],
@@ -926,7 +926,7 @@ function criarPerfilInicial(ctx: { email: string; role: string; name: string }):
     costCenters: [],
     activeDelegation: null,
     signatureStyle: 'drawn',
-    certificateIssuer: 'ICP-Brasil · SHA-256 ECDSA Ativo',
+    certificateIssuer: 'ICP-Brasil · Certificado ativo',
     lastAccess: new Date(),
     isActive: true,
     recentApprovals: [],
@@ -998,7 +998,7 @@ export class SettingsService {
       name: 'Validador ICP-Brasil & Carimbo de Tempo',
       provider: 'ITI / Bry Cert',
       category: 'ASSINATURA',
-      description: 'Assinatura digital qualificada e hash criptográfico encadeado SHA-256.',
+      description: 'Assinatura digital qualificada e trilha de auditoria protegida.',
       icon: 'verified_user',
       connected: true,
       lastSync: 'Operacional (99.98% uptime)',
@@ -1046,14 +1046,25 @@ export class SettingsService {
    * Carrega os tenants persistidos no Firestore via API; se o Firestore estiver vazio,
    * envia os tenants atuais para o Firestore (garantindo sincronização de departamentos/centros de custo).
    */
+  readonly erroCarregarTenants = signal<string | null>(null);
+  private carregamentoTenants = 0;
+
   carregarOuSincronizarTenantsComBackend(): void {
     // `GET /saas/tenants` é exclusiva do SUPER_USER (#28). Os demais papéis só recebiam 403
     // a cada abertura do dashboard (#163); eles seguem com os tenants da sessão.
     if (!this.http || !this.isPlatformSuperAdmin()) return;
+    const carregamento = ++this.carregamentoTenants;
+    this.erroCarregarTenants.set(null);
+    const registrarErro = () => {
+      if (carregamento === this.carregamentoTenants && this.isPlatformSuperAdmin()) {
+        this.erroCarregarTenants.set('Não foi possível sincronizar os dados corporativos.');
+      }
+    };
     this.http
       .get<{ items: SaasClientTenant[] }>(`${this.apiUrl}/saas/tenants`)
       .subscribe({
         next: (res) => {
+          if (carregamento !== this.carregamentoTenants || !this.isPlatformSuperAdmin()) return;
           const remotos = Array.isArray(res?.items) ? res.items : [];
           if (remotos.length > 0) {
             const locais = this.tenants();
@@ -1080,10 +1091,10 @@ export class SettingsService {
           } else {
             this.http
               ?.post(`${this.apiUrl}/saas/tenants/sync`, { tenants: this.tenants() })
-              .subscribe({ error: () => undefined });
+              .subscribe({ error: registrarErro });
           }
         },
-        error: () => undefined,
+        error: registrarErro,
       });
   }
 

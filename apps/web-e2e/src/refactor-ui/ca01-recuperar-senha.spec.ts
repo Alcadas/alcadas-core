@@ -1,5 +1,5 @@
 import { expect, Page, test } from '@playwright/test';
-import { VIEWPORTS } from './apoio';
+import { VIEWPORTS, VIEWPORTS_REFATORACAO } from './apoio';
 
 /** Critério 1: Recuperar senha tem a mesma estrutura de containers e classes do Login. */
 
@@ -57,7 +57,7 @@ for (const vp of VIEWPORTS) {
       expect(recuperar.gap).toBe(login.gap);
     });
 
-    test('nenhum elemento do card de Recuperar senha transborda a largura da tela', async ({ page }) => {
+    test('o cartão de Recuperar senha cabe na largura da tela', async ({ page }) => {
       await page.goto('/recuperar-senha');
       const larguraDoc = await page.evaluate(() => document.documentElement.scrollWidth);
       expect(larguraDoc).toBeLessThanOrEqual(vp.width);
@@ -65,6 +65,74 @@ for (const vp of VIEWPORTS) {
       expect(caixa).not.toBeNull();
       expect(caixa!.x).toBeGreaterThanOrEqual(0);
       expect(caixa!.x + caixa!.width).toBeLessThanOrEqual(vp.width);
+    });
+  });
+}
+
+/** CA-19.1 (especificação, Parte II): as três telas de recuperação têm o cartão do login. */
+type Medida = { cartao: { left: number; right: number; width: number }; vw: number };
+
+async function medirCartao(page: Page): Promise<Medida> {
+  const cartao = page.getByTestId('auth-card');
+  await expect(cartao).toBeVisible();
+  // O cartão entra com animação: espera a largura parar de mudar.
+  let anterior = -1;
+  await expect
+    .poll(async () => {
+      const w = (await cartao.boundingBox())?.width ?? 0;
+      const parou = Math.abs(w - anterior) < 0.5;
+      anterior = w;
+      return parou;
+    })
+    .toBe(true);
+  return cartao.evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    return { cartao: { left: r.left, right: r.right, width: r.width }, vw: document.documentElement.clientWidth };
+  });
+}
+
+for (const vp of VIEWPORTS_REFATORACAO) {
+  test.describe(`CA-19.1 Recuperação de senha alinhada ao login (${vp.width}×${vp.height})`, () => {
+    test.use({ viewport: { width: vp.width, height: vp.height } });
+
+    for (const rota of ['/recuperar-senha', '/verificarCodigo', '/novaSenha']) {
+      test(`CA-19.1 / CA-42.2: ${rota} tem o cartão do login centralizado e sem rolagem horizontal`, async ({ page }) => {
+        await page.goto('/login');
+        const login = await medirCartao(page);
+
+        await page.goto(rota);
+        await expect(page).toHaveURL(new RegExp(rota));
+        const tela = await medirCartao(page);
+
+        expect(Math.abs(tela.cartao.width - login.cartao.width)).toBeLessThanOrEqual(2);
+        expect(Math.abs(tela.cartao.left - (tela.vw - tela.cartao.right))).toBeLessThanOrEqual(2);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+
+        // Inputs e botões ocupam a largura útil do cartão (a do formulário).
+        const form = page.getByTestId('auth-form');
+        const larguraUtil = (await form.boundingBox())!.width;
+        for (const controle of await form.locator('input:visible, button[type="submit"]:visible').all()) {
+          const caixa = await controle.boundingBox();
+          expect(caixa, 'controle visível sem caixa').not.toBeNull();
+          expect(caixa!.width).toBeGreaterThanOrEqual(larguraUtil - 2);
+        }
+      });
+    }
+
+    test('CA-19.1: a mensagem de retorno de /recuperar-senha fica dentro do cartão', async ({ page }) => {
+      await page.goto('/recuperar-senha');
+      const form = page.getByTestId('auth-form');
+      await form.locator('input[type="email"], input').first().fill('nao-existe@e2e.test');
+      await form.locator('button[type="submit"]').click();
+
+      const mensagem = page.locator('[role="alert"], [role="status"], [aria-live]').filter({ hasText: /\S/ }).first();
+      await expect(mensagem).toBeVisible({ timeout: 10_000 });
+      const m = (await mensagem.boundingBox())!;
+      const c = (await page.getByTestId('auth-card').boundingBox())!;
+      expect(m.x).toBeGreaterThanOrEqual(c.x - 1);
+      expect(m.x + m.width).toBeLessThanOrEqual(c.x + c.width + 1);
+      expect(m.y).toBeGreaterThanOrEqual(c.y - 1);
+      expect(m.y + m.height).toBeLessThanOrEqual(c.y + c.height + 1);
     });
   });
 }

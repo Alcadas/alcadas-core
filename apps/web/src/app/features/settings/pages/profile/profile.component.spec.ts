@@ -8,6 +8,23 @@ describe('ProfileComponent', () => {
   let fixture: ComponentFixture<ProfileComponent>;
   let settingsService: SettingsService;
 
+  it('CA-49.3 e CA-49.4: Tentar novamente solicita nova carga após uma falha', async () => {
+    const recarregar = jest.spyOn(settingsService, 'carregarOuSincronizarTenantsComBackend').mockImplementation(() => {});
+    try {
+      settingsService.erroCarregarTenants.set('Falha simulada de carregamento.');
+      await fixture.whenStable();
+
+      const element: HTMLElement = fixture.nativeElement;
+      const retry = element.querySelector<HTMLButtonElement>('[role="alert"] button.tentar-novamente');
+      expect(retry?.textContent?.trim()).toBe('Tentar novamente');
+      retry?.click();
+
+      expect(recarregar).toHaveBeenCalledTimes(1);
+    } finally {
+      recarregar.mockRestore();
+    }
+  });
+
   beforeEach(async () => {
     await TestBed.configureTestingModule({
       imports: [ProfileComponent],

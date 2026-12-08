@@ -47,16 +47,19 @@
       </div>
 
       <div class="crud-toolbar-bar">
+        <app-filter-bar class="crud-search-bar" rotulo="Pesquisa de aprovações">
         <div class="crud-search-box">
           <span class="material-symbols-rounded" aria-hidden="true">search</span>
           <input
             type="text"
             class="crud-search-input"
+            aria-label="Buscar aprovações"
             placeholder="Buscar por título, solicitante ou centro de custo..."
             [ngModel]="searchQuery()"
             (ngModelChange)="setSearchQuery($event)"
           />
         </div>
+        </app-filter-bar>
 
         <div class="crud-toolbar-actions">
           <span class="counter-indicator">
@@ -93,7 +96,15 @@
         </div>
       </div>
 
-      <div class="crud-filters-drawer" [hidden]="!filtersExpanded()" data-testid="approvals-filters-drawer">
+      <app-filter-bar
+        class="crud-filters-drawer"
+        rotulo="Filtros de aprovações"
+        [hidden]="!filtersExpanded()"
+        [temFiltroAtivo]="hasActiveFilters()"
+        limparTestId="approvals-clear-filters"
+        (limpar)="clearFilters()"
+        data-testid="approvals-filters-drawer"
+      >
         <!-- Filtro Departamento -->
         <div class="select-wrapper">
           <label for="deptSelectFilter" class="select-label">Departamento:</label>
@@ -189,18 +200,7 @@
           <span>SLA crítico ({{ slaCriticalCount() }})</span>
         </button>
 
-        @if (hasActiveFilters()) {
-          <button
-            type="button"
-            class="btn-header-outline"
-            data-testid="approvals-clear-filters"
-            (click)="clearFilters()"
-          >
-            <span class="material-symbols-rounded">filter_alt_off</span>
-            <span>Limpar filtros</span>
-          </button>
-        }
-      </div>
+      </app-filter-bar>
     </section>
 
     <!-- Barra de Ação em Lote Flutuante quando há selecionados -->
@@ -278,7 +278,9 @@
           </div>
         </ng-template>
         <ng-template appTableCell="value" let-req>{{ req.valor | currency:'BRL' }}</ng-template>
-        <ng-template appTableCell="status" let-req>{{ req.statusLabel }}</ng-template>
+        <ng-template appTableCell="status" let-req>
+          <app-status-badge [status]="req.status" />
+        </ng-template>
         <ng-template appTableCell="progress" let-req>{{ resumoDoAndamento(req) }}</ng-template>
         <ng-template appTableCell="date" let-req>{{ req.dataCriacao | date:'dd/MM/yyyy' }}</ng-template>
       </app-table>
@@ -363,7 +365,7 @@
     [subtitle]="selectedRequest()?.titulo"
     icon="timeline"
     width="600px"
-    [badge]="selectedRequest() ? { text: selectedRequest()!.statusLabel, variant: selectedRequest()!.status === 'APROVADA' ? 'success' : selectedRequest()!.status === 'PENDENTE' ? 'warning' : 'neutral' } : undefined"
+    [badge]="selectedRequest() ? statusBadge(selectedRequest()!.status) : undefined"
     (closed)="closeDetailDrawer()"
   >
     @if (selectedRequest(); as req) {
@@ -400,10 +402,7 @@
               <span class="summary-value-label">Nome da Solicitação</span>
               <h3 class="drawer-req-title" data-testid="detalhe-titulo">{{ req.titulo }}</h3>
             </div>
-            <span class="status-pill" [ngClass]="getStatusBadgeClass(req.status)">
-              <span class="status-dot"></span>
-              <span>{{ req.statusLabel }}</span>
-            </span>
+            <app-status-badge [status]="req.status" />
           </div>
 
           <div class="summary-priority-grid">
@@ -474,8 +473,8 @@
               </div>
             </div>
             @if (req.fluxoDestinado.origemLabel) {
-              <span
-                class="meta-origin"
+              <!-- runtime: A cor da origem acompanha a categoria da solicitação. -->
+              <span class="meta-origin"
                 [class.is-default]="req.fluxoDestinado.origem === 'PADRAO'"
                 [style.--origin-color]="req.categoriaColor"
               >
@@ -484,13 +483,13 @@
               </span>
             }
             @if (req.quorumFluxo === 'DUPLO') {
-              <span class="meta-origin" data-testid="detail-quorum-badge" [style.--origin-color]="'#644ef3'">
+              <span class="meta-origin meta-origin-quorum" data-testid="detail-quorum-badge">
                 <span class="material-symbols-rounded" aria-hidden="true">group</span>
                 Quórum duplo ({{ (req.aprovacoesEtapaAtual?.length ?? 0) }}/2 assinaturas)
               </span>
             }
             @if (req.slaHoras) {
-              <span class="meta-origin" data-testid="detail-sla-badge" [style.--origin-color]="'#d97706'">
+              <span class="meta-origin meta-origin-sla">
                 <span class="material-symbols-rounded" aria-hidden="true">schedule</span>
                 SLA {{ req.slaHoras }}h
               </span>
@@ -566,7 +565,7 @@
             @if (ultimaAssinatura) {
               <div class="stamp-footer">
                 <span>Signatário: <strong>{{ ultimaAssinatura.signatario }}</strong> ({{ ultimaAssinatura.cargo }})</span>
-                <span class="hash-label">Hash SHA-256: <code>{{ ultimaAssinatura.hashSha256 }}</code></span>
+                <span class="hash-label">Trilha de auditoria protegida · hash: <code>{{ ultimaAssinatura.hashSha256 }}</code></span>
               </div>
             }
           </div>

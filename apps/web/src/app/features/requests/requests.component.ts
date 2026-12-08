@@ -1,8 +1,16 @@
+import { FilterBarComponent } from '../../shared/components/filter-bar/filter-bar.component';
+import { StatusBadgeComponent } from '../../shared/components/status-badge/status-badge.component';
 import { CommonModule } from '@angular/common';
 import { Component, OnDestroy, OnInit, computed, effect, inject, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Subscription } from 'rxjs';
-import { EloAuditoriaDto, JUSTIFICATIVA_MINIMA_ACIMA_DA_BASE, justificativaSuficiente } from '@alcadas-core/models';
+import {
+  EloAuditoriaDto,
+  JUSTIFICATIVA_MINIMA_ACIMA_DA_BASE,
+  justificativaSuficiente,
+  rotuloDoStatus,
+  varianteDoStatus,
+} from '@alcadas-core/models';
 import { AuthService } from '../../core/auth/auth.service';
 import { podeDecidir } from '../../core/auth/roles';
 import { SettingsService } from '../settings/services/settings.service';
@@ -46,39 +54,24 @@ export type RequestViewMode = 'kanban' | 'table';
 export interface KanbanColumnConfig {
   status: RequestStatus;
   title: string;
-  dotColor: string;
-  badgeBg: string;
-  badgeText: string;
 }
 
 export const KANBAN_COLUMNS: KanbanColumnConfig[] = [
   {
     status: 'PENDENTE',
     title: 'Em Análise',
-    dotColor: '#f59e0b',
-    badgeBg: '#fef3c7',
-    badgeText: '#b45309',
   },
   {
     status: 'EM_AJUSTE',
     title: 'Em Ajustes',
-    dotColor: '#6366f1',
-    badgeBg: '#e0e7ff',
-    badgeText: '#4338ca',
   },
   {
     status: 'APROVADA',
     title: 'Aprovadas',
-    dotColor: '#10b981',
-    badgeBg: '#d1fae5',
-    badgeText: '#047857',
   },
   {
     status: 'REJEITADA',
     title: 'Recusadas',
-    dotColor: '#ef4444',
-    badgeBg: '#fee2e2',
-    badgeText: '#b91c1c',
   },
 ];
 
@@ -101,6 +94,8 @@ const MENSAGEM_DE_SUCESSO: Record<DecisionAction, string> = {
   selector: 'app-requests',
   standalone: true,
   imports: [
+    FilterBarComponent,
+    StatusBadgeComponent,
     CommonModule,
     RouterLink,
     TableComponent,
@@ -906,6 +901,7 @@ export class RequestsComponent implements OnInit, OnDestroy {
     this.setCategoryFilter('TODAS');
     this.setCostCenterFilter('TODOS');
     this.setFluxoFilter('TODOS');
+    this.setSortBy('recentes');
   }
 
   setSortBy(sort: RequestSort): void {
@@ -1235,19 +1231,8 @@ export class RequestsComponent implements OnInit, OnDestroy {
   }
 
   // Apresentação
-  getStatusBadgeClass(status: RequestStatus): string {
-    const classes: Record<RequestStatus, string> = {
-      APROVADA: 'badge-success',
-      PENDENTE: 'badge-warning',
-      EM_AJUSTE: 'badge-adjust',
-      REJEITADA: 'badge-danger',
-    };
-    return classes[status];
-  }
-
-  getStatusBadgeVariant(status: RequestStatus): 'success' | 'warning' | 'neutral' {
-    if (status === 'APROVADA') return 'success';
-    return status === 'PENDENTE' ? 'warning' : 'neutral';
+  protected statusBadge(status: RequestStatus) {
+    return { text: rotuloDoStatus(status), variant: varianteDoStatus(status) };
   }
 
   getStepStatusIcon(step: ApprovalStep): string {

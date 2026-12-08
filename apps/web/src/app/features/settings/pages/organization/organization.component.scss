@@ -266,7 +266,7 @@
 
     &.open {
       background: #e0e7ff;
-      color: #4338ca;
+      color: var(--color-primary-dark);
     }
   }
 
@@ -330,11 +330,11 @@
 
       .dept-member-search {
         flex: 1;
-        min-width: 220px;
+        min-width: min(100%, 220px);
       }
 
       .dept-member-filter-select {
-        min-width: 190px;
+        min-width: min(100%, 190px);
       }
     }
 
@@ -550,4 +550,24 @@
   &:focus {
     outline: none;
   }
+}
+
+.member-location-icon {
+  font-size: 13px;
+  vertical-align: middle;
+}
+
+.member-edit-icon {
+  font-size: 18px;
+}
+
+.member-actions {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.policy-control-end {
+  justify-content: flex-end;
+  padding-bottom: 6px;
 }

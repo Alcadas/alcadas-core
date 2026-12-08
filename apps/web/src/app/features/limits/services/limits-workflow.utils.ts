@@ -78,7 +78,7 @@ export function extractStepsFromNodes(nodes: readonly WorkflowNode[]): LimitStep
     { name: 'Solicitação', status: 'completed', icon: 'description' },
     { name: 'Triagem SoD', status: 'completed', icon: 'security' },
     { name: roleNames ? `Alçada ${roleNames}` : 'Alçadas Hierárquicas', status: 'pending', icon: 'person_check' },
-    { name: 'Homologação SHA-256', status: 'pending', icon: 'verified' },
+    { name: 'Homologação e trilha de auditoria protegida', status: 'pending', icon: 'verified' },
   ];
 }
 

@@ -13,12 +13,18 @@
     </div>
 
     <!-- Filtros de Visualização e Legenda -->
-    <div class="chart-controls">
+    <app-filter-bar
+      class="chart-controls"
+      rotulo="Filtros do gráfico de solicitações"
+      [temFiltroAtivo]="activeFilter() !== 'TODOS'"
+      (limpar)="setFilter('TODOS')"
+    >
       <div class="filter-pills-group" role="group" aria-label="Filtrar solicitações">
         <button
           type="button"
           class="pill-btn"
           [class.active]="activeFilter() === 'TODOS'"
+          [attr.aria-pressed]="activeFilter() === 'TODOS'"
           (click)="setFilter('TODOS')"
         >
           Todas ({{ data().length }})
@@ -27,6 +33,7 @@
           type="button"
           class="pill-btn"
           [class.active]="activeFilter() === 'DENTRO'"
+          [attr.aria-pressed]="activeFilter() === 'DENTRO'"
           (click)="setFilter('DENTRO')"
         >
           No Teto ({{ stats().insideCount }})
@@ -35,12 +42,13 @@
           type="button"
           class="pill-btn highlight-warning"
           [class.active]="activeFilter() === 'ACIMA'"
+          [attr.aria-pressed]="activeFilter() === 'ACIMA'"
           (click)="setFilter('ACIMA')"
         >
           Acima ({{ stats().aboveCount }})
         </button>
       </div>
-    </div>
+    </app-filter-bar>
   </div>
 
   <!-- 2. Legenda Interativa de Cores -->
@@ -103,7 +111,7 @@
             [attr.y]="tick.y + 4"
             text-anchor="end"
           >
-            {{ tick.label }}
+            {{ (tick.value >= 1000 ? tick.value / 1000 : tick.value) | currency:'BRL':'symbol':'1.0-0' }}@if (tick.value >= 1000) {k}
           </text>
         </g>
       }
@@ -184,8 +192,8 @@
 
     <!-- Tooltip Flutuante Dinâmico -->
     @if (hoveredBar(); as hovered) {
-      <div
-        class="chart-tooltip-popover"
+      <!-- runtime: A posição acompanha a barra sob o ponteiro. -->
+      <div class="chart-tooltip-popover"
         [style.left.px]="hovered.x + hovered.width / 2"
         [style.top.px]="hovered.y - 12"
         role="tooltip"

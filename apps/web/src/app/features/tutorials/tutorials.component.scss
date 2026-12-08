@@ -95,7 +95,7 @@
       width: 48px;
       height: 48px;
       border-radius: 12px;
-      background: linear-gradient(135deg, #644ef3 0%, #4338ca 100%);
+      background: linear-gradient(135deg, #644ef3 0%, var(--color-primary-dark) 100%);
       color: #ffffff;
       display: flex;
       align-items: center;
@@ -423,13 +423,13 @@
     strong {
       display: block;
       font-size: 0.925rem;
-      color: #3730a3;
+      color: var(--color-primary-dark);
     }
 
     p {
       margin: 0.2rem 0 0;
       font-size: 0.8125rem;
-      color: #4f46e5;
+      color: var(--color-primary);
     }
   }
 
@@ -806,3 +806,15 @@
     }
   }
 }
+
+.tutorial-step-heading {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+[data-variant='operacional'] { --sim-accent: var(--color-success); }
+[data-variant='estrategica'] { --sim-accent: var(--color-primary); }
+[data-variant='governanca'] { --sim-accent: var(--color-warning); }
+.sim-path-icon { color: var(--sim-accent); }
+.node-badge[data-variant] { background-color: var(--sim-accent); }

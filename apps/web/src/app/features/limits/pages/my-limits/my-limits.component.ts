@@ -1,4 +1,5 @@
 import { Component, computed, inject, signal } from '@angular/core';
+import { FilterBarComponent } from '../../../../shared/components/filter-bar/filter-bar.component';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -33,7 +34,7 @@ export interface FlowLiveMetrics {
 @Component({
   selector: 'app-my-limits',
   standalone: true,
-  imports: [CommonModule, FormsModule, PageHeaderComponent, FlowQuestionnaireComponent, AuditComponent, TableComponent, TableCellDirective, StatusBadgeComponent],
+  imports: [CommonModule, FormsModule, FilterBarComponent, PageHeaderComponent, FlowQuestionnaireComponent, AuditComponent, TableComponent, TableCellDirective, StatusBadgeComponent],
   templateUrl: './my-limits.component.html',
   styleUrl: './my-limits.component.scss',
 })

@@ -690,7 +690,7 @@ export class RequestsService {
       );
   }
 
-  /** US-07 — linha do tempo da trilha SHA-256 da solicitação. */
+  /** US-07 — linha do tempo da trilha de auditoria protegida da solicitação. */
   loadTrail(id: string): Observable<ApprovalStep[]> {
     if (!this.http) {
       const found = this.getRequestById(id);

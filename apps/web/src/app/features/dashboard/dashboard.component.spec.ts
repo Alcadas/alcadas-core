@@ -1,18 +1,41 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { registerLocaleData } from '@angular/common';
+import localePt from '@angular/common/locales/pt';
+import { LOCALE_ID } from '@angular/core';
 import { DashboardComponent } from './dashboard.component';
 import { AuthService } from '../../core/auth/auth.service';
 import { RequestsService } from '../requests/services/requests.service';
 import { SettingsService } from '../settings/services/settings.service';
 
 describe('DashboardComponent', () => {
+
+  it('CA-41.1: exibe o orçamento utilizado em reais arredondados no KPI', async () => {
+    const requests = TestBed.inject(RequestsService);
+    const request = requests.requests()[0];
+    const dados = jest.spyOn(requests, 'requests')
+      .mockReturnValue([{ ...request, status: 'PENDENTE', valor: 1234.5 }]);
+    try {
+      const budgetFixture = TestBed.createComponent(DashboardComponent);
+      await budgetFixture.whenStable();
+
+      const element: HTMLElement = budgetFixture.nativeElement;
+      expect(element.querySelector('.dashboard-kpis-grid .kpi-value')?.textContent
+        ?.replace(/\s+/g, ' ').trim()).toBe('R$ 1.235');
+    } finally {
+      dados.mockRestore();
+    }
+  });
   let component: DashboardComponent;
   let fixture: ComponentFixture<DashboardComponent>;
 
   beforeEach(async () => {
-    jest.useFakeTimers();
+    registerLocaleData(localePt, 'pt-BR');
+    localStorage.clear();
+    sessionStorage.clear();
     await TestBed.configureTestingModule({
       imports: [DashboardComponent],
       providers: [
+        { provide: LOCALE_ID, useValue: 'pt-BR' },
         {
           provide: AuthService,
           useValue: {
@@ -27,12 +50,12 @@ describe('DashboardComponent', () => {
     requestsService.seedForTesting();
     fixture = TestBed.createComponent(DashboardComponent);
     component = fixture.componentInstance;
-    jest.advanceTimersByTime(700);
     fixture.detectChanges();
   });
 
   afterEach(() => {
-    jest.useRealTimers();
+    localStorage.clear();
+    sessionStorage.clear();
   });
 
   it('should create dashboard component', () => {

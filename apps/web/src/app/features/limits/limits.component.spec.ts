@@ -5,6 +5,34 @@ import { LimitsComponent } from './limits.component';
 import { LimitsService } from './services/limits.service';
 
 describe('LimitsComponent', () => {
+
+  it('CA-49.3: apresenta a mensagem de falha com a ação Tentar novamente', async () => {
+    limitsService.loadError.set('Falha simulada de carregamento.');
+    await fixture.whenStable();
+
+    const element: HTMLElement = fixture.nativeElement;
+    const retry = element.querySelector('button.tentar-novamente');
+    expect(retry?.closest('[role="alert"]')?.textContent).toContain('Falha simulada de carregamento.');
+    expect(retry?.textContent?.trim()).toBe('Tentar novamente');
+  });
+
+  it('CA-49.4: solicita nova carga ao clicar em Tentar novamente', async () => {
+    const recarregar = jest.spyOn(limitsService, 'loadFromBackend')
+      .mockImplementation(() => limitsService.loadError.set(null));
+    try {
+      limitsService.loadError.set('Falha simulada de carregamento.');
+      await fixture.whenStable();
+
+      const element: HTMLElement = fixture.nativeElement;
+      element.querySelector<HTMLButtonElement>('button.tentar-novamente')?.click();
+      await fixture.whenStable();
+
+      expect(recarregar).toHaveBeenCalledTimes(1);
+      expect(element.querySelector('button.tentar-novamente')).toBeNull();
+    } finally {
+      recarregar.mockRestore();
+    }
+  });
   let component: LimitsComponent;
   let fixture: ComponentFixture<LimitsComponent>;
   let limitsService: LimitsService;
@@ -65,10 +93,18 @@ describe('LimitsComponent', () => {
     expect(component.flowDepartment()).toBe('Operações & Logística');
   });
 
-  it('inicia no Modo Fluxo & Auditoria estático (sem edição interativa de nós) e alterna para Formulário com simulador ao vivo', () => {
+  it('CA-48.4: abre no modo Simples quando não há preferência salva', async () => {
+    await fixture.whenStable();
+
     const el: HTMLElement = fixture.nativeElement;
-    expect(component.editorMode()).toBe('advanced');
-    fixture.detectChanges();
+    expect(component.editorMode()).toBe('simple');
+    expect(el.querySelector('[data-testid="flow-simple-editor"]')).not.toBeNull();
+  });
+
+  it('exibe Fluxo & Auditoria estático ao selecionar o modo Avançado e permite voltar ao simulador', async () => {
+    const el: HTMLElement = fixture.nativeElement;
+    component.switchEditorMode('advanced');
+    await fixture.whenStable();
 
     expect(el.querySelector('[data-testid="flow-actions-audit-view"]')).not.toBeNull();
     expect(el.querySelector('[data-testid="workflow-actions-pipeline"]')).not.toBeNull();

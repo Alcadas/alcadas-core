@@ -100,6 +100,7 @@
               [attr.aria-label]="'Detalhes do elo ' + node.sequencia"
             >
               <div class="popover-header">
+                <!-- runtime: A cor do avatar vem do elo selecionado. -->
                 <span class="popover-avatar" [style.background]="node.color">
                   {{ node.authorInitials }}
                 </span>
@@ -121,7 +122,7 @@
                       type="button"
                       class="popover-icon-btn"
                       data-testid="btn-copy-hash"
-                      [title]="copiedHashSeq() === node.sequencia ? 'Hash copiado!' : 'Copiar hash SHA-256'"
+                      [title]="copiedHashSeq() === node.sequencia ? 'Hash copiado!' : 'Copiar hash'"
                       (click)="copyHash(node, $event)"
                     >
                       <span class="material-symbols-rounded">
@@ -133,7 +134,7 @@
                     type="button"
                     class="popover-arrow-btn"
                     data-testid="btn-toggle-tech"
-                    title="Ver hashes SHA-256 e metadados"
+                    title="Ver hashes e metadados"
                     (click)="toggleTechnicalDetails(node.sequencia, $event)"
                   >
                     <span class="material-symbols-rounded">

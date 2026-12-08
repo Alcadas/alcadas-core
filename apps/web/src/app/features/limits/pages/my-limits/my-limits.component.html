@@ -7,20 +7,19 @@
   (searchQueryChange)="onSearchChange($event)"
   [contextSubtitle]="
     moduleView() === 'audit'
-      ? 'Pipeline estilo GitHub Actions e trilha criptográfica SHA-256 das solicitações'
+      ? 'Pipeline e trilha de auditoria protegida das solicitações'
       : limitsService.filteredRules().length + ' esteiras de aprovação configuradas na organização'
   "
   [tabs]="moduleView() === 'flows' ? pageHeaderTabs() : []"
   [activeTab]="limitsService.activeTab()"
   (tabChange)="selectTab($event)"
 >
-  <div tier2-actions class="tier2-actions-group" style="display: flex; align-items: center; gap: 0.75rem;">
+  <div tier2-actions class="tier2-actions-group">
     @if (canViewAudit()) {
       <div
-        class="module-view-switch"
+        class="module-view-switch module-switch"
         role="tablist"
         aria-label="Visão do módulo Fluxos e Auditoria"
-        style="display: inline-flex; background: #f1f5f9; padding: 3px; border-radius: 10px; border: 1px solid #e2e8f0;"
       >
         <button
           type="button"
@@ -28,9 +27,7 @@
           data-testid="tab-module-flows"
           [attr.aria-selected]="moduleView() === 'flows'"
           (click)="setModuleView('flows')"
-          [style.background]="moduleView() === 'flows' ? '#644ef3' : 'transparent'"
-          [style.color]="moduleView() === 'flows' ? '#ffffff' : '#475569'"
-          style="border: none; border-radius: 7px; padding: 0.32rem 0.75rem; font-size: 0.78rem; font-weight: 600; cursor: pointer;"
+          class="module-tab" [class.active]="moduleView() === 'flows'"
         >
           Fluxos
         </button>
@@ -40,9 +37,7 @@
           data-testid="tab-module-audit"
           [attr.aria-selected]="moduleView() === 'audit'"
           (click)="setModuleView('audit')"
-          [style.background]="moduleView() === 'audit' ? '#644ef3' : 'transparent'"
-          [style.color]="moduleView() === 'audit' ? '#ffffff' : '#475569'"
-          style="border: none; border-radius: 7px; padding: 0.32rem 0.75rem; font-size: 0.78rem; font-weight: 600; cursor: pointer;"
+          class="module-tab" [class.active]="moduleView() === 'audit'"
         >
           Auditoria Geral
         </button>
@@ -66,6 +61,10 @@
 
   <!-- 3. Barra de Busca e Ações da Tabela de Alçadas -->
   <section class="toolbar-section">
+    <app-filter-bar
+      [temFiltroAtivo]="!!limitsService.searchQuery() || limitsService.activeTab() !== 'all'"
+      (limpar)="onSearchChange(''); selectTab('all')"
+    >
     <div class="search-wrapper">
       <span class="material-symbols-rounded search-icon">search</span>
       <input
@@ -77,7 +76,8 @@
       />
     </div>
 
-    <div class="toolbar-actions-group" style="display: flex; gap: 0.65rem; align-items: center">
+    </app-filter-bar>
+    <div class="toolbar-actions-group">
       <button type="button" class="btn-header-outline" (click)="showFlowTable.set(!showFlowTable())">
         {{ showFlowTable() ? 'Ver cartões' : 'Ver tabela' }}
       </button>
@@ -94,6 +94,15 @@
       }
     </div>
   </section>
+
+@if (limitsService.loadError?.(); as erro) {
+  <div class="estado-erro" role="alert">
+    <p>{{ erro }}</p>
+    <button type="button" class="tentar-novamente" (click)="limitsService.loadFromBackend()">
+      Tentar novamente
+    </button>
+  </div>
+}
 
   <!-- 3.5. Painel de Cobertura por Categoria -->
   <section class="coverage-strip" data-testid="category-coverage-strip" aria-label="Cobertura por categoria">

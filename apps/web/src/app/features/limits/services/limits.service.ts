@@ -463,16 +463,22 @@ export class LimitsService {
   /**
    * Carrega fluxos e regras do Firestore via API (/api/organizacao/fluxos).
    */
+  readonly loadError = signal<string | null>(null);
+  private loadSequence = 0;
+
   loadFromBackend(onRulesCatalogLoaded?: (catalog: unknown[]) => void): void {
     if (!this.http || !this.authService?.isAuthenticated?.()) return;
     const tenantId = this.currentTenantId();
     const requestEpoch = this.persistEpoch;
+    const sequence = ++this.loadSequence;
+    this.loadError.set(null);
     this.http
       .get<{ workflows?: LimitRuleItem[]; rulesCatalog?: unknown[] }>(
         `${this.apiBaseUrl}/organizacao/fluxos`,
       )
       .subscribe({
         next: (res) => {
+          if (tenantId !== this.currentTenantId() || sequence !== this.loadSequence) return;
           if (Array.isArray(res?.workflows) && this.pendingSaves === 0 && requestEpoch === this.persistEpoch) {
             const stored = lerWorkflowsDoStorage(tenantId);
             if (res.workflows.length > 0) {
@@ -506,7 +512,11 @@ export class LimitsService {
             }
           }
         },
-        error: () => undefined,
+        error: () => {
+          if (tenantId === this.currentTenantId() && sequence === this.loadSequence) {
+            this.loadError.set('Não foi possível carregar os fluxos e modelos de regra.');
+          }
+        },
       });
   }
 
@@ -950,7 +960,7 @@ export class LimitsService {
         { name: 'Solicitação', status: 'completed', icon: 'description' },
         { name: 'Triagem SoD', status: 'pending', icon: 'security' },
         { name: 'Alçada Gerencial', status: 'pending', icon: 'person_check' },
-        { name: 'Homologação SHA-256', status: 'pending', icon: 'verified' },
+        { name: 'Homologação e trilha de auditoria protegida', status: 'pending', icon: 'verified' },
       ],
       modeloId: partial.modeloId,
       faixas: partial.faixas,

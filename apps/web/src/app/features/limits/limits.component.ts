@@ -11,6 +11,7 @@ import {
   aplicarFluxo,
   construirNosDeFaixas,
   ehDepartamentoTodos,
+  formatarMoedaBRL as formatarReais,
   normalizarCategoriaFluxo,
   rotuloPapelAprovador,
 } from '@alcadas-core/models';
@@ -55,7 +56,7 @@ import {
 export class LimitsComponent {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
-  private readonly limitsService = inject(LimitsService);
+  protected readonly limitsService = inject(LimitsService);
   private readonly requestsService = inject(RequestsService, { optional: true });
   private readonly sidebarService = inject(SidebarService);
 
@@ -164,7 +165,6 @@ export class LimitsComponent {
       {
         id: 'n1',
         title: 'Coordenação (N1)',
-        dotColor: '#3b82f6',
         items: lista.filter(
           (r) => r.status === 'PENDENTE' && r.aprovadorEsperadoPapel === 'APROVADOR_N1',
         ),
@@ -172,7 +172,6 @@ export class LimitsComponent {
       {
         id: 'n2',
         title: 'Gerência (N2)',
-        dotColor: '#6366f1',
         items: lista.filter(
           (r) => r.status === 'PENDENTE' && r.aprovadorEsperadoPapel === 'APROVADOR_N2',
         ),
@@ -180,7 +179,6 @@ export class LimitsComponent {
       {
         id: 'n3',
         title: 'Diretoria / CFO',
-        dotColor: '#8b5cf6',
         items: lista.filter(
           (r) =>
             r.status === 'PENDENTE' &&
@@ -191,13 +189,11 @@ export class LimitsComponent {
       {
         id: 'ajuste',
         title: 'Em Ajuste',
-        dotColor: '#ea580c',
         items: lista.filter((r) => r.status === 'EM_AJUSTE'),
       },
       {
         id: 'concluidas',
         title: 'Concluídas',
-        dotColor: '#10b981',
         items: lista.filter((r) => r.status === 'APROVADA' || r.status === 'REJEITADA'),
       },
     ];
@@ -410,9 +406,9 @@ export class LimitsComponent {
     {
       id: 'node-3',
       type: 'CONDITION_VALUE',
-      title: 'Teto Gerência Operacional (<= R$ 15.000)',
+        title: `Teto Gerência Operacional (até ${formatarReais(15000)})`,
       subtitle: 'Solicitações abaixo de R$ 15.000 são liberadas por 1 Gerente',
-      tag: 'Valor <= R$ 15.000',
+        tag: `Valor até ${formatarReais(15000)}`,
       tagColor: '#644EF3',
       icon: 'calculate',
       config: {
@@ -452,7 +448,7 @@ export class LimitsComponent {
     {
       id: 'node-6',
       type: 'TERMINAL',
-      title: 'Homologação & Trilha SHA-256',
+        title: 'Homologação e trilha de auditoria protegida',
       subtitle: 'Gravação de elo criptográfico e liberação para pagamento',
       tag: 'Concluído',
       tagColor: '#059669',
@@ -597,7 +593,8 @@ export class LimitsComponent {
           let updatedTag = n.tag;
 
           if (n.type === 'CONDITION_VALUE' && key === 'valueMax') {
-            updatedTag = `Valor ${updatedConfig.operator || '<='} R$ ${Number(value).toLocaleString('pt-BR')}`;
+            const operator = updatedConfig.operator ?? '<=';
+            updatedTag = `Valor ${operator === '<=' ? 'até' : operator} ${formatarReais(Number(value))}`;
           }
           if (n.type === 'APPROVER' && key === 'quorum') {
             updatedTag = value === 'DUPLO' ? 'Quórum Duplo' : '1 Assinatura';

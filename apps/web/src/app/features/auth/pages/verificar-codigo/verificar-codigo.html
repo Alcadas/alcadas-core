@@ -46,7 +46,7 @@
       </div>
 
       @if (erro()) {
-        <span class="erro" role="alert">{{ erro() }}</span>
+        <span class="alert-error" role="alert">{{ erro() }}</span>
       }
 
       <button class="btn-auth-primary" type="submit" [disabled]="!completo || carregando">

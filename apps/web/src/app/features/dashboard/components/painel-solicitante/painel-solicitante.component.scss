@@ -53,7 +53,7 @@
 
   .material-symbols-rounded {
     font-size: 20px;
-    color: var(--color-primary, #644ef3);
+    color: var(--color-primary);
   }
 }
 
@@ -92,7 +92,7 @@
 
   &:hover,
   &:focus-visible {
-    border-color: var(--color-primary, #644ef3);
+    border-color: var(--color-primary);
   }
 }
 

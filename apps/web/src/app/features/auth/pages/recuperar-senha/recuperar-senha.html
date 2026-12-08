@@ -1,6 +1,6 @@
 <main class="auth-centered-page" data-testid="auth-shell">
   <a routerLink="/login" class="auth-back-home">
-    <span class="material-symbols-rounded">chevron_left</span>
+    <span class="material-symbols-rounded" aria-hidden="true">chevron_left</span>
     <span>Voltar ao login</span>
   </a>
 
@@ -31,14 +31,16 @@
             formControlName="email"
             autocomplete="email"
             placeholder="voce@empresa.com"
-            [class.invalido]="emailInvalido || !!erro()"
+            [class.invalido]="emailInvalido"
+            [attr.aria-invalid]="emailInvalido"
+            [attr.aria-describedby]="emailInvalido ? 'recovery-email-error' : null"
             (input)="erro.set('')"
           />
         </div>
         @if (emailInvalido) {
-          <span class="erro" role="alert">Informe um e-mail válido.</span>
+          <span id="recovery-email-error" class="field-error" role="alert">Informe um e-mail válido.</span>
         } @else if (erro()) {
-          <span class="erro" role="alert">{{ erro() }}</span>
+          <span class="alert-error" role="alert">{{ erro() }}</span>
         }
       </div>
 

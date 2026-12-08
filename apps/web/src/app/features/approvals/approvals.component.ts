@@ -1,9 +1,11 @@
+import { FilterBarComponent } from '../../shared/components/filter-bar/filter-bar.component';
+import { StatusBadgeComponent } from '../../shared/components/status-badge/status-badge.component';
 import { Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { Subscription } from 'rxjs';
-import { EloAuditoriaDto } from '@alcadas-core/models';
+import { EloAuditoriaDto, rotuloDoStatus, varianteDoStatus } from '@alcadas-core/models';
 import {
   PageHeaderComponent,
   PageHeaderTab,
@@ -33,6 +35,8 @@ export type ApprovalsTab = 'pendentes' | 'historico';
   selector: 'app-approvals',
   standalone: true,
   imports: [
+    FilterBarComponent,
+    StatusBadgeComponent,
     CommonModule,
     TableComponent,
     TableCellDirective,
@@ -49,6 +53,10 @@ export type ApprovalsTab = 'pendentes' | 'historico';
   styleUrl: './approvals.component.scss',
 })
 export class ApprovalsComponent implements OnInit, OnDestroy {
+  protected statusBadge(status: RequestStatus) {
+    return { text: rotuloDoStatus(status), variant: varianteDoStatus(status) };
+  }
+
   readonly requestsService = inject(RequestsService);
   protected readonly alertasDeRegra = alertasDeRegra;
   private readonly authService = inject(AuthService);
@@ -120,6 +128,7 @@ export class ApprovalsComponent implements OnInit, OnDestroy {
       this.selectedCategory() !== 'TODAS' ||
       this.selectedCostCenter() !== 'TODOS' ||
       this.selectedFluxoId() !== 'TODOS' ||
+      this.selectedPriority() !== 'TODAS' ||
       this.onlySlaCritical() ||
       this.sortBy() !== 'recentes',
   );
@@ -758,7 +767,7 @@ export class ApprovalsComponent implements OnInit, OnDestroy {
       this.closeSignModal();
       this.triggerToast(
         'Solicitação Aprovada & Assinada',
-        `A solicitação ${req.codigo} foi assinada digitalmente com certificação SHA-256.`,
+        `A solicitação ${req.codigo} foi assinada digitalmente e registrada na trilha de auditoria protegida.`,
         'success'
       );
     }
@@ -817,21 +826,6 @@ export class ApprovalsComponent implements OnInit, OnDestroy {
   }
 
   // Helpers visuais idênticos à tela de solicitações
-  getStatusBadgeClass(status: RequestStatus): string {
-    switch (status) {
-      case 'APROVADA':
-        return 'status-success';
-      case 'PENDENTE':
-        return 'status-warning';
-      case 'EM_AJUSTE':
-        return 'status-adjust';
-      case 'REJEITADA':
-        return 'status-danger';
-      default:
-        return 'status-neutral';
-    }
-  }
-
   getPriorityBadgeClass(priority: RequestPriority): string {
     switch (priority) {
       case 'CRITICA':

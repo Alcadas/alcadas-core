@@ -42,7 +42,7 @@
   &.status-adjustment { background: #fef3c7; color: #b45309; }
   &.status-running { background: #dbeafe; color: #1d4ed8; }
   &.status-pending { background: #f1f5f9; color: #64748b; }
-  &.status-blueprint { background: #eef2ff; color: #4f46e5; }
+  &.status-blueprint { background: var(--color-primary-subtle); color: var(--color-primary); }
 }
 
 .gh-title {
@@ -70,7 +70,7 @@
   &.pill-adjustment { background: #fef3c7; color: #b45309; border: 1px solid #fcd34d; }
   &.pill-running { background: #dbeafe; color: #1d4ed8; border: 1px solid #93c5fd; }
   &.pill-pending { background: #f1f5f9; color: #475569; border: 1px solid #cbd5e1; }
-  &.pill-blueprint { background: #eef2ff; color: #4338ca; border: 1px solid #c7d2fe; }
+  &.pill-blueprint { background: var(--color-primary-subtle); color: var(--color-primary-hover); border: 1px solid var(--color-primary-light); }
 }
 
 .gh-pipeline-scroll {
@@ -112,8 +112,8 @@
   }
 
   .is-stage-selected & {
-    box-shadow: 0 0 0 2.5px #4f46e5;
-    border-color: #4f46e5;
+    box-shadow: 0 0 0 2.5px var(--color-primary);
+    border-color: var(--color-primary);
   }
 
   .is-approved & {
@@ -168,7 +168,7 @@
   &.icon-adjustment { background: #d97706; color: #ffffff; }
   &.icon-running { background: #2563eb; color: #ffffff; }
   &.icon-pending { background: #cbd5e1; color: #475569; }
-  &.icon-blueprint { background: #6366f1; color: #ffffff; }
+  &.icon-blueprint { background: var(--color-primary); color: #ffffff; }
 }
 
 .gh-stage-title {
@@ -183,7 +183,7 @@
 }
 
 .gh-stage-badge {
-  font-size: 0.68rem;
+  font-size: var(--text-2xs);
   font-weight: 700;
   padding: 0.14rem 0.45rem;
   border-radius: 999px;
@@ -194,7 +194,7 @@
   &.badge-adjustment { background: #fef3c7; color: #92400e; }
   &.badge-running { background: #dbeafe; color: #1e40af; }
   &.badge-pending { background: #e2e8f0; color: #475569; }
-  &.badge-blueprint { background: #e0e7ff; color: #3730a3; }
+  &.badge-blueprint { background: #e0e7ff; color: var(--color-primary-dark); }
 }
 
 .gh-stage-sub {
@@ -229,7 +229,7 @@
 
 .gh-meta-hash {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 0.68rem;
+  font-size: var(--text-2xs);
   background: rgba(15, 23, 42, 0.06);
   padding: 0.1rem 0.35rem;
   border-radius: 4px;

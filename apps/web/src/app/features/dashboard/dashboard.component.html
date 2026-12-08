@@ -21,11 +21,11 @@
     </section>
 
     <section class="bottom-split-grid">
-      <div class="chart-main-column skeleton-card" style="min-height: 380px">
+      <div class="chart-main-column skeleton-card skeleton-card-tall">
         <div class="skeleton-shimmer skeleton-title-bar medium"></div>
-        <div class="skeleton-shimmer skeleton-bar" style="height: 260px; margin-top: 1rem"></div>
+        <div class="skeleton-shimmer skeleton-bar skeleton-chart"></div>
       </div>
-      <div class="usage-card skeleton-card" style="min-height: 380px">
+      <div class="usage-card skeleton-card skeleton-card-tall">
         <div class="skeleton-shimmer skeleton-badge"></div>
         <div class="skeleton-shimmer skeleton-title-bar medium"></div>
         <div class="skeleton-shimmer skeleton-bar"></div>
@@ -105,13 +105,16 @@
             <span class="material-symbols-rounded kpi-icon text-primary">payments</span>
           </div>
           <div class="kpi-body">
-            <strong class="kpi-value">R$ {{ (usedBudget() / 1000) | number:'1.1-1' }}k</strong>
+            <strong class="kpi-value">{{ usedBudget() | currency:'BRL':'symbol':'1.0-0' }}</strong>
             <span class="kpi-sub">{{ budgetPercentage() }}% da dotação autorizada</span>
           </div>
           <div class="kpi-progress">
-            <div class="progress-bar">
-              <div class="progress-fill fill-primary" [style.width.%]="budgetPercentage()"></div>
-            </div>
+            <progress
+              class="progress-bar"
+              max="100"
+              [value]="budgetPercentage()"
+              aria-label="Orçamento utilizado"
+            ></progress>
           </div>
         </article>
 
@@ -143,7 +146,7 @@
             </span>
           </div>
           <div class="kpi-meta-badge">
-            <span>{{ requestsService.stats().ajustes }} em ajuste</span>
+            <app-status-badge variant="warning" [label]="requestsService.stats().ajustes + ' em ajuste'" />
           </div>
         </article>
 
@@ -166,7 +169,7 @@
             <span class="kpi-sub">{{ requestsService.stats().aprovadas }} solicitações aprovadas</span>
           </div>
           <div class="kpi-meta-badge">
-            <span class="text-success">{{ requestsService.stats().rejeitadas }} recusadas</span>
+            <app-status-badge variant="danger" [label]="requestsService.stats().rejeitadas + ' recusadas'" />
           </div>
         </article>
 
@@ -209,7 +212,7 @@
               <span class="plan-badge">Taxa de Aprovação</span>
               <h2 class="usage-title">{{ approvalRate() }}%</h2>
               <p class="usage-subtitle">
-                <strong>R$ {{ usedBudget() | number:'1.0-0' }}</strong> de R$ {{ totalBudget() | number:'1.0-0' }}
+                <strong>{{ usedBudget() | currency:'BRL':'symbol':'1.0-0' }}</strong> de {{ totalBudget() | currency:'BRL':'symbol':'1.0-0' }}
               </p>
             </div>
 
@@ -243,8 +246,8 @@
 
           <div class="segmented-progress-bar">
             @for (segment of budgetSegments(); track segment.name) {
-              <div
-                class="segment-bar"
+              <!-- runtime: Largura e cor vêm do segmento calculado. -->
+              <div class="segment-bar"
                 [style.width.%]="segment.percentage"
                 [style.background-color]="segment.color"
                 [title]="segment.name + ': ' + segment.valueFormatted + ' (' + segment.percentage + '%)'"
@@ -256,6 +259,7 @@
             @for (segment of budgetSegments(); track segment.name) {
               <div class="dept-budget-row">
                 <div class="dept-row-left">
+                  <!-- runtime: A legenda usa a cor do segmento. -->
                   <span class="legend-dot" [style.background-color]="segment.color"></span>
                   <span class="dept-row-name">{{ segment.name }}</span>
                 </div>
@@ -277,16 +281,23 @@
               <h3>Solicitações Recentes</h3>
               <p>Acompanhe os últimos pedidos da organização</p>
             </div>
-            <div class="recent-search-wrap">
-              <span class="material-symbols-rounded" aria-hidden="true">search</span>
-              <input
-                type="text"
-                class="recent-search-input"
-                placeholder="Buscar pedido..."
-                [ngModel]="recentSearch()"
-                (ngModelChange)="recentSearch.set($event)"
-              />
-            </div>
+            <app-filter-bar
+              rotulo="Pesquisa de solicitações recentes"
+              [temFiltroAtivo]="!!recentSearch().trim()"
+              (limpar)="recentSearch.set('')"
+            >
+              <div class="recent-search-wrap">
+                <span class="material-symbols-rounded" aria-hidden="true">search</span>
+                <input
+                  type="text"
+                  class="recent-search-input"
+                  aria-label="Buscar solicitações recentes"
+                  placeholder="Buscar pedido..."
+                  [ngModel]="recentSearch()"
+                  (ngModelChange)="recentSearch.set($event)"
+                />
+              </div>
+            </app-filter-bar>
           </div>
 
           <div class="recent-table-wrap">
@@ -310,9 +321,7 @@
                     <td>{{ req.dataCriacao | date:'dd/MM/yyyy' }}</td>
                     <td><strong>{{ req.valor | currency:'BRL':'symbol':'1.0-0' }}</strong></td>
                     <td>
-                      <span class="recent-status-pill" [ngClass]="'st-' + req.status.toLowerCase()">
-                        {{ req.statusLabel }}
-                      </span>
+                      <app-status-badge [status]="req.status" />
                     </td>
                   </tr>
                 } @empty {
@@ -336,12 +345,14 @@
               <div class="cat-overview-item">
                 <div class="cat-item-top">
                   <span class="cat-dot-label">
+                    <!-- runtime: A legenda usa a cor da categoria. -->
                     <span class="legend-dot" [style.background-color]="cat.color"></span>
                     <span>{{ cat.label }}</span>
                   </span>
                   <strong>{{ cat.pct }}%</strong>
                 </div>
                 <div class="cat-bar-track">
+                  <!-- runtime: Largura e cor vêm dos dados da categoria. -->
                   <div class="cat-bar-fill" [style.width.%]="cat.pct" [style.background-color]="cat.color"></div>
                 </div>
                 <div class="cat-item-sub">

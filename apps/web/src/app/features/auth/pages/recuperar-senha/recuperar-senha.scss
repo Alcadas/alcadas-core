@@ -1,1 +1,35 @@
-@use '../login/login.component';
+@use '../recovery';
+
+.auth-back-home {
+  align-self: flex-start;
+}
+
+.auth-card-head {
+  text-align: center;
+}
+
+.auth-form-stack,
+.auth-input-box,
+.btn-auth-primary {
+  inline-size: 100%;
+  min-inline-size: 0;
+}
+
+.auth-form-stack .erro {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+@media (min-width: 640px) {
+  .auth-back-home {
+    position: absolute;
+    inset-block-start: var(--space-6);
+    inset-inline-start: var(--space-6);
+    z-index: 1;
+  }
+}
+
+.auth-centered-card .auth-security-badge {
+  font-size: var(--text-2xs);
+  text-align: center;
+}

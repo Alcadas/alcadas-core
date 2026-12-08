@@ -19,7 +19,7 @@ function senhasIguais(g: AbstractControl): ValidationErrors | null {
   standalone: true,
   imports: [ReactiveFormsModule, RouterLink],
   templateUrl: './nova-senha.html',
-  styleUrls: ['./nova-senha.css'],
+  styleUrl: './nova-senha.scss',
 })
 export class NovaSenha {
   private fb = inject(FormBuilder);

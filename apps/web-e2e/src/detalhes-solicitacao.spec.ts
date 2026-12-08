@@ -180,6 +180,14 @@ test.describe('#180 — Pedido devolvido para ajuste (US-11)', () => {
     expect(estados[1]).toBe('Aguardando ajuste');
     expect(estados.slice(2).every((e) => e === 'Pendente')).toBe(true);
 
+    // Stepper da refatoração (CA-14.1): o estado também vem em data-estado, para o estilo e o teste.
+    const dataEstado = await progresso
+      .getByTestId('progresso-etapa')
+      .evaluateAll((els) => els.map((el) => el.getAttribute('data-estado')));
+    expect(dataEstado[0]).toBe('concluida');
+    expect(dataEstado[1]).toBe('ajuste');
+    expect(dataEstado.slice(2).every((e) => e === 'pendente')).toBe(true);
+
     const atual = progresso.locator('[aria-current="step"]');
     await expect(atual).toHaveCount(1);
     await expect(atual).toContainText('Aguardando ajuste');

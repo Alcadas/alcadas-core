@@ -18,7 +18,7 @@ export const SEGUNDOS_PARA_REENVIAR = 30;
   standalone: true,
   imports: [RouterLink],
   templateUrl: './verificar-codigo.html',
-  styleUrls: ['./verificar-codigo.css'],
+  styleUrl: './verificar-codigo.scss',
 })
 
 export class VerificarCodigo implements OnDestroy {

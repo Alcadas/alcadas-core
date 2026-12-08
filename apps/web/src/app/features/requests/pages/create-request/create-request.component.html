@@ -186,7 +186,7 @@
             } @else {
               <span class="field-hint">
                 <span class="material-symbols-rounded hint-icon">verified_user</span>
-                <span>O texto será registrado de forma imutável com carimbo de tempo na trilha SHA-256.</span>
+                <span>O texto será registrado de forma imutável com carimbo de tempo na trilha de auditoria protegida.</span>
               </span>
             }
           </div>
@@ -337,6 +337,7 @@
           <span class="workflow-tag">Fluxo Aplicado:</span>
           <strong class="workflow-title">{{ suggestedWorkflow().nome }}</strong>
           <div class="workflow-origin" data-testid="origem-fluxo">
+            <!-- runtime: A cor vem da categoria selecionada. -->
             <span class="category-chip" [style.--chip-color]="selectedCategory()?.color">
               <span class="material-symbols-rounded" aria-hidden="true">{{ selectedCategory()?.icon }}</span>
               {{ selectedCategory()?.label }}
@@ -401,7 +402,7 @@
           <li class="rule-item">
             <span class="material-symbols-rounded rule-icon">link</span>
             <div>
-              <strong>Imutabilidade SHA-256</strong>
+              <strong>Trilha de auditoria protegida</strong>
               <p>Geração de hash de integridade logo após a submissão.</p>
             </div>
           </li>

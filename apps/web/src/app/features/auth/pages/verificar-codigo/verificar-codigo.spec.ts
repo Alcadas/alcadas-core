@@ -61,7 +61,8 @@ describe('VerificarCodigo', () => {
 
     expect(navegar).not.toHaveBeenCalledWith(['/novaSenha']);
     expect(fixture.componentInstance.digitos.join('')).toBe('');
-    expect(fixture.nativeElement.querySelector('[role="alert"]')?.textContent).toContain('Código inválido');
+    const alerta = fixture.nativeElement.querySelector('.alert-error[role="alert"]');
+    expect(alerta?.textContent).toContain('Código inválido');
   });
 
   it('só reenvia o código depois da contagem regressiva', () => {

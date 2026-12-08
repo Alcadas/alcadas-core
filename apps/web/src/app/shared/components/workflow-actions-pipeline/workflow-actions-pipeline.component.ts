@@ -283,7 +283,7 @@ export function montarEtapasPipelineActions(
 
   stages.push({
     id: 'stage-terminal',
-    title: 'Encerramento & Selo SHA-256',
+    title: 'Encerramento e trilha de auditoria protegida',
     subtitle:
       finalStatus === 'approved'
         ? 'Liberado e selado na trilha imutável'

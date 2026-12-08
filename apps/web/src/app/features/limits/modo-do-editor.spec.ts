@@ -7,11 +7,11 @@ describe('modo do Editor de Fluxo (#196)', () => {
     jest.restoreAllMocks();
   });
 
-  it('CA-01.1: quem nunca escolheu abre no "Fluxograma" (advanced)', () => {
-    expect(lerModoDoEditor()).toBe('advanced');
+  it('CA-48.4: quem nunca escolheu abre no Simples', () => {
+    expect(lerModoDoEditor()).toBe('simple');
   });
 
-  it('CA-01.1: lembra o último modo escolhido', () => {
+  it('CA-48.3: lembra o último modo escolhido', () => {
     salvarModoDoEditor('simple');
     expect(localStorage.getItem(CHAVE_MODO_DO_EDITOR)).toBe('simple');
     expect(lerModoDoEditor()).toBe('simple');
@@ -20,17 +20,22 @@ describe('modo do Editor de Fluxo (#196)', () => {
     expect(lerModoDoEditor()).toBe('advanced');
   });
 
-  it('valor desconhecido ou armazenamento bloqueado voltam ao "Fluxograma" (advanced) sem erro', () => {
+  it('CA-48.4: valor desconhecido volta ao Simples', () => {
     localStorage.setItem(CHAVE_MODO_DO_EDITOR, 'outro');
-    expect(lerModoDoEditor()).toBe('advanced');
+    expect(lerModoDoEditor()).toBe('simple');
+  });
 
+  it('CA-48.4: leitura bloqueada volta ao Simples', () => {
     jest.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
       throw new Error('bloqueado');
     });
+    expect(lerModoDoEditor()).toBe('simple');
+  });
+
+  it('CA-48.3: tenta salvar a preferência sem lançar erro quando a escrita está bloqueada', () => {
     jest.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
       throw new Error('bloqueado');
     });
     expect(() => salvarModoDoEditor('simple')).not.toThrow();
-    expect(lerModoDoEditor()).toBe('advanced');
   });
 });

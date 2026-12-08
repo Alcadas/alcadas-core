@@ -79,16 +79,19 @@
       </div>
 
       <div class="crud-toolbar-bar">
+        <app-filter-bar class="crud-search-bar" rotulo="Pesquisa de solicitações">
         <div class="crud-search-box">
           <span class="material-symbols-rounded" aria-hidden="true">search</span>
           <input
             type="text"
             class="crud-search-input"
+            aria-label="Buscar solicitações"
             placeholder="Buscar por título, código, categoria ou centro de custo..."
             [ngModel]="searchQuery()"
             (ngModelChange)="setSearchQuery($event)"
           />
         </div>
+        </app-filter-bar>
 
         <div class="crud-toolbar-actions">
           <span class="counter-indicator">
@@ -128,7 +131,15 @@
         </div>
       </div>
 
-      <div class="crud-filters-drawer" [hidden]="!filtersExpanded()" data-testid="requests-filters-drawer">
+      <app-filter-bar
+        class="crud-filters-drawer"
+        rotulo="Filtros de solicitações"
+        [hidden]="!filtersExpanded()"
+        [temFiltroAtivo]="!!searchQuery().trim() || activeFiltersCount() > 0 || currentTab() !== 'todas'"
+        limparTestId="requests-clear-filters"
+        (limpar)="clearFilters()"
+        data-testid="requests-filters-drawer"
+      >
         <!-- Filtro Categoria -->
         <div class="select-wrapper">
           <label for="categorySelectFilter" class="select-label">Categoria:</label>
@@ -195,18 +206,7 @@
           </select>
         </div>
 
-        @if (searchQuery().trim() || selectedCategory() !== 'TODAS' || selectedCostCenter() !== 'TODOS' || selectedFluxoId() !== 'TODOS' || currentTab() !== 'todas') {
-          <button
-            type="button"
-            class="btn-header-outline"
-            data-testid="requests-clear-filters"
-            (click)="clearFilters()"
-          >
-            <span class="material-symbols-rounded">filter_alt_off</span>
-            <span>Limpar filtros</span>
-          </button>
-        }
-      </div>
+      </app-filter-bar>
     </section>
 
     <!-- ========================================================================= -->
@@ -277,13 +277,9 @@
             <!-- Cabeçalho da Coluna -->
             <header class="kanban-col-header">
               <div class="col-title-group">
-                <span class="col-dot" [style.background-color]="col.dotColor"></span>
+                <span class="col-dot" aria-hidden="true"></span>
                 <h2 class="col-title">{{ col.title }}</h2>
-                <span
-                  class="col-count-pill"
-                  [style.background-color]="col.badgeBg"
-                  [style.color]="col.badgeText"
-                >
+                <span class="col-count-pill">
                   {{ colItems.length }}
                 </span>
               </div>
@@ -346,6 +342,7 @@
                     </div>
 
                     <div class="kcard-body">
+                      <!-- runtime: A cor vem da categoria da solicitação. -->
                       <span class="kcard-category" [style.color]="req.categoriaColor">
                         <span class="material-symbols-rounded cat-ico">{{ req.categoriaIcon }}</span>
                         <span>{{ req.categoriaLabel }}</span>
@@ -365,13 +362,8 @@
                           <span class="wf-name" [title]="req.fluxoDestinado.nome">{{ req.fluxoDestinado.nome }}</span>
                           <span class="wf-pct">{{ resumoDoAndamento(req) }}</span>
                         </div>
-                        <div class="progress-track">
-                          <div
-                            class="progress-fill"
-                            [style.width.%]="progress"
-                            [style.background-color]="col.dotColor"
-                          ></div>
-                        </div>
+                        <progress class="progress-track" max="100" [value]="progress"
+                          aria-label="Progresso das aprovações"></progress>
                       </div>
                     </div>
 
@@ -436,6 +428,7 @@
         <ng-template appTableCell="title" let-req>
           <div class="td-title">
             <span class="req-title-text" [title]="req.titulo">{{ req.titulo }}</span>
+            <!-- runtime: A cor vem da categoria da solicitação. -->
             <span class="req-category-tag" [style.color]="req.categoriaColor">
               <span class="material-symbols-rounded tag-icon">{{ req.categoriaIcon }}</span>
               <span>{{ req.categoriaLabel }}</span>
@@ -467,19 +460,17 @@
           <div class="td-workflow">
             <div class="workflow-cell">
               <span class="workflow-name">{{ req.fluxoDestinado.nome }}</span>
-              <span class="step-current-pill">
-                <span class="step-dot"></span>
-                <span>{{ req.fluxoDestinado.etapaAtualNome }}</span>
-              </span>
+              <app-status-badge
+                variant="neutral"
+                [label]="req.fluxoDestinado.etapaAtualNome"
+                [wrap]="true"
+              />
             </div>
           </div>
         </ng-template>
         <ng-template appTableCell="status" let-req>
           <div class="td-status">
-            <span class="status-pill" [ngClass]="getStatusBadgeClass(req.status)">
-              <span class="status-dot"></span>
-              <span>{{ req.statusLabel }}</span>
-            </span>
+            <app-status-badge [status]="req.status" />
           </div>
         </ng-template>
         <ng-template appTableCell="date" let-req>
@@ -597,7 +588,7 @@
     [subtitle]="selectedRequest()?.titulo"
     icon="timeline"
     width="600px"
-    [badge]="selectedRequest() ? { text: selectedRequest()!.statusLabel, variant: getStatusBadgeVariant(selectedRequest()!.status) } : undefined"
+    [badge]="selectedRequest() ? statusBadge(selectedRequest()!.status) : undefined"
     (closed)="closeDetailDrawer()"
   >
     @if (selectedRequest(); as req) {
@@ -682,10 +673,7 @@
               <span class="summary-value-label">Nome da Solicitação</span>
               <h3 class="drawer-req-title" data-testid="detalhe-titulo">{{ req.titulo }}</h3>
             </div>
-            <span class="status-pill" [ngClass]="getStatusBadgeClass(req.status)">
-              <span class="status-dot"></span>
-              <span>{{ req.statusLabel }}</span>
-            </span>
+            <app-status-badge [status]="req.status" />
           </div>
 
           <div class="summary-priority-grid">
@@ -756,8 +744,8 @@
               </div>
             </div>
             @if (req.fluxoDestinado.origemLabel) {
-              <span
-                class="meta-origin"
+              <!-- runtime: A cor da origem acompanha a categoria da solicitação. -->
+              <span class="meta-origin"
                 [class.is-default]="req.fluxoDestinado.origem === 'PADRAO'"
                 [style.--origin-color]="req.categoriaColor"
               >
@@ -766,13 +754,13 @@
               </span>
             }
             @if (req.quorumFluxo === 'DUPLO') {
-              <span class="meta-origin" data-testid="detail-quorum-badge" [style.--origin-color]="'#644ef3'">
+              <span class="meta-origin meta-origin-quorum" data-testid="detail-quorum-badge">
                 <span class="material-symbols-rounded" aria-hidden="true">group</span>
                 Quórum duplo ({{ (req.aprovacoesEtapaAtual?.length ?? 0) }}/2 assinaturas)
               </span>
             }
             @if (req.slaHoras) {
-              <span class="meta-origin" data-testid="detail-sla-badge" [style.--origin-color]="'#d97706'">
+              <span class="meta-origin meta-origin-sla">
                 <span class="material-symbols-rounded" aria-hidden="true">schedule</span>
                 SLA {{ req.slaHoras }}h
               </span>
