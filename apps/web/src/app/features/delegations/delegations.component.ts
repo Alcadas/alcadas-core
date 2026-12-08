@@ -1,4 +1,5 @@
 import { Component, effect, inject } from '@angular/core';
+import { FilterBarComponent } from '../../shared/components/filter-bar/filter-bar.component';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth/auth.service';
@@ -55,7 +56,7 @@ const ITENS_POR_PAGINA = 6;
 @Component({
   selector: 'app-delegations',
   standalone: true,
-  imports: [FormsModule, RouterLink],
+  imports: [FormsModule, RouterLink, FilterBarComponent],
   template: `
     <div class="delegations-settings-wrapper">
       <!-- Cabeçalho de Identidade dentro de /configuracoes/delegacoes -->
@@ -75,6 +76,15 @@ const ITENS_POR_PAGINA = 6;
       </header>
 
       <div class="page-content">
+        @if (settingsService.erroCarregarTenants?.(); as erro) {
+          <div class="estado-erro" role="alert">
+            <p>{{ erro }}</p>
+            <button type="button" class="btn-settings tentar-novamente"
+              (click)="settingsService.carregarOuSincronizarTenantsComBackend()">
+              Tentar novamente
+            </button>
+          </div>
+        }
       @if (mensagemSucesso) {
         <div class="banner-sucesso" role="status">
           <span class="material-symbols-rounded">check_circle</span>
@@ -151,10 +161,16 @@ const ITENS_POR_PAGINA = 6;
               Consulte o papel de cada funcionário definido na área de Funcionários de <strong>{{ nomeEmpresaAtiva }}</strong> e as ferramentas liberadas.
             </p>
           </div>
-          <span class="contador">{{ perfis.length }} funcionários</span>
+          <span class="contador">{{ perfisFiltrados.length }} funcionários</span>
         </div>
 
-        @if (perfis.length === 0) {
+        <app-filter-bar [temFiltroAtivo]="!!buscaFuncionarios" (limpar)="filtrarFuncionarios('')">
+          <input type="search" class="busca-funcionarios" aria-label="Buscar funcionários"
+            placeholder="Buscar funcionários..." [ngModel]="buscaFuncionarios"
+            (ngModelChange)="filtrarFuncionarios($event)" />
+        </app-filter-bar>
+
+        @if (perfisFiltrados.length === 0) {
           <div class="vazio">Nenhum funcionário cadastrado nesta empresa ainda.</div>
         } @else {
           <div class="tabela-scroll">
@@ -200,9 +216,8 @@ const ITENS_POR_PAGINA = 6;
                       <a
                         routerLink="/configuracoes/funcionarios"
                         [queryParams]="{ editar: perfil.employeeId }"
-                        class="btn-icone"
+                        class="btn-icone employee-link"
                         title="Editar funcionário"
-                        style="text-decoration: none; display: inline-flex; align-items: center; justify-content: center;"
                       >
                         <span class="material-symbols-rounded">edit</span>
                       </a>
@@ -348,258 +363,10 @@ const ITENS_POR_PAGINA = 6;
       </div>
     }
   `,
-  styles: [`
-    :host { display: block; width: 100%; min-width: 0; }
-    .delegations-settings-wrapper {
-      padding: 2rem 2.5rem 3rem;
-      max-width: 1120px;
-    }
-    .delegations-header {
-      display: flex;
-      justify-content: space-between;
-      align-items: flex-start;
-      gap: 1.25rem;
-      padding-bottom: 1.5rem;
-      margin-bottom: 1.5rem;
-      border-bottom: 1px solid #eef2f6;
-      flex-wrap: wrap;
-    }
-    .header-left {
-      display: flex;
-      align-items: center;
-      gap: 1rem;
-    }
-    .header-icon-box {
-      width: 48px;
-      height: 48px;
-      border-radius: 12px;
-      background: linear-gradient(135deg, #644ef3 0%, #4338ca 100%);
-      color: #ffffff;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      flex-shrink: 0;
-    }
-    .header-titles h1 {
-      margin: 0;
-      font-size: 1.35rem;
-      font-weight: 700;
-      color: #0f172a;
-    }
-    .header-titles p {
-      margin: 0.25rem 0 0;
-      font-size: 0.85rem;
-      color: #64748b;
-    }
-    .header-titles code {
-      background: #f1f5f9;
-      padding: 0.1rem 0.4rem;
-      border-radius: 5px;
-      font-size: 0.78rem;
-      color: #334155;
-    }
-    .header-actions-group {
-      display: flex;
-      align-items: center;
-      gap: 0.6rem;
-      flex-wrap: wrap;
-    }
-    .page-content {
-      width: 100%;
-      box-sizing: border-box;
-      display: flex;
-      flex-direction: column;
-      gap: 1.5rem;
-    }
-
-    .banner-sucesso {
-      display: flex;
-      align-items: center;
-      gap: 0.5rem;
-      background: #ecfdf5;
-      border: 1px solid #a7f3d0;
-      color: #065f46;
-      padding: 0.7rem 1rem;
-      border-radius: 10px;
-      font-size: 0.84rem;
-      font-weight: 600;
-    }
-
-    .card {
-      background: #ffffff;
-      border: 1px solid #eef2f6;
-      border-radius: 14px;
-      padding: 1.5rem 1.75rem;
-      width: 100%;
-      max-width: 100%;
-      box-sizing: border-box;
-      margin: 0;
-      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.02);
-    }
-    .card-titulo {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      margin-bottom: 1.25rem;
-      gap: 1rem;
-      flex-wrap: wrap;
-    }
-    /* Texto encolhe para o botão de ação ficar sempre à direita, mesmo quando quebra linha. */
-    .card-titulo > div { flex: 1 1 320px; min-width: 0; }
-    .card-titulo > button { flex-shrink: 0; margin-left: auto; }
-    h3 { margin: 0 0 0.25rem; color: #0f172a; font-size: 1.05rem; font-weight: 700; }
-    p { margin: 0; color: #64748b; font-size: 0.85rem; }
-    .contador {
-      font-size: 0.75rem;
-      font-weight: 600;
-      color: #644ef3;
-      background: #f1eeff;
-      padding: 0.2rem 0.65rem;
-      border-radius: 999px;
-    }
-    .vazio { text-align: center; color: #64748b; font-size: 0.85rem; padding: 2rem 0; }
-
-    .tabela-scroll { overflow-x: auto; width: 100%; }
-    .tabela { width: 100%; border-collapse: collapse; font-size: 0.85rem; color: #0f172a; }
-    .tabela th {
-      text-align: left;
-      padding: 0.75rem 0.75rem;
-      color: #64748b;
-      font-weight: 600;
-      font-size: 0.8125rem;
-      border-bottom: 1px solid #eef2f6;
-    }
-    .tabela td { padding: 0.85rem 0.75rem; border-bottom: 1px solid #eef2f6; vertical-align: middle; }
-    .tabela td code {
-      background: #f1f5f9;
-      padding: 0.15rem 0.45rem;
-      border-radius: 6px;
-      font-size: 0.78rem;
-      color: #334155;
-    }
-    .tabela-checks th.col-check { font-size: 0.75rem; text-align: center; min-width: 85px; }
-    .col-check { text-align: center; }
-    .col-check input { width: 17px; height: 17px; accent-color: #644ef3; }
-    .col-check input:disabled { cursor: not-allowed; opacity: 0.75; }
-    .tabela th.col-acoes, .tabela td.col-acoes { text-align: right; white-space: nowrap; width: 140px; }
-
-    .pessoa { display: flex; align-items: center; gap: 0.65rem; }
-    .nome { font-weight: 600; }
-    .sub-cargo { font-size: 0.75rem; color: #64748b; }
-    .avatar {
-      width: 34px; height: 34px; border-radius: 50%; background: #f1eeff; color: #644ef3;
-      display: inline-flex; align-items: center; justify-content: center;
-      font-size: 0.75rem; font-weight: 700; flex-shrink: 0;
-    }
-
-    .select-profissao-inline {
-      border: 1px solid #dbe2ea;
-      border-radius: 8px;
-      padding: 0.35rem 0.6rem;
-      font-size: 0.8rem;
-      font-weight: 600;
-      color: #334155;
-      background: #f8fafc;
-      cursor: pointer;
-    }
-    .select-profissao-inline:focus {
-      outline: none;
-      border-color: #644ef3;
-      background: #ffffff;
-    }
-
-    .badge {
-      display: inline-block; font-size: 0.75rem; font-weight: 600;
-      padding: 3px 10px; border-radius: 999px;
-    }
-    .cor-1 { background: #f1eeff; color: #644ef3; }
-    .cor-2 { background: #e0f2fe; color: #0369a1; }
-    .cor-3 { background: #dcfce7; color: #15803d; }
-    .cor-4 { background: #fef3c7; color: #b45309; }
-    .cor-5 { background: #fce7f3; color: #be185d; }
-
-    .btn-icone {
-      background: none; border: none; cursor: pointer; color: #64748b; padding: 4px;
-      border-radius: 6px; vertical-align: middle;
-    }
-    .btn-icone:hover { background: #f1eeff; color: #644ef3; }
-    .btn-icone.perigo:hover { background: #fef2f2; color: #dc2626; }
-    .btn-icone .material-symbols-rounded { font-size: 20px; }
-
-    .rodape-tabela {
-      display: flex; justify-content: space-between; align-items: center; margin-top: 1rem;
-    }
-    .info-pagina { font-size: 0.8rem; color: #64748b; }
-    .paginacao { display: flex; align-items: center; gap: 0.4rem; }
-    .btn-pagina {
-      background: #ffffff; border: 1px solid #eef2f6; border-radius: 8px; cursor: pointer;
-      padding: 2px; display: inline-flex; color: #0f172a;
-    }
-    .btn-pagina:disabled { opacity: 0.4; cursor: default; }
-    .pagina-atual {
-      background: #644ef3; color: #ffffff; font-size: 0.8rem; font-weight: 600;
-      min-width: 28px; text-align: center; padding: 4px 0; border-radius: 8px;
-    }
-
-    .btn-primario {
-      background: #644ef3; color: #ffffff; border: none; border-radius: 8px;
-      padding: 0.45rem 1rem; font-size: 0.8125rem; font-weight: 600; cursor: pointer;
-      display: inline-flex; align-items: center; gap: 0.4rem; transition: all 0.15s ease;
-    }
-    .btn-primario:hover { background: #5640dd; }
-    .btn-secundario {
-      background: #ffffff; color: #0f172a; border: 1px solid #cbd5e1; border-radius: 8px;
-      padding: 0.45rem 1rem; font-size: 0.8125rem; font-weight: 600; cursor: pointer;
-      display: inline-flex; align-items: center; gap: 0.4rem; transition: all 0.15s ease;
-    }
-    .btn-perigo {
-      background: #ef4444; color: #ffffff; border: none; border-radius: 8px;
-      padding: 0.45rem 1rem; font-size: 0.8125rem; font-weight: 600; cursor: pointer;
-      display: inline-flex; align-items: center; gap: 0.4rem; transition: all 0.15s ease;
-    }
-    .btn-perigo:hover { background: #dc2626; }
-
-    .modal-fundo {
-      position: fixed; inset: 0; background: rgba(15, 23, 42, 0.45); z-index: 1000;
-      display: flex; align-items: center; justify-content: center; padding: 1rem;
-    }
-    .modal {
-      background: #ffffff; border-radius: 16px; padding: 1.75rem; width: 100%; max-width: 480px;
-    }
-    .modal h2 { margin: 0 0 0.25rem; font-size: 1.15rem; color: #0f172a; }
-    .sub { margin-bottom: 1.1rem; }
-    .modal-confirma { text-align: center; max-width: 400px; }
-    .modal-confirma h2 { margin-top: 0.5rem; }
-    .icone-lixeira { font-size: 40px; color: #ef4444; }
-
-    .campo {
-      display: flex; flex-direction: column; gap: 6px; margin-top: 0.9rem;
-      font-size: 0.85rem; font-weight: 600; color: #0f172a;
-    }
-    .campo input[type='text'], .campo select {
-      border: 1px solid #eef2f6; border-radius: 8px; padding: 0.6rem 0.75rem;
-      font-size: 0.85rem; font-weight: 400; color: #0f172a; background: #ffffff;
-    }
-    .campo input[type='text']:focus, .campo select:focus { outline: none; border-color: #644EF3; }
-    .campo .badge { align-self: flex-start; }
-
-    .lista-permissoes { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
-    .lista-permissoes li {
-      display: flex; align-items: center; gap: 8px; font-weight: 400; font-size: 0.85rem;
-    }
-    .check-icone { font-size: 18px; color: #10b981; }
-
-    .lista-checks { display: flex; flex-direction: column; gap: 8px; margin-top: 4px; max-height: 220px; overflow-y: auto; }
-    .check { display: flex; align-items: center; gap: 8px; font-weight: 400; font-size: 0.85rem; }
-    .check input { width: 16px; height: 16px; accent-color: #644EF3; }
-
-    .erro { color: #dc2626; font-size: 0.8rem; margin-top: 0.75rem; }
-    .modal-botoes { display: flex; justify-content: flex-end; gap: 0.6rem; margin-top: 1.4rem; }
-    .modal-botoes.centro { justify-content: center; }
-  `]
+  styleUrl: './delegations.component.scss',
 })
 export class DelegationsComponent {
-  private readonly settingsService = inject(SettingsService);
+  protected readonly settingsService = inject(SettingsService);
   private readonly authService = inject(AuthService, { optional: true });
 
   funcionalidades = FUNCIONALIDADES;
@@ -832,25 +599,41 @@ export class DelegationsComponent {
     this.fecharModais();
   }
 
+  buscaFuncionarios = '';
+
+  filtrarFuncionarios(busca: string): void {
+    this.buscaFuncionarios = busca;
+    this.pagina = 1;
+  }
+
+  get perfisFiltrados(): Perfil[] {
+    const busca = this.buscaFuncionarios.trim().toLocaleLowerCase('pt-BR');
+    return busca
+      ? this.perfis.filter((perfil) =>
+          [perfil.nome, perfil.email].some((valor) => valor.toLocaleLowerCase('pt-BR').includes(busca)),
+        )
+      : this.perfis;
+  }
+
   // ---------- Tabela de pessoas: paginação ----------
 
   get totalPaginas(): number {
-    const total = Math.ceil(this.perfis.length / ITENS_POR_PAGINA);
+    const total = Math.ceil(this.perfisFiltrados.length / ITENS_POR_PAGINA);
     return total > 0 ? total : 1;
   }
 
   get perfisDaPagina(): Perfil[] {
     const inicio = (this.pagina - 1) * ITENS_POR_PAGINA;
-    return this.perfis.slice(inicio, inicio + ITENS_POR_PAGINA);
+    return this.perfisFiltrados.slice(inicio, inicio + ITENS_POR_PAGINA);
   }
 
   get textoMostrando(): string {
-    if (this.perfis.length === 0) {
+    if (this.perfisFiltrados.length === 0) {
       return '';
     }
     const inicio = (this.pagina - 1) * ITENS_POR_PAGINA + 1;
     const fim = inicio + this.perfisDaPagina.length - 1;
-    return 'Mostrando ' + inicio + '-' + fim + ' de ' + this.perfis.length + ' perfis';
+    return 'Mostrando ' + inicio + '-' + fim + ' de ' + this.perfisFiltrados.length + ' perfis';
   }
 
   mudarPagina(nova: number): void {
@@ -947,7 +730,7 @@ export class DelegationsComponent {
     const deptEscolhido = depts.find((d) => d.id === this.departamentoId) || depts[0];
 
     if (this.editandoPerfilId === null) {
-      const nextNum = 210 + this.perfis.length;
+      const nextNum = 210 + this.perfisFiltrados.length;
       this.settingsService.addEmployee({
         employeeCode: `COL-0${nextNum}`,
         fullName: nomeLimpo,

@@ -123,9 +123,10 @@
                 <span class="item-label">{{ item.label }}</span>
 
                 @if (item.badge) {
+                  <!-- runtime: A cor do badge vem do item. -->
                   <span
                     class="item-badge"
-                    [style.background-color]="item.badgeColor || '#644EF3'"
+                    [style.background-color]="item.badgeColor || null"
                     [title]="item.id === 'solicitacoes' ? 'Solicitações aguardando ajuste' : 'Solicitações pendentes de aprovação'"
                   >
                     {{ item.badge }}
@@ -139,7 +140,7 @@
     </div>
 
     @if (governanceMenuItems().length > 0) {
-      <div class="menu-group" style="margin-top: 0.85rem">
+          <div class="menu-group menu-group-spaced">
         @if (!isCollapsed()) {
           <div class="group-title">Governança</div>
         }
@@ -181,6 +182,7 @@
       aria-label="Ver meu perfil"
     >
       <div class="user-avatar-wrap">
+        <!-- runtime: A cor do avatar vem do perfil. -->
         <span class="user-avatar-badge" [style.background]="settingsService.userProfile().avatarColor">
           {{ (settingsService.userProfile().displayName || authService.currentUser()?.name || 'U').charAt(0).toUpperCase() }}
         </span>

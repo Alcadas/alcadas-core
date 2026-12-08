@@ -1,6 +1,10 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 import type { RequestStatus, WorkflowDestination } from '../../../features/requests/requests.models';
+import { rotuloDoPapel } from '../../../core/auth/roles';
+import { StatusBadgeComponent } from '../status-badge/status-badge.component';
+import type { DrawerBadgeVariant } from '../status-badge/status-badge.component';
 import { montarProgresso, tempoParado } from './progresso-aprovacao';
+import type { EstadoDaEtapa } from './progresso-aprovacao';
 
 /**
  * Progresso das aprovações de um pedido (#198), igual nas telas do solicitante e do aprovador:
@@ -10,11 +14,21 @@ import { montarProgresso, tempoParado } from './progresso-aprovacao';
 @Component({
   selector: 'app-progresso-aprovacao',
   standalone: true,
+  imports: [StatusBadgeComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './progresso-aprovacao.component.html',
   styleUrl: './progresso-aprovacao.component.scss',
 })
 export class ProgressoAprovacaoComponent {
+  protected readonly rotuloDoPapel = rotuloDoPapel;
+  protected readonly variantes: Record<EstadoDaEtapa, DrawerBadgeVariant> = {
+    concluida: 'success',
+    atual: 'primary',
+    ajuste: 'warning',
+    rejeitada: 'danger',
+    pendente: 'neutral',
+  };
+
   readonly fluxo = input.required<WorkflowDestination>();
   readonly fluxoId = input<string | null | undefined>(null);
   readonly fluxoNome = input<string | null | undefined>(null);

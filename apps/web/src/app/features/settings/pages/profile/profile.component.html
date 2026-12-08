@@ -1,4 +1,13 @@
 <div class="settings-page-wrapper">
+  @if (settingsService.erroCarregarTenants?.(); as erro) {
+    <div class="estado-erro" role="alert">
+      <p>{{ erro }}</p>
+      <button type="button" class="btn-settings tentar-novamente"
+        (click)="settingsService.carregarOuSincronizarTenantsComBackend()">
+        Tentar novamente
+      </button>
+    </div>
+  }
   <!-- 1. Cabeçalho de Identidade do Perfil (Idêntico ao Mockup de Referência) -->
   <header class="settings-identity-header">
     <div class="identity-left">
@@ -31,10 +40,7 @@
           <div class="section-title-group">
             <h2>Detalhes</h2>
           </div>
-          <span class="settings-pill success">
-            <span class="material-symbols-rounded" style="font-size: 14px">verified</span>
-            <span>Conta Verificada</span>
-          </span>
+          <app-status-badge variant="success" icon="verified" label="Conta Verificada" />
         </div>
 
         <!-- Linha 1: Perfil / Identificação Pública -->
@@ -219,10 +225,10 @@
                     <span class="material-symbols-rounded mail-icon">mail</span>
                     <span class="email-address">{{ item.email }}</span>
                     @if (item.isPrimary) {
-                      <span class="settings-pill primary">Principal</span>
+                      <app-status-badge variant="primary" label="Principal" />
                     }
                     @if (item.verified) {
-                      <span class="settings-pill success">Verificado</span>
+                      <app-status-badge variant="success" label="Verificado" />
                     }
                   </div>
                   <div class="email-actions">
@@ -349,7 +355,7 @@
           <div class="field-control">
             <div class="authority-highlight-box">
               <span class="limit-amount">{{ formattedLimit() }}</span>
-              <span class="settings-pill primary">Nível Executivo · Ativo</span>
+              <app-status-badge variant="primary" label="Nível Executivo · Ativo" />
             </div>
           </div>
         </div>
@@ -364,7 +370,7 @@
           <div class="field-control">
             <div class="pills-wrap">
               @for (role of user().roles; track role) {
-                <span class="settings-pill primary">{{ role }}</span>
+                <app-status-badge variant="primary" [label]="role" />
               }
             </div>
           </div>
@@ -380,7 +386,7 @@
           <div class="field-control">
             <div class="pills-wrap">
               @for (cc of user().costCenters; track cc) {
-                <span class="settings-pill neutral">{{ cc }}</span>
+                <app-status-badge variant="neutral" [label]="cc" />
               }
             </div>
           </div>
@@ -398,7 +404,7 @@
           </div>
           <div class="field-control">
             <select id="signatureStyle" class="settings-select" formControlName="signatureStyle">
-              <option value="drawn">Rubrica Manuscrita em Canvas + Hash SHA-256</option>
+              <option value="drawn">Rubrica manuscrita e trilha de auditoria protegida</option>
               <option value="certificate">Certificado Digital ICP-Brasil (e-CPF A3/Nuvem)</option>
               <option value="typed">Assinatura Tipográfica Validada por Token 2FA</option>
             </select>
@@ -484,7 +490,7 @@
               </div>
               <div class="history-right">
                 <strong class="history-amount">{{ formatCurrency(item.amount) }}</strong>
-                <span class="settings-pill success">{{ item.action }}</span>
+                <app-status-badge variant="success" [label]="item.action" />
               </div>
             </div>
           } @empty {

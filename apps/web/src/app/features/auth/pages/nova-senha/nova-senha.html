@@ -10,6 +10,10 @@
   </a>
 
   <section class="auth-centered-card">
+    <span class="auth-security-badge">
+      <span class="material-symbols-rounded" aria-hidden="true">lock_reset</span>
+      <span>Redefinição de Senha</span>
+    </span>
     @if (!concluido) {
       <header class="auth-card-head">
         <h1 class="auth-title">Criar nova senha</h1>
@@ -50,12 +54,12 @@
             />
           </div>
           @if (diferentes) {
-            <span class="erro" role="alert">As senhas não coincidem.</span>
+            <span class="field-error" role="alert">As senhas não coincidem.</span>
           }
         </div>
 
         @if (erro) {
-          <p class="erro" role="alert">{{ erro }} <a routerLink="/recuperar-senha">Recomeçar</a></p>
+          <p class="alert-error" role="alert">{{ erro }} <a routerLink="/recuperar-senha">Recomeçar</a></p>
         }
 
         <button class="btn-auth-primary" type="submit" [disabled]="form.invalid || carregando">

@@ -78,7 +78,7 @@ export function extractStepsFromNodes(nodes: readonly WorkflowNode[]): LimitStep
     { name: 'Solicitação', status: 'completed', icon: 'description' },
     { name: 'Triagem SoD', status: 'completed', icon: 'security' },
     { name: roleNames ? `Alçada ${roleNames}` : 'Alçadas Hierárquicas', status: 'pending', icon: 'person_check' },
-    { name: 'Homologação SHA-256', status: 'pending', icon: 'verified' },
+    { name: 'Homologação e trilha de auditoria protegida', status: 'pending', icon: 'verified' },
   ];
 }
 
@@ -283,7 +283,7 @@ export function avaliarSolicitacaoNoFluxo(
   if (violouTeto) {
     const tetoFormatado = formatCurrencyBRL(tetoMaximo!);
     const valorFormatado = formatCurrencyBRL(valor);
-    const alertaRisco = `⚠️ Teto de Alçada Excedido: O valor solicitado de ${valorFormatado} excede o limite máximo permitido de ${tetoFormatado} configurado na regra "${regraNome}" do fluxo "${fluxoNome}". Ajuste o valor ou divida a solicitação para prosseguir.`;
+    const alertaRisco = `Teto de Alçada Excedido: O valor solicitado de ${valorFormatado} excede o limite máximo permitido de ${tetoFormatado} configurado na regra "${regraNome}" do fluxo "${fluxoNome}". Ajuste o valor ou divida a solicitação para prosseguir.`;
 
     return {
       aprovado: false,

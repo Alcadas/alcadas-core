@@ -11,7 +11,12 @@
 </app-page-header>
 
 <!-- 2. Conteúdo Rolável da Página do Formulário -->
-<main class="create-request-page">
+<main
+  class="create-request-page"
+  tabindex="-1"
+  (keydown.control.enter)="submitNewRequest()"
+  (keydown.meta.enter)="submitNewRequest()"
+>
   <div class="form-layout-container">
 
     <!-- COLUNA PRINCIPAL: CAMPOS DO FORMULÁRIO -->
@@ -95,6 +100,30 @@
                 }
               </select>
             </div>
+          </div>
+
+          <!-- Valor Total Previsto -->
+          <div class="form-group value-group" data-tour="solicitacao-valor">
+            <label for="valorInput" class="form-label">
+              Valor Total Previsto <span class="required">*</span>
+            </label>
+            <div class="money-input-wrapper" [class.has-error]="formErrors()['valor']">
+              <span class="money-prefix">R$</span>
+              <input
+                id="valorInput"
+                type="number"
+                min="0.01"
+                step="0.01"
+                class="money-input"
+                placeholder="0,00"
+                [ngModel]="formValor()"
+                (ngModelChange)="formValor.set($event)"
+                name="valor"
+              />
+            </div>
+            @if (formErrors()['valor']) {
+              <span class="error-msg">{{ formErrors()['valor'] }}</span>
+            }
           </div>
 
           <!-- Nível de Prioridade / Urgência -->
@@ -186,7 +215,7 @@
             } @else {
               <span class="field-hint">
                 <span class="material-symbols-rounded hint-icon">verified_user</span>
-                <span>O texto será registrado de forma imutável com carimbo de tempo na trilha SHA-256.</span>
+                <span>O texto será registrado de forma imutável com carimbo de tempo na trilha de auditoria protegida.</span>
               </span>
             }
           </div>
@@ -284,48 +313,10 @@
 
     </div>
 
-    <!-- COLUNA LATERAL: VALOR E ESTEIRA DE ALÇADA DINÂMICA -->
+    <!-- COLUNA LATERAL: ESTEIRA DE ALÇADA DINÂMICA -->
     <aside class="form-sidebar-column">
 
-      <!-- Card Lateral 1: Valor da Despesa -->
-      <section class="sidebar-card value-card" data-tour="solicitacao-valor">
-        <div class="sidebar-card-header">
-          <span class="material-symbols-rounded">payments</span>
-          <h3>Valor Estimado</h3>
-        </div>
-
-        <div class="form-group value-group">
-          <label for="valorInput" class="form-label">
-            Valor Total Previsto <span class="required">*</span>
-          </label>
-          <div class="money-input-wrapper" [class.has-error]="formErrors()['valor']">
-            <span class="money-prefix">R$</span>
-            <input
-              id="valorInput"
-              type="number"
-              min="0.01"
-              step="0.01"
-              class="money-input"
-              placeholder="0,00"
-              [ngModel]="formValor()"
-              (ngModelChange)="formValor.set($event)"
-              name="valor"
-            />
-          </div>
-          @if (formErrors()['valor']) {
-            <span class="error-msg">{{ formErrors()['valor'] }}</span>
-          }
-        </div>
-
-        @if (formValor()) {
-          <div class="value-highlight-display">
-            <span class="display-label">Impacto no Centro de Custo:</span>
-            <strong class="display-amount">{{ formValor() | currency:'BRL':'symbol':'1.2-2' }}</strong>
-          </div>
-        }
-      </section>
-
-      <!-- Card Lateral 2: Esteira Calculada Dinamicamente -->
+      <!-- Card Lateral 1: Esteira Calculada Dinamicamente -->
       <section class="sidebar-card workflow-preview-card" data-tour="solicitacao-esteira">
         <div class="sidebar-card-header">
           <span class="material-symbols-rounded">account_tree</span>
@@ -337,6 +328,7 @@
           <span class="workflow-tag">Fluxo Aplicado:</span>
           <strong class="workflow-title">{{ suggestedWorkflow().nome }}</strong>
           <div class="workflow-origin" data-testid="origem-fluxo">
+            <!-- runtime: A cor vem da categoria selecionada. -->
             <span class="category-chip" [style.--chip-color]="selectedCategory()?.color">
               <span class="material-symbols-rounded" aria-hidden="true">{{ selectedCategory()?.icon }}</span>
               {{ selectedCategory()?.label }}
@@ -401,7 +393,7 @@
           <li class="rule-item">
             <span class="material-symbols-rounded rule-icon">link</span>
             <div>
-              <strong>Imutabilidade SHA-256</strong>
+              <strong>Trilha de auditoria protegida</strong>
               <p>Geração de hash de integridade logo após a submissão.</p>
             </div>
           </li>

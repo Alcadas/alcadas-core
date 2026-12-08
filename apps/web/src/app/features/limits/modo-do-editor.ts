@@ -12,13 +12,13 @@ export const UNIDADE_GLOBAL = 'Todas as Unidades (Global)';
 
 /**
  * O modo em que o editor abre: o último que a pessoa escolheu ou, se ela nunca escolheu,
- * o "Fluxograma" (`advanced`). Sem `localStorage` (janela privada, bloqueio), também o `advanced`.
+ * o "Simples" (`simple`), que também é usado quando o armazenamento está indisponível.
  */
 export function lerModoDoEditor(): ModoDoEditor {
   try {
-    return localStorage.getItem(CHAVE_MODO_DO_EDITOR) === 'simple' ? 'simple' : 'advanced';
+    return localStorage.getItem(CHAVE_MODO_DO_EDITOR) === 'advanced' ? 'advanced' : 'simple';
   } catch {
-    return 'advanced';
+    return 'simple';
   }
 }
 

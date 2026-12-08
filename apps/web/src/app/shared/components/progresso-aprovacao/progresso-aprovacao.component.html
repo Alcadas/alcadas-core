@@ -3,7 +3,7 @@
   <header class="progresso-cabecalho">
     <span class="material-symbols-rounded progresso-icone" aria-hidden="true">account_tree</span>
     <div>
-      <h3 id="progresso-titulo" class="progresso-titulo">Andamento das aprovações</h3>
+      <h3 id="progresso-titulo" class="progresso-titulo">Trilha do Fluxo de Alçada</h3>
       <p class="progresso-sub">
         <span data-testid="progresso-fluxo-atrelado">
           Fluxo: <strong>{{ nomeDoFluxoAtrelado() }}</strong>
@@ -19,15 +19,18 @@
 
   <ol class="trilho">
     @for (etapa of p.etapas; track etapa.chave) {
+      @let estado = etapa.numero === null ? 'concluida' : etapa.estado;
+      @let emAndamento = etapa.atual && !p.encerrado && estado !== 'ajuste' && estado !== 'rejeitada';
+      @let rotulo = etapa.numero === null ? 'Concluído' : emAndamento ? 'Etapa atual' : etapa.rotuloDoEstado;
       <li
         class="passo"
-        [class]="'is-' + etapa.estado"
+        [class]="'is-' + estado"
         [class.is-current]="etapa.atual"
         [attr.aria-current]="etapa.atual ? 'step' : null"
         data-testid="progresso-etapa"
       >
         <span class="marcador" aria-hidden="true">
-          @switch (etapa.estado) {
+          @switch (estado) {
             @case ('concluida') {
               <span class="material-symbols-rounded">check</span>
             }
@@ -40,9 +43,14 @@
           }
         </span>
         <span class="passo-texto">
-          <strong class="passo-titulo">{{ etapa.titulo }}</strong>
-          <span class="selo selo-papel">{{ etapa.papel }}</span>
-          <span class="selo selo-estado" data-testid="progresso-estado">{{ etapa.rotuloDoEstado }}</span>
+          <strong class="passo-titulo">{{ etapa.numero === null ? 'Submissão' : etapa.titulo }}</strong>
+          <span class="selo-papel">{{ rotuloDoPapel(etapa.papel) }}</span>
+          <app-status-badge
+            data-testid="progresso-estado"
+            [variant]="emAndamento ? 'primary' : variantes[estado]"
+            [label]="rotulo"
+            [wrap]="true"
+          />
           @if (etapa.atual && parado()) {
             <span class="passo-tempo" data-testid="progresso-parado">Parado {{ parado() }}</span>
           }
@@ -55,7 +63,7 @@
     <ul class="registros">
       @for (etapa of registros(); track etapa.chave) {
         <li class="registro">
-          <strong>{{ etapa.titulo }}</strong>
+          <strong>{{ etapa.numero === null ? 'Submissão' : etapa.titulo }}</strong>
           @if (etapa.responsavelNome) {
             <span>Responsável: {{ etapa.responsavelNome }}</span>
           }

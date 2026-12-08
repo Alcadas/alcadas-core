@@ -4,6 +4,34 @@ import { SettingsService } from '../settings/services/settings.service';
 import { DelegationsComponent } from './delegations.component';
 
 describe('DelegationsComponent', () => {
+
+  it('CA-49.3: apresenta a mensagem de falha com a ação Tentar novamente', async () => {
+    settingsService.erroCarregarTenants.set('Falha simulada de carregamento.');
+    await fixture.whenStable();
+
+    const element: HTMLElement = fixture.nativeElement;
+    const retry = element.querySelector('button.tentar-novamente');
+    expect(retry?.closest('[role="alert"]')?.textContent).toContain('Falha simulada de carregamento.');
+    expect(retry?.textContent?.trim()).toBe('Tentar novamente');
+  });
+
+  it('CA-49.4: solicita nova carga ao clicar em Tentar novamente', async () => {
+    const recarregar = jest.spyOn(settingsService, 'carregarOuSincronizarTenantsComBackend')
+      .mockImplementation(() => settingsService.erroCarregarTenants.set(null));
+    try {
+      settingsService.erroCarregarTenants.set('Falha simulada de carregamento.');
+      await fixture.whenStable();
+
+      const element: HTMLElement = fixture.nativeElement;
+      element.querySelector<HTMLButtonElement>('button.tentar-novamente')?.click();
+      await fixture.whenStable();
+
+      expect(recarregar).toHaveBeenCalledTimes(1);
+      expect(element.querySelector('button.tentar-novamente')).toBeNull();
+    } finally {
+      recarregar.mockRestore();
+    }
+  });
   let component: DelegationsComponent;
   let fixture: ComponentFixture<DelegationsComponent>;
   let settingsService: SettingsService;
@@ -20,6 +48,11 @@ describe('DelegationsComponent', () => {
     component = fixture.componentInstance;
     settingsService = TestBed.inject(SettingsService);
     fixture.detectChanges();
+  });
+
+  afterEach(() => {
+    localStorage.clear();
+    sessionStorage.clear();
   });
 
   it('deve criar o componente de delegações', () => {

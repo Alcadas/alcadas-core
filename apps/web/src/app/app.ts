@@ -36,6 +36,7 @@ export class App {
   );
 
   private readonly rotasPublicas = [
+    '/inicio',
     '/login',
     '/register',
     '/recuperar-senha',

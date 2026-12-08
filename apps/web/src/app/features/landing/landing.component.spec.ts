@@ -1,7 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
 import { AuthService } from '../../core/auth/auth.service';
-import { LandingComponent } from './landing.component';
+import { LandingComponent, URL_DOCUMENTACAO } from './landing.component';
 
 describe('LandingComponent', () => {
   let fixture: ComponentFixture<LandingComponent>;
@@ -66,5 +66,26 @@ describe('LandingComponent', () => {
     expect(component.openFaqIndex()).toBe(1);
     component.toggleFaq(1);
     expect(component.openFaqIndex()).toBeNull();
+  });
+
+  it.each([
+    ['href', URL_DOCUMENTACAO],
+    ['target', '_blank'],
+  ])('CA-14 configura %s no link Documentação do rodapé', async (attribute, value) => {
+    await fixture.whenStable();
+    const element: HTMLElement = fixture.nativeElement;
+    const link = Array.from(element.querySelectorAll('.landing-footer a'))
+      .find((anchor) => anchor.textContent?.trim() === 'Documentação');
+
+    expect(link?.getAttribute(attribute)).toBe(value);
+  });
+
+  it('CA-14 protege a abertura do link Documentação com noopener', async () => {
+    await fixture.whenStable();
+    const element: HTMLElement = fixture.nativeElement;
+    const link = Array.from(element.querySelectorAll<HTMLAnchorElement>('.landing-footer a'))
+      .find((anchor) => anchor.textContent?.trim() === 'Documentação');
+
+    expect(link?.relList.contains('noopener')).toBe(true);
   });
 });

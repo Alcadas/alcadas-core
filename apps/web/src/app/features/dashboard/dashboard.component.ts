@@ -1,8 +1,11 @@
-import { Component, computed, inject, signal } from '@angular/core';
-import { CommonModule } from '@angular/common';
+import { StatusBadgeComponent } from '../../shared/components/status-badge/status-badge.component';
+import { Component, computed, inject, LOCALE_ID, signal } from '@angular/core';
+import { CommonModule, formatCurrency, getCurrencySymbol } from '@angular/common';
+import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { AuthService } from '../../core/auth/auth.service';
 import { PageHeaderComponent } from '../../shared/components/page-header/page-header.component';
+import { FilterBarComponent } from '../../shared/components/filter-bar/filter-bar.component';
 import {
   RequestBarChartComponent,
   RequestChartDataPoint,
@@ -38,7 +41,6 @@ export interface ApprovalRequest {
   category: string;
   department: string;
   deptCode: string;
-  deptColor: string;
   author: string;
   value: number;
   valueFormatted: string;
@@ -50,7 +52,10 @@ export interface ApprovalRequest {
 @Component({
   selector: 'app-dashboard',
   standalone: true,
-  imports: [CommonModule, PageHeaderComponent, RequestBarChartComponent, PainelSolicitanteComponent],
+  imports: [
+    CommonModule, FormsModule, PageHeaderComponent, RequestBarChartComponent,
+    PainelSolicitanteComponent, StatusBadgeComponent, FilterBarComponent,
+  ],
   templateUrl: './dashboard.component.html',
   styleUrl: './dashboard.component.scss',
 })
@@ -60,6 +65,7 @@ export class DashboardComponent {
   protected readonly settingsService = inject(SettingsService);
   protected readonly limitsService = inject(LimitsService);
   private readonly router = inject(Router);
+  private readonly locale = inject(LOCALE_ID);
 
   readonly welcomeDisplayName = computed(() => {
     const profileName = this.settingsService.userProfile().displayName?.trim();
@@ -72,6 +78,8 @@ export class DashboardComponent {
 
   // Os atalhos do banner só aparecem para quem pode abrir o destino; antes o guard de rota
   // devolvia o usuário ao dashboard sem aviso (#167, ADR-007).
+  readonly insightsView = signal<'chart' | 'usage'>('chart');
+
   readonly podeVerAprovacoes = computed(() =>
     this.settingsService.canCurrentUserAccessUrl('/aprovacoes'),
   );
@@ -171,13 +179,72 @@ export class DashboardComponent {
   readonly selectedPeriod = signal<'dia' | 'semana' | 'mes'>('mes');
   readonly selectedTab = signal<'pendentes' | 'todas' | 'aprovadas'>('pendentes');
   readonly searchQuery = signal('');
+  readonly recentSearch = signal('');
+
+  readonly pendingForSignature = computed(() =>
+    this.requestsService.requests().filter((r) => r.status === 'PENDENTE'),
+  );
+
+  readonly recentRequests = computed(() => {
+    const q = this.recentSearch().trim().toLowerCase();
+    const list = [...this.requestsService.requests()].sort(
+      (a, b) => Date.parse(b.dataCriacao) - Date.parse(a.dataCriacao),
+    );
+    const filtered = q
+      ? list.filter(
+          (r) =>
+            r.codigo.toLowerCase().includes(q) ||
+            r.titulo.toLowerCase().includes(q) ||
+            r.solicitante.nome.toLowerCase().includes(q) ||
+            r.categoriaLabel.toLowerCase().includes(q),
+        )
+      : list;
+    return filtered.slice(0, 6);
+  });
+
+  readonly approvalRate = computed(() => {
+    const stats = this.requestsService.stats();
+    const decided = stats.aprovadas + stats.rejeitadas;
+    return decided > 0 ? Math.round((stats.aprovadas / decided) * 100) : 100;
+  });
+
+  readonly categoryBreakdown = computed(() => {
+    const reqs = this.requestsService.requests().filter((r) => r.status !== 'REJEITADA');
+    const totalVal = reqs.reduce((acc, r) => acc + r.valor, 0) || 1;
+    const mapa = new Map<string, { label: string; valor: number; count: number; color: string }>();
+    for (const r of reqs) {
+      const atual = mapa.get(r.categoria) ?? {
+        label: r.categoriaLabel,
+        valor: 0,
+        count: 0,
+        color: r.categoriaColor || '#644EF3',
+      };
+      atual.valor += r.valor;
+      atual.count += 1;
+      mapa.set(r.categoria, atual);
+    }
+    return Array.from(mapa.values())
+      .map((item) => ({
+        ...item,
+        pct: Math.round((item.valor / totalVal) * 100),
+      }))
+      .sort((a, b) => b.valor - a.valor);
+  });
+
+  openRequestTarget(id: string): void {
+    if (this.podeVerAprovacoes()) {
+      void this.router.navigate(['/aprovacoes'], { queryParams: { status: 'PENDENTE' } });
+    } else {
+      void this.router.navigate(['/solicitacoes'], { queryParams: { abrir: id } });
+    }
+  }
 
   readonly quickCards = computed<QuickActionCard[]>(() => {
     const stats = this.requestsService.stats();
     const flowsCount = this.limitsService.filteredRules().length;
     const depts = this.settingsService.organization().departments;
     const maxDeptCeiling = depts.reduce((max, d) => (d.monthlyBudget > max ? d.monthlyBudget : max), 50000);
-    const maxCeilingFormatted = `Até R$ ${Math.round(maxDeptCeiling / 1000)}k`;
+    const compactCeiling = this.formatarMoeda(maxDeptCeiling / 1000, '1.0-0');
 
     return [
       {
@@ -193,7 +260,7 @@ export class DashboardComponent {
         title: 'Fluxos & Alçadas',
         description: `${flowsCount} esteiras ativas sincronizadas com os departamentos da empresa.`,
         icon: 'shield',
-        tag: maxCeilingFormatted,
+        tag: `Até ${compactCeiling}k`,
         tagColor: '#644EF3',
       },
       {
@@ -207,7 +274,7 @@ export class DashboardComponent {
       {
         id: 'auditoria',
         title: 'Trilha Criptográfica',
-        description: 'Cadeia de elos imutáveis com hashes SHA-256 encadeados por solicitação.',
+        description: 'Trilha de auditoria protegida com registros encadeados por solicitação.',
         icon: 'hash',
         tag: `${stats.total} Elo(s)`,
         tagColor: '#059669',
@@ -254,11 +321,7 @@ export class DashboardComponent {
       const pct = Number(((val / totalUsed) * 100).toFixed(1));
       return {
         name: dept.name,
-        valueFormatted: new Intl.NumberFormat('pt-BR', {
-          style: 'currency',
-          currency: 'BRL',
-          maximumFractionDigits: 0,
-        }).format(val),
+        valueFormatted: this.formatarMoeda(val, '1.0-0'),
         value: val,
         percentage: pct > 0 ? pct : Number((100 / Math.max(depts.length, 1)).toFixed(1)),
         color: colors[index % colors.length],
@@ -275,10 +338,9 @@ export class DashboardComponent {
       category: r.categoriaLabel,
       department: r.centroCustoNome || r.departamento,
       deptCode: (r.departamento || r.centroCustoNome || 'GER').slice(0, 3).toUpperCase(),
-      deptColor: r.categoriaColor || '#644EF3',
       author: r.solicitante.nome,
       value: r.valor,
-      valueFormatted: new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(r.valor),
+      valueFormatted: this.formatarMoeda(r.valor, '1.2-2'),
       requiredTier: r.fluxoDestinado.nome,
       status:
         r.status === 'APROVADA'
@@ -289,6 +351,11 @@ export class DashboardComponent {
       date: r.dataCriacao.slice(0, 10),
     }));
   });
+
+  private formatarMoeda(valor: number, digitos: string): string {
+    const simbolo = getCurrencySymbol('BRL', 'wide', this.locale);
+    return formatCurrency(valor, this.locale, simbolo, 'BRL', digitos);
+  }
 
   readonly filteredRequests = computed(() => {
     const tab = this.selectedTab();

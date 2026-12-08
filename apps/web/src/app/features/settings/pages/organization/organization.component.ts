@@ -1,5 +1,8 @@
 import { Component, ElementRef, computed, effect, inject, signal, viewChild } from '@angular/core';
+import { FilterBarComponent } from '../../../../shared/components/filter-bar/filter-bar.component';
 import { CommonModule } from '@angular/common';
+import { StatusBadgeComponent } from '../../../../shared/components/status-badge/status-badge.component';
+import { rotuloDoPapel } from '../../../../core/auth/roles';
 import { ActivatedRoute, Router } from '@angular/router';
 import {
   FormBuilder,
@@ -56,7 +59,7 @@ const SECTION_HEADERS: Record<OrganizationTabType, { title: string; description:
 @Component({
   selector: 'app-organization',
   standalone: true,
-  imports: [CommonModule, ReactiveFormsModule, FormsModule],
+  imports: [CommonModule, ReactiveFormsModule, FormsModule, StatusBadgeComponent, FilterBarComponent],
   templateUrl: './organization.component.html',
   styleUrl: './organization.component.scss',
 })
@@ -610,12 +613,7 @@ export class OrganizationComponent {
       .toUpperCase();
   }
 
-  formatCurrency(value: number): string {
-    return new Intl.NumberFormat('pt-BR', {
-      style: 'currency',
-      currency: 'BRL',
-    }).format(value);
-  }
+  readonly rotuloDoPapel = rotuloDoPapel;
 
   invalid(ctrl: { touched: boolean; invalid: boolean }): boolean {
     return ctrl.touched && ctrl.invalid;

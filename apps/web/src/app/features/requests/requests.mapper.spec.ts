@@ -99,6 +99,14 @@ describe('requests.mapper', () => {
   });
 
   it('usa o catálogo de categorias compartilhado com a API', () => {
-    expect(CATEGORY_OPTIONS.map((c) => c.id)).toEqual(['SERVICOS_TERCEIROS', 'EQUIPAMENTOS', 'MATERIAL_ESCRITORIO']);
+    expect(CATEGORY_OPTIONS.map((c) => c.id)).toEqual([
+      'SERVICOS_TERCEIROS',
+      'EQUIPAMENTOS',
+      'MATERIAL_ESCRITORIO',
+      'SOFTWARE_CLOUD',
+      'VIAGENS',
+      'MARKETING',
+      'CONSULTORIA',
+    ]);
   });
 });

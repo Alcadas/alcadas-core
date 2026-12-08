@@ -6,6 +6,8 @@
     aria-labelledby="fq-title"
     (click)="$event.stopPropagation()"
     (keydown.escape)="close()"
+    (keydown.control.enter)="onShortcutSubmit($event)"
+    (keydown.meta.enter)="onShortcutSubmit($event)"
     tabindex="-1"
   >
     <header class="fq-header">
@@ -263,7 +265,7 @@
                 </div>
               </div>
               @if (temSla()) {
-                <div class="fq-chips" style="margin-top: 0.65rem">
+          <div class="fq-chips fq-sla-chips">
                   @for (h of slaPresets; track h) {
                     <button
                       type="button"
@@ -367,13 +369,13 @@
           <!-- Prévia das etapas geradas -->
           <div class="fq-preview-list">
             @for (node of previewNodes(); track node.id) {
-              <div class="fq-preview-node">
-                <span class="material-symbols-rounded" [style.color]="node.tagColor">{{ node.icon }}</span>
+              <div class="fq-preview-node" [attr.data-node-kind]="node.type">
+                <span class="material-symbols-rounded">{{ node.icon }}</span>
                 <div class="fq-preview-info">
                   <strong>{{ node.title }}</strong>
                   <span>{{ node.subtitle }}</span>
                 </div>
-                <span class="fq-node-tag" [style.color]="node.tagColor">{{ node.tag }}</span>
+                <span class="fq-node-tag">{{ node.tag }}</span>
               </div>
             }
           </div>
@@ -423,7 +425,8 @@
             [disabled]="validationErrors().length > 0 || !!conflictRule()"
             (click)="submit(true)"
           >
-            Criar e ativar
+            <span>Criar e ativar</span>
+            <kbd class="shortcut-kbd">Ctrl + Enter</kbd>
           </button>
         }
       </div>

@@ -45,19 +45,19 @@ export class TutorialsComponent {
       return {
         levels: ['Solicitante', 'Gerente Aprovador'],
         description: 'Alçada Operacional: requer aprovação imediata do Gestor Direto da área.',
-        color: '#10b981',
+        variant: 'operacional',
       };
     } else if (val <= 50000) {
       return {
         levels: ['Solicitante', 'Gerente Aprovador', 'Diretor da Área'],
         description: 'Alçada Estratégica: requer validação em 2 níveis (Gerente + Diretor Executivo).',
-        color: '#644ef3',
+        variant: 'estrategica',
       };
     } else {
       return {
         levels: ['Solicitante', 'Gerente Aprovador', 'Diretor da Área', 'CFO / Comitê Financeiro'],
         description: 'Alta Governança: requer colegiado financeiro e parecer do CFO da empresa.',
-        color: '#d97706',
+        variant: 'governanca',
       };
     }
   });
@@ -77,8 +77,8 @@ export class TutorialsComponent {
       isOpen: false,
     },
     {
-      question: 'Como funciona a assinatura digital criptográfica com SHA-256?',
-      answer: 'Ao deliberar (aprovar/rejeitar), o sistema combina os dados da solicitação, o carimbo de data/hora (timestamp) e a chave do aprovador para gerar um hash SHA-256 único, garantindo não-repúdio e inviolabilidade.',
+      question: 'Como funciona a assinatura digital com trilha de auditoria protegida?',
+      answer: 'Ao deliberar (aprovar/rejeitar), o sistema combina os dados da solicitação, o carimbo de data/hora (timestamp) e a chave do aprovador para gerar um registro verificável na trilha de auditoria protegida, garantindo não-repúdio e inviolabilidade.',
       category: 'Segurança & Auditoria',
       isOpen: false,
     },

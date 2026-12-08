@@ -1,7 +1,10 @@
 import { CommonModule, CurrencyPipe } from '@angular/common';
+import { FormsModule } from '@angular/forms';
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { PageHeaderComponent } from '../../shared/components/page-header/page-header.component';
+import { StatusBadgeComponent } from '../../shared/components/status-badge/status-badge.component';
+import { TableCellDirective, TableColumn, TableComponent } from '../../shared/components/table/table.component';
 import { RequestItem } from '../requests/requests.models';
 import { RequestsService } from '../requests/services/requests.service';
 
@@ -10,30 +13,20 @@ export type RiskFilterType = 'TODOS' | 'FRACIONAMENTO' | 'DUPLICIDADE';
 @Component({
   selector: 'app-risks',
   standalone: true,
-  imports: [CommonModule, CurrencyPipe, PageHeaderComponent],
+  imports: [CommonModule, FormsModule, CurrencyPipe, PageHeaderComponent, TableComponent, TableCellDirective, StatusBadgeComponent],
   template: `
     <app-page-header
       breadcrumbRoot="Governança"
       breadcrumbCurrent="Motor de Riscos"
-      searchPlaceholder="Buscar regras de risco ou alertas..."
+      searchPlaceholder="Buscar alertas de risco..."
+      [searchQuery]="busca()"
+      (searchQueryChange)="busca.set($event)"
       contextIcon="security"
       contextTitle="Motor de Riscos & Anti-Fraude"
       contextSubtitle="Detecção de fracionamento de despesas (30 dias) e duplicidade de lançamentos (7 dias)"
     ></app-page-header>
 
     <div class="page-content">
-      <div class="status-banner">
-        <span
-          class="status-pill"
-          [class.status-danger]="totalAlertas() > 0"
-          [class.status-success]="totalAlertas() === 0"
-        >
-          <span class="status-dot"></span>
-          <span>
-            {{ totalAlertas() }} {{ totalAlertas() === 1 ? 'Alerta Crítico' : 'Alertas Críticos' }}
-          </span>
-        </span>
-      </div>
       @if (loadState() === 'carregando') {
         <div class="state-card" role="status">
           <span class="material-symbols-rounded state-icon spin">progress_activity</span>
@@ -50,200 +43,156 @@ export type RiskFilterType = 'TODOS' | 'FRACIONAMENTO' | 'DUPLICIDADE';
           </button>
         </div>
       } @else {
-        <div class="summary-bar">
-          <div class="summary-cards">
-            <div class="metric-card">
-              <span class="metric-label">Total de Alertas</span>
-              <strong class="metric-value">{{ totalAlertas() }}</strong>
-            </div>
-            <div class="metric-card metric-split">
-              <span class="metric-label">Fracionamento (30 dias)</span>
-              <strong class="metric-value">{{ totalFracionamento() }}</strong>
-            </div>
-            <div class="metric-card metric-dup">
-              <span class="metric-label">Duplicidade (7 dias)</span>
-              <strong class="metric-value">{{ totalDuplicidade() }}</strong>
-            </div>
-          </div>
-
-          <div class="filter-pills" role="group" aria-label="Filtrar alertas de risco">
+        <section class="crud-shell">
+          <div class="crud-tabs-bar" role="tablist" aria-label="Filtrar alertas de risco">
             <button
               type="button"
-              class="filter-btn"
-              [class.active]="filtro() === 'TODOS'"
+              role="tab"
+              class="crud-tab-btn"
+              [class.is-active]="filtro() === 'TODOS'"
               (click)="filtro.set('TODOS')"
             >
-              Todos ({{ totalAlertas() }})
+              <span>Todos</span>
+              <span class="pill-count">{{ totalAlertas() }}</span>
             </button>
             <button
               type="button"
-              class="filter-btn"
-              [class.active]="filtro() === 'FRACIONAMENTO'"
+              role="tab"
+              class="crud-tab-btn"
+              [class.is-active]="filtro() === 'FRACIONAMENTO'"
               (click)="filtro.set('FRACIONAMENTO')"
             >
-              Fracionamento ({{ totalFracionamento() }})
+              <span>Fracionamento (30 dias)</span>
+              <span class="pill-count">{{ totalFracionamento() }}</span>
             </button>
             <button
               type="button"
-              class="filter-btn"
-              [class.active]="filtro() === 'DUPLICIDADE'"
+              role="tab"
+              class="crud-tab-btn"
+              [class.is-active]="filtro() === 'DUPLICIDADE'"
               (click)="filtro.set('DUPLICIDADE')"
             >
-              Duplicidade ({{ totalDuplicidade() }})
+              <span>Duplicidade (7 dias)</span>
+              <span class="pill-count">{{ totalDuplicidade() }}</span>
             </button>
           </div>
-        </div>
 
-        @if (alertasFiltrados().length === 0) {
-          <div class="state-card">
-            <span class="material-symbols-rounded state-icon ok-icon">verified_user</span>
-            <h3>Monitoramento Ativo de Conformidade</h3>
-            <p>
-              Nenhum alerta encontrado para o filtro selecionado. O motor monitora automaticamente
-              fracionamento em janela móvel de 30 dias (RF05) e duplicidade em 7 dias (RF06).
-            </p>
+          <div class="crud-toolbar-bar">
+            <div class="crud-search-box">
+              <span class="material-symbols-rounded" aria-hidden="true">search</span>
+              <input
+                type="text"
+                class="crud-search-input"
+                aria-label="Buscar alertas de risco"
+                placeholder="Buscar por código, título, solicitante ou risco..."
+                [ngModel]="busca()"
+                (ngModelChange)="busca.set($event)"
+              />
+            </div>
           </div>
-        } @else {
-          <div class="alerts-grid">
-            @for (item of alertasFiltrados(); track item.id) {
-              <article class="risk-card" [class.risk-critical]="item.splitSuspected">
-                <div class="risk-card-header">
-                  <div class="risk-badges">
-                    <span class="code-badge">{{ item.codigo }}</span>
-                    @if (item.splitSuspected) {
-                      <span class="badge badge-split">Fracionamento (30d)</span>
-                    }
-                    @if (item.suspiciousDuplicate) {
-                      <span class="badge badge-dup">Duplicidade (7d)</span>
-                    }
-                    @if (!item.splitSuspected && !item.suspiciousDuplicate && item.alertaRisco) {
-                      <span class="badge badge-warn">Alerta de Alçada</span>
-                    }
-                  </div>
-                  <strong class="risk-amount">
-                    {{ item.valor | currency: 'BRL' : 'symbol' : '1.2-2' }}
-                  </strong>
-                </div>
 
-                <h4 class="risk-title">{{ item.titulo }}</h4>
-
-                @if (item.alertaRisco) {
-                  <p class="risk-message">{{ item.alertaRisco }}</p>
-                }
-
-                <div class="risk-meta">
-                  <span>Centro de custo: <strong>{{ item.centroCustoNome }}</strong></span>
-                  <span>Status: <strong>{{ item.statusLabel }}</strong></span>
-                  @if (item.splitSuspected && item.somaJanela30Dias) {
-                    <span>
-                      Acumulado 30d:
-                      <strong>{{ item.somaJanela30Dias | currency: 'BRL' : 'symbol' : '1.2-2' }}</strong>
-                    </span>
+          @if (alertasFiltrados().length === 0) {
+            <div class="table-container-card state-card-standalone">
+              <div class="state-card">
+                <span class="material-symbols-rounded state-icon ok-icon">verified_user</span>
+                <h3>Nenhum alerta encontrado</h3>
+                <p>
+                  Nenhum alerta encontrado para o filtro selecionado. O motor monitora automaticamente
+                  fracionamento em janela móvel de 30 dias (RF05) e duplicidade em 7 dias (RF06).
+                </p>
+              </div>
+            </div>
+          } @else {
+            <app-table
+              [columns]="columns"
+              [rows]="alertasFiltrados()"
+              [trackBy]="trackRisk"
+              emptyMessage="Nenhum alerta encontrado."
+              (rowClick)="abrirSolicitacoes($event)"
+            >
+              <ng-template appTableCell="code" let-item>
+                <span class="tag-pill">{{ item.codigo }}</span>
+              </ng-template>
+              <ng-template appTableCell="title" let-item>
+                <div style="display: flex; flex-direction: column; align-items: center; gap: 0.2rem">
+                  <strong style="color: #0f172a">{{ item.titulo }}</strong>
+                  @if (item.alertaRisco) {
+                    <small style="color: #64748b">{{ item.alertaRisco }}</small>
                   }
                 </div>
-
-                <div class="risk-actions">
+              </ng-template>
+              <ng-template appTableCell="risk" let-item>
+                <div style="display: inline-flex; gap: 0.3rem; flex-wrap: wrap; justify-content: center">
+                  @if (item.splitSuspected) {
+                    <span class="badge badge-split">Fracionamento (30d)</span>
+                  }
+                  @if (item.suspiciousDuplicate) {
+                    <span class="badge badge-dup">Duplicidade (7d)</span>
+                  }
+                  @if (!item.splitSuspected && !item.suspiciousDuplicate) {
+                    <span class="badge badge-warn">Alerta de Alçada</span>
+                  }
+                </div>
+              </ng-template>
+              <ng-template appTableCell="costCenter" let-item>
+                <span class="tag-pill">{{ item.centroCustoNome }}</span>
+              </ng-template>
+              <ng-template appTableCell="value" let-item>
+                <span class="money-pill">
+                  <span class="material-symbols-rounded" aria-hidden="true">attach_money</span>
+                  <span>{{ item.valor | currency: 'BRL' : 'symbol' : '1.2-2' }}</span>
+                </span>
+              </ng-template>
+              <ng-template appTableCell="status" let-item>
+                <app-status-badge [status]="item.status" />
+              </ng-template>
+              <ng-template appTableCell="actions" let-item>
+                <div style="display: inline-flex; gap: 0.35rem; justify-content: center">
                   <button
                     type="button"
-                    class="btn-inspect-secondary"
+                    class="btn-header-outline"
                     data-testid="btn-risk-trilha"
-                    (click)="abrirTrilha(item)"
+                    (click)="$event.stopPropagation(); abrirTrilha(item)"
                   >
-                    Ver trilha SHA-256
+                    Trilha
                   </button>
                   <button
                     type="button"
-                    class="btn-inspect"
+                    class="btn-header-primary"
                     data-testid="btn-risk-solicitacao"
-                    (click)="abrirSolicitacoes(item)"
+                    (click)="$event.stopPropagation(); abrirSolicitacoes(item)"
                   >
-                    Inspecionar solicitação
+                    Inspecionar
                   </button>
                 </div>
-              </article>
-            }
-          </div>
-        }
+              </ng-template>
+            </app-table>
+          }
+        </section>
       }
     </div>
   `,
-  styles: [`
-    :host { display: flex; flex-direction: column; height: 100%; width: 100%; min-width: 0; overflow: hidden; }
-    .status-banner { display: flex; align-items: center; justify-content: flex-end; }
-    .status-pill {
-      display: inline-flex; align-items: center; gap: 0.45rem;
-      padding: 0.35rem 0.85rem; border-radius: 999px; font-size: 0.8rem; font-weight: 600;
-    }
-    .status-success { background: #ecfdf5; color: #047857; }
-    .status-danger { background: #fef2f2; color: #b91c1c; }
-    .status-dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
-
-    .page-content { flex: 1; padding: 1.5rem 2rem; overflow-y: auto; display: flex; flex-direction: column; gap: 1.25rem; }
-
-    .summary-bar { display: flex; flex-direction: column; gap: 1rem; }
-    .summary-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 1rem; }
-    .metric-card {
-      background: #ffffff; border: 1px solid #eef2f6; border-radius: 12px; padding: 1rem 1.25rem;
-      display: flex; flex-direction: column; gap: 0.25rem;
-    }
-    .metric-label { font-size: 0.78rem; color: #64748b; font-weight: 500; }
-    .metric-value { font-size: 1.5rem; color: #0f172a; }
-    .metric-split .metric-value { color: #b91c1c; }
-    .metric-dup .metric-value { color: #b45309; }
-
-    .filter-pills { display: flex; flex-wrap: wrap; gap: 0.5rem; }
-    .filter-btn {
-      background: #ffffff; border: 1px solid #e2e8f0; color: #475569; border-radius: 999px;
-      padding: 0.4rem 0.9rem; font-size: 0.82rem; font-weight: 600; cursor: pointer;
-    }
-    .filter-btn.active { background: #4f46e5; border-color: #4f46e5; color: #ffffff; }
-
-    .alerts-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 1rem; }
-    .risk-card {
-      background: #ffffff; border: 1px solid #e2e8f0;
-      border-radius: 12px; padding: 1.15rem 1.25rem; display: flex; flex-direction: column; gap: 0.65rem;
-    }
-    .risk-card-header { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
-    .risk-badges { display: flex; align-items: center; gap: 0.4rem; flex-wrap: wrap; }
-    .code-badge { font-size: 0.75rem; font-weight: 700; color: #475569; background: #f1f5f9; padding: 0.2rem 0.5rem; border-radius: 6px; }
-    .badge { font-size: 0.72rem; font-weight: 700; padding: 0.2rem 0.55rem; border-radius: 999px; }
-    .badge-split { background: #fef2f2; color: #b91c1c; }
-    .badge-dup { background: #fffbeb; color: #b45309; }
-    .badge-warn { background: #eff6ff; color: #1d4ed8; }
-    .risk-amount { font-size: 1rem; color: #0f172a; }
-    .risk-title { margin: 0; font-size: 0.95rem; color: #0f172a; font-weight: 600; }
-    .risk-message { margin: 0; font-size: 0.82rem; color: #475569; line-height: 1.45; }
-    .risk-meta { display: flex; flex-wrap: wrap; gap: 0.75rem; font-size: 0.78rem; color: #64748b; }
-    .risk-actions { display: flex; justify-content: flex-end; gap: 0.5rem; flex-wrap: wrap; margin-top: 0.25rem; }
-    .btn-inspect, .btn-retry {
-      background: #4f46e5; color: #ffffff; border: none; border-radius: 8px;
-      padding: 0.45rem 0.85rem; font-size: 0.8rem; font-weight: 600; cursor: pointer;
-    }
-    .btn-inspect-secondary {
-      background: #ffffff; color: #475569; border: 1px solid #cbd5e1; border-radius: 8px;
-      padding: 0.45rem 0.85rem; font-size: 0.8rem; font-weight: 600; cursor: pointer;
-    }
-
-    .state-card {
-      background: #ffffff; border: 1px solid #eef2f6; border-radius: 16px; padding: 3rem 2rem;
-      text-align: center; max-width: 600px; margin: 2rem auto; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.02);
-    }
-    .state-icon { font-size: 48px; color: #64748b; margin-bottom: 1rem; display: inline-block; }
-    .ok-icon { color: #10b981; }
-    .state-error .state-icon { color: #dc2626; }
-    .spin { animation: spin 1s linear infinite; }
-    @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
-    h3 { margin: 0 0 0.5rem; color: #0f172a; font-size: 1.15rem; font-weight: 700; }
-    p { margin: 0 0 1rem; color: #64748b; font-size: 0.85rem; }
-  `],
+  styleUrl: './risks.component.scss',
 })
 export class RisksComponent implements OnInit {
   private readonly requestsService = inject(RequestsService);
   private readonly router = inject(Router);
 
+  readonly trackRisk = (item: RequestItem) => item.id;
+  readonly columns: TableColumn<RequestItem>[] = [
+    { key: 'code', header: 'Código', align: 'center' },
+    { key: 'title', header: 'Solicitação e Alerta', align: 'center' },
+    { key: 'risk', header: 'Possível Risco', align: 'center' },
+    { key: 'costCenter', header: 'Centro de Custo', align: 'center' },
+    { key: 'value', header: 'Valor', align: 'center' },
+    { key: 'status', header: 'Status', align: 'center' },
+    { key: 'actions', header: 'Ações', align: 'center' },
+  ];
+
   readonly loadState = this.requestsService.loadState;
   readonly loadError = this.requestsService.loadError;
   readonly filtro = signal<RiskFilterType>('TODOS');
+  readonly busca = signal('');
 
   readonly solicitacoesComRisco = computed<RequestItem[]>(() =>
     this.requestsService
@@ -261,7 +210,10 @@ export class RisksComponent implements OnInit {
 
   readonly alertasFiltrados = computed<RequestItem[]>(() => {
     const tipo = this.filtro();
-    const lista = this.solicitacoesComRisco();
+    const termo = this.busca().trim().toLocaleLowerCase('pt-BR');
+    const lista = this.solicitacoesComRisco().filter((item) =>
+      [item.codigo, item.titulo].some((valor) => valor.toLocaleLowerCase('pt-BR').includes(termo)),
+    );
     if (tipo === 'FRACIONAMENTO') {
       return lista.filter((r) => Boolean(r.splitSuspected));
     }

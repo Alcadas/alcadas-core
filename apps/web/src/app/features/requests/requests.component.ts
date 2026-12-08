@@ -1,13 +1,21 @@
+import { FilterBarComponent } from '../../shared/components/filter-bar/filter-bar.component';
+import { StatusBadgeComponent } from '../../shared/components/status-badge/status-badge.component';
 import { CommonModule } from '@angular/common';
 import { Component, OnDestroy, OnInit, computed, effect, inject, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Subscription } from 'rxjs';
-import { EloAuditoriaDto, JUSTIFICATIVA_MINIMA_ACIMA_DA_BASE, justificativaSuficiente } from '@alcadas-core/models';
+import {
+  EloAuditoriaDto,
+  JUSTIFICATIVA_MINIMA_ACIMA_DA_BASE,
+  justificativaSuficiente,
+  rotuloDoStatus,
+  varianteDoStatus,
+} from '@alcadas-core/models';
 import { AuthService } from '../../core/auth/auth.service';
 import { podeDecidir } from '../../core/auth/roles';
 import { SettingsService } from '../settings/services/settings.service';
 import { mensagemDeErroDaApi } from '../../core/http/api-error';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { TourService } from '../../core/services/tour.service';
 import { RightDrawerComponent } from '../../shared/components/right-drawer/right-drawer.component';
 import { PageHeaderComponent, PageHeaderTab } from '../../shared/components/page-header/page-header.component';
@@ -18,20 +26,25 @@ import {
   podePedirNovamente,
 } from './pedir-novamente';
 import { alertasDeRegra, etapasDaTrilha, fluxoDaAlcada } from './requests.mapper';
+import { TimelineExecucaoComponent } from '../../shared/components/timeline-execucao/timeline-execucao.component';
+import { etapasDaSolicitacao } from './request-execution';
 import {
   ApprovalStep,
   CostCenterOption,
   DecisionAction,
   LoadState,
+  MOTIVO_MINIMO_DA_DECISAO,
   RequestItem,
   RequestPriority,
   RequestStatus,
   WorkflowDestination,
 } from './requests.models';
 import { RequestsService } from './services/requests.service';
+import { LimitsService } from '../limits/services/limits.service';
 import { valorPorExtenso } from './valor-por-extenso';
 import { ProgressoAprovacaoComponent } from '../../shared/components/progresso-aprovacao/progresso-aprovacao.component';
 import { montarProgresso } from '../../shared/components/progresso-aprovacao/progresso-aprovacao';
+import { TableCellDirective, TableColumn, TableComponent } from '../../shared/components/table/table.component';
 import { AuditTrailGraphComponent } from '../../shared/components/audit-trail-graph/audit-trail-graph.component';
 
 export type RequestTab = 'todas' | 'pendentes' | 'aprovadas' | 'ajustes' | 'rejeitadas';
@@ -41,44 +54,28 @@ export type RequestViewMode = 'kanban' | 'table';
 export interface KanbanColumnConfig {
   status: RequestStatus;
   title: string;
-  dotColor: string;
-  badgeBg: string;
-  badgeText: string;
 }
 
 export const KANBAN_COLUMNS: KanbanColumnConfig[] = [
   {
     status: 'PENDENTE',
     title: 'Em Análise',
-    dotColor: '#f59e0b',
-    badgeBg: '#fef3c7',
-    badgeText: '#b45309',
   },
   {
     status: 'EM_AJUSTE',
     title: 'Em Ajustes',
-    dotColor: '#6366f1',
-    badgeBg: '#e0e7ff',
-    badgeText: '#4338ca',
   },
   {
     status: 'APROVADA',
     title: 'Aprovadas',
-    dotColor: '#10b981',
-    badgeBg: '#d1fae5',
-    badgeText: '#047857',
   },
   {
     status: 'REJEITADA',
     title: 'Recusadas',
-    dotColor: '#ef4444',
-    badgeBg: '#fee2e2',
-    badgeText: '#b91c1c',
   },
 ];
 
-/** Motivo mínimo para rejeitar ou pedir ajuste (CA-03.2). */
-export const MOTIVO_MINIMO_DA_DECISAO = 10;
+export { MOTIVO_MINIMO_DA_DECISAO } from './requests.models';
 
 const STATUS_POR_ABA: Record<Exclude<RequestTab, 'todas'>, RequestStatus> = {
   pendentes: 'PENDENTE',
@@ -97,12 +94,18 @@ const MENSAGEM_DE_SUCESSO: Record<DecisionAction, string> = {
   selector: 'app-requests',
   standalone: true,
   imports: [
+    FilterBarComponent,
+    StatusBadgeComponent,
     CommonModule,
+    RouterLink,
+    TableComponent,
+    TableCellDirective,
     FormsModule,
     RightDrawerComponent,
     PageHeaderComponent,
-    ProgressoAprovacaoComponent,
+    TimelineExecucaoComponent,
     AuditTrailGraphComponent,
+    ProgressoAprovacaoComponent,
   ],
   templateUrl: './requests.component.html',
   styleUrl: './requests.component.scss',
@@ -115,7 +118,9 @@ export class RequestsComponent implements OnInit, OnDestroy {
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
   private readonly tourService = inject(TourService);
+  private readonly limitsService = inject(LimitsService, { optional: true });
 
+  private trailSubscription?: Subscription;
   private pollingSub: Subscription | null = null;
   private queryParamsSub: Subscription | null = null;
   private visibilityListener: (() => void) | null = null;
@@ -175,6 +180,20 @@ export class RequestsComponent implements OnInit, OnDestroy {
   }
 
   // Filtros e navegação
+  readonly trackRequest = (request: RequestItem) => request.id;
+  readonly tableColumns: TableColumn<RequestItem>[] = [
+    { key: 'checkbox', header: '', width: '44px', align: 'center' },
+    { key: 'code', header: 'Código', align: 'center' },
+    { key: 'title', header: 'Finalidade e categoria', align: 'center' },
+    { key: 'requester', header: 'Solicitante', align: 'center' },
+    { key: 'cost-center', header: 'Centro de custo', align: 'center' },
+    { key: 'value', header: 'Valor', align: 'center' },
+    { key: 'workflow', header: 'Fluxo e etapa atual', align: 'center' },
+    { key: 'status', header: 'Status', align: 'center' },
+    { key: 'date', header: 'Data', align: 'center' },
+    { key: 'actions', header: 'Ações', align: 'center' },
+  ];
+
   readonly viewMode = signal<RequestViewMode>(lerModoVisualizacaoSolicitacoes());
   readonly kanbanColumns = KANBAN_COLUMNS;
   readonly currentTab = signal<RequestTab>('todas');
@@ -196,6 +215,19 @@ export class RequestsComponent implements OnInit, OnDestroy {
   });
   readonly sortBy = signal<RequestSort>('recentes');
   readonly showKpis = signal<boolean>(true);
+  readonly filtersExpanded = signal<boolean>(false);
+
+  readonly activeFiltersCount = computed(
+    () =>
+      (this.selectedCategory() !== 'TODAS' ? 1 : 0) +
+      (this.selectedCostCenter() !== 'TODOS' ? 1 : 0) +
+      (this.selectedFluxoId() !== 'TODOS' ? 1 : 0) +
+      (this.sortBy() !== 'recentes' ? 1 : 0),
+  );
+
+  toggleFilters(): void {
+    this.filtersExpanded.update((v) => !v);
+  }
 
   // Drag & Drop no Kanban
   readonly draggedRequestId = signal<string | null>(null);
@@ -379,6 +411,10 @@ export class RequestsComponent implements OnInit, OnDestroy {
 
   // Detalhe: trilha (US-07) e decisão do aprovador (US-03)
   readonly trailRawBlocks = signal<EloAuditoriaDto[]>([]);
+  readonly executionSteps = computed(() => {
+    const request = this.selectedRequest();
+    return request ? etapasDaSolicitacao(request) : [];
+  });
   readonly trailSteps = signal<ApprovalStep[]>([]);
   readonly trailState = signal<LoadState>('carregando');
   readonly decisionMotivo = signal<string>('');
@@ -740,10 +776,9 @@ export class RequestsComponent implements OnInit, OnDestroy {
   }
 
   getWorkflowProgress(req: RequestItem): number {
+    const { aprovacaoAtual, totalAprovacoes } = montarProgresso(req.fluxoDestinado, req.status);
     if (req.status === 'APROVADA') return 100;
-    const total = Math.max(1, req.fluxoDestinado?.totalEtapas || 1);
-    const atual = Math.min(total, req.fluxoDestinado?.etapaAtualNumero || 1);
-    return Math.round((atual / total) * 100);
+    return totalAprovacoes ? Math.round((aprovacaoAtual / totalAprovacoes) * 100) : 0;
   }
 
   ngOnInit(): void {
@@ -785,7 +820,7 @@ export class RequestsComponent implements OnInit, OnDestroy {
 
       switch (event.type) {
         case 'APROVADA':
-          this.showToast(`Sua solicitação ${event.request.codigo} foi aprovada! 🎉`, 'success');
+          this.showToast(`Sua solicitação ${event.request.codigo} foi aprovada!`, 'success');
           break;
         case 'REJEITADA':
           this.showToast(`Sua solicitação ${event.request.codigo} foi recusada pelo aprovador.`, 'warning');
@@ -795,7 +830,7 @@ export class RequestsComponent implements OnInit, OnDestroy {
           break;
         case 'AVANCO_ETAPA':
           this.showToast(
-            `Solicitação ${event.request.codigo} avançou para a etapa ${event.request.fluxoDestinado?.etapaAtualNumero ?? ''} de aprovação.`,
+            `Solicitação ${event.request.codigo} avançou no fluxo. ${this.resumoDoAndamento(event.request)}.`,
             'info',
           );
           break;
@@ -816,6 +851,7 @@ export class RequestsComponent implements OnInit, OnDestroy {
 
   ngOnDestroy(): void {
     clearTimeout(this.codigoCopiadoTimer);
+    this.trailSubscription?.unsubscribe();
     this.requestsService.stopPolling();
     this.pollingSub?.unsubscribe();
     this.pollingSub = null;
@@ -865,6 +901,7 @@ export class RequestsComponent implements OnInit, OnDestroy {
     this.setCategoryFilter('TODAS');
     this.setCostCenterFilter('TODOS');
     this.setFluxoFilter('TODOS');
+    this.setSortBy('recentes');
   }
 
   setSortBy(sort: RequestSort): void {
@@ -910,6 +947,7 @@ export class RequestsComponent implements OnInit, OnDestroy {
     this.resetCreateForm();
     this.isCreateModalOpen.set(true);
     this.isCreateDrawerOpen.set(true);
+    this.limitsService?.loadFromBackend();
     this.requestsService.loadCostCenters().subscribe((ccs) => {
       if (!this.formCentroCustoId() && ccs.length > 0) {
         this.formCentroCustoId.set(ccs[0].id);
@@ -1022,6 +1060,7 @@ export class RequestsComponent implements OnInit, OnDestroy {
   }
 
   closeDetailDrawer(): void {
+    this.trailSubscription?.unsubscribe();
     this.isDetailDrawerOpen.set(false);
     this.selectedRequest.set(null);
     this.codigoCopiado.set(null);
@@ -1075,8 +1114,11 @@ export class RequestsComponent implements OnInit, OnDestroy {
   }
 
   loadTrail(id: string): void {
+    this.trailSubscription?.unsubscribe();
+    this.trailSteps.set([]);
+    this.trailRawBlocks.set([]);
     this.trailState.set('carregando');
-    this.requestsService.loadRawTrail(id).subscribe({
+    this.trailSubscription = this.requestsService.loadRawTrail(id).subscribe({
       next: (elos) => {
         this.trailRawBlocks.set(elos);
         this.trailSteps.set(etapasDaTrilha(elos));
@@ -1189,19 +1231,8 @@ export class RequestsComponent implements OnInit, OnDestroy {
   }
 
   // Apresentação
-  getStatusBadgeClass(status: RequestStatus): string {
-    const classes: Record<RequestStatus, string> = {
-      APROVADA: 'badge-success',
-      PENDENTE: 'badge-warning',
-      EM_AJUSTE: 'badge-adjust',
-      REJEITADA: 'badge-danger',
-    };
-    return classes[status];
-  }
-
-  getStatusBadgeVariant(status: RequestStatus): 'success' | 'warning' | 'neutral' {
-    if (status === 'APROVADA') return 'success';
-    return status === 'PENDENTE' ? 'warning' : 'neutral';
+  protected statusBadge(status: RequestStatus) {
+    return { text: rotuloDoStatus(status), variant: varianteDoStatus(status) };
   }
 
   getStepStatusIcon(step: ApprovalStep): string {
@@ -1227,12 +1258,6 @@ export class RequestsComponent implements OnInit, OnDestroy {
     if (!req?.fluxoId) return false;
     if (req.fluxoId.startsWith('tier-') || req.fluxoId === 'wf-padrao') return false;
     return this.settingsService.canCurrentUserAccessUrl('/alcadas/minhas-alcadas');
-  }
-
-  goToAuditTrail(req: RequestItem): void {
-    void this.router.navigate(['/auditoria'], {
-      queryParams: { solicitacaoId: req.id },
-    });
   }
 
   goToWorkflowEditor(req: RequestItem): void {

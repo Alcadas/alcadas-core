@@ -162,7 +162,7 @@
   height: 22px;
   border-radius: 50%;
   color: #ffffff;
-  font-size: 0.65rem;
+  font-size: var(--text-2xs);
   font-weight: 700;
   display: inline-flex;
   align-items: center;
@@ -280,7 +280,7 @@
 }
 
 .tech-label {
-  font-size: 0.66rem;
+  font-size: var(--text-2xs);
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.04em;
@@ -304,4 +304,35 @@
   color: #334155;
   max-height: 140px;
   overflow: auto;
+}
+
+.graph-row.is-stage-linked {
+  background: var(--color-primary-subtle);
+  border-radius: 8px;
+  box-shadow: inset 3px 0 0 var(--color-primary);
+}
+
+.graph-row.is-stage-dimmed {
+  opacity: 0.45;
+}
+
+.graph-stage-pill {
+  font-size: var(--text-2xs);
+  font-weight: 700;
+  color: var(--color-primary-dark);
+  background: #e0e7ff;
+  border: 1px solid var(--color-primary-light);
+  border-radius: 999px;
+  padding: 0.1rem 0.5rem;
+  white-space: nowrap;
+}
+
+.graph-row-hash {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.7rem;
+  color: #475569;
+  background: #f1f5f9;
+  border-radius: 5px;
+  padding: 0.1rem 0.42rem;
+  white-space: nowrap;
 }

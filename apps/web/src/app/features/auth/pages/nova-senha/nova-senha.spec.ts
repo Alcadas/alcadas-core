@@ -73,6 +73,7 @@ describe('NovaSenha', () => {
     fixture.detectChanges();
 
     expect(fixture.componentInstance.concluido).toBe(false);
-    expect(fixture.nativeElement.querySelector('[role="alert"]')?.textContent).toContain('expirada');
+    const alerta = fixture.nativeElement.querySelector('.alert-error[role="alert"]');
+    expect(alerta?.textContent).toContain('expirada');
   });
 });

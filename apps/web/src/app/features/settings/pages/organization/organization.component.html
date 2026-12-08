@@ -1,10 +1,18 @@
 <div class="settings-page-wrapper">
+  @if (settingsService.erroCarregarTenants?.(); as erro) {
+    <div class="estado-erro" role="alert">
+      <p>{{ erro }}</p>
+      <button type="button" class="btn-settings tentar-novamente"
+        (click)="settingsService.carregarOuSincronizarTenantsComBackend()">
+        Tentar novamente
+      </button>
+    </div>
+  }
   <!-- 1. Cabeçalho de Identidade da Organização -->
   <header class="settings-identity-header">
     <div class="identity-left">
       <div
-        class="identity-avatar-box"
-        style="background: linear-gradient(135deg, #644ef3 0%, #4338ca 100%)"
+        class="identity-avatar-box settings-page-header"
         aria-hidden="true"
       >
         <span class="material-symbols-rounded">{{ header().icon }}</span>
@@ -36,7 +44,7 @@
           <div class="section-title-group">
             <h2>Dados da Empresa</h2>
           </div>
-          <span class="settings-pill primary">CNPJ Homologado</span>
+              <app-status-badge label="CNPJ Homologado" variant="primary" />
         </div>
 
         <!-- Nome Fantasia / Workspace -->
@@ -445,7 +453,7 @@
               <div class="item-right">
                 <div class="budget-col">
                   <span class="budget-caption">Teto Orçamentário Mensal</span>
-                  <strong class="budget-val">{{ formatCurrency(dept.monthlyBudget) }}</strong>
+                      <strong class="budget-val">{{ dept.monthlyBudget | currency:'BRL' }}</strong>
                 </div>
                 <div class="row-actions">
                   <button
@@ -487,7 +495,11 @@
                 </div>
 
                 @if (totalAllMembers > 0) {
-                  <div class="dept-members-filters">
+                  <app-filter-bar class="dept-members-filters"
+                    rotulo="Filtrar membros do departamento"
+                    [temFiltroAtivo]="!!deptMemberSearch() || deptMemberUnitFilter() !== 'TODAS'"
+                    (limpar)="setDeptMemberSearch(''); setDeptMemberUnitFilter('TODAS')"
+                  >
                     <input
                       type="text"
                       class="settings-input dept-member-search"
@@ -507,7 +519,7 @@
                         <option [value]="u">{{ u }}</option>
                       }
                     </select>
-                  </div>
+                  </app-filter-bar>
 
                   @if (membersPage.items.length > 0) {
                     <div class="dept-members-grid" data-testid="dept-members-grid">
@@ -518,15 +530,15 @@
                             <strong class="member-name" data-testid="member-name">{{ emp.fullName }}</strong>
                             <span class="member-job" data-testid="member-job">{{ emp.jobTitle }}</span>
                             <span class="member-unit" data-testid="member-unit">
-                              <span class="material-symbols-rounded" style="font-size: 13px; vertical-align: middle">location_on</span>
+                              <span class="member-location-icon material-symbols-rounded">location_on</span>
                               {{ emp.unit }}
                             </span>
                             <span class="member-email">{{ emp.email }}</span>
                           </div>
                           <div class="member-badge-col">
-                            <span class="role-pill" data-testid="member-role">{{ emp.role }}</span>
+                        <app-status-badge variant="primary" [label]="rotuloDoPapel(emp.role)" data-testid="member-role" />
                             <span class="limit-info">
-                              {{ emp.approvalLimit > 0 ? formatCurrency(emp.approvalLimit) : 'Sem alçada' }}
+{{ emp.approvalLimit > 0 ? (emp.approvalLimit | currency:'BRL') : 'Sem alçada' }}
                             </span>
                           </div>
                           <button
@@ -535,7 +547,7 @@
                             title="Editar este colaborador"
                             (click)="editMemberById(emp.id)"
                           >
-                            <span class="material-symbols-rounded" style="font-size: 18px">edit</span>
+                            <span class="member-edit-icon material-symbols-rounded">edit</span>
                           </button>
                         </div>
                       }
@@ -602,7 +614,7 @@
             Registre colaboradores, atribua seus departamentos, cargos e limites individuais de alçada.
           </p>
         </div>
-        <div style="display: flex; gap: 0.5rem; flex-wrap: wrap">
+        <div class="member-actions">
           <button
             type="button"
             class="btn-settings primary"
@@ -804,14 +816,7 @@
                 <div class="item-title-line">
                   <strong>{{ emp.fullName }}</strong>
                   <span class="cc-tag">{{ emp.employeeCode }}</span>
-                  <span
-                    class="settings-pill"
-                    [class.success]="emp.status === 'ATIVO'"
-                    [class.warning]="emp.status === 'FERIAS'"
-                    [class.neutral]="emp.status === 'INATIVO'"
-                  >
-                    {{ emp.status }}
-                  </span>
+                  <app-status-badge [status]="emp.status" />
                 </div>
                 <span class="item-sub-line">
                   {{ emp.jobTitle }} · <strong>{{ emp.departmentName }}</strong> · {{ emp.email }}
@@ -821,9 +826,9 @@
 
             <div class="item-right">
               <div class="budget-col">
-                <span class="budget-caption">Papel: {{ emp.role }}</span>
+<span class="budget-caption">Papel: {{ rotuloDoPapel(emp.role) }}</span>
                 <strong class="budget-val">
-                  {{ emp.approvalLimit > 0 ? 'Alçada: ' + formatCurrency(emp.approvalLimit) : 'Sem alçada financeira' }}
+{{ emp.approvalLimit > 0 ? 'Alçada: ' + (emp.approvalLimit | currency:'BRL') : 'Sem alçada financeira' }}
                 </strong>
               </div>
               <div class="row-actions">
@@ -924,7 +929,7 @@
                   formControlName="defaultSlaHours"
                 />
               </div>
-              <div class="col-4 sub-field" style="justify-content: flex-end; padding-bottom: 6px">
+              <div class="policy-control-end col-4 sub-field">
                 <label class="settings-switch">
                   <input type="checkbox" formControlName="autoEscalateOnSla" />
                   <span class="switch-track"></span>
@@ -981,11 +986,11 @@
                   formControlName="dualApprovalThreshold"
                 />
               </div>
-              <div class="col-3 sub-field" style="justify-content: flex-end; padding-bottom: 6px">
+              <div class="policy-control-end col-3 sub-field">
                 <label class="settings-switch">
                   <input type="checkbox" formControlName="requireCryptographicSignature" />
                   <span class="switch-track"></span>
-                  <span class="switch-label">Exigir rubrica + Hash SHA-256</span>
+<span class="switch-label">Exigir rubrica e trilha de auditoria protegida</span>
                 </label>
               </div>
             </div>

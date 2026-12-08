@@ -1,3 +1,4 @@
+import { FilterBarComponent } from '../../../../shared/components/filter-bar/filter-bar.component';
 import { Component, computed, input, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 
@@ -25,14 +26,13 @@ interface SvgBar {
 
 interface YTick {
   value: number;
-  label: string;
   y: number;
 }
 
 @Component({
   selector: 'app-request-bar-chart',
   standalone: true,
-  imports: [CommonModule],
+  imports: [CommonModule, FilterBarComponent],
   templateUrl: './request-bar-chart.component.html',
   styleUrl: './request-bar-chart.component.scss',
 })
@@ -178,7 +178,6 @@ export class RequestBarChartComponent {
       const y = this.marginTop + this.chartHeight * (1 - i / steps);
       ticks.push({
         value: val,
-        label: val === 0 ? 'R$ 0' : `R$ ${Math.round(val / 1000)}k`,
         y,
       });
     }

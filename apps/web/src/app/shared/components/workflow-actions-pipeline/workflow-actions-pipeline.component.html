@@ -1,0 +1,119 @@
+<section class="gh-actions-shell" data-testid="workflow-actions-pipeline">
+  @if (showHeader()) {
+    <header class="gh-actions-header">
+      <div class="gh-header-left">
+        <span class="gh-status-dot" [class]="'status-' + overallBadge().kind">
+          <span class="material-symbols-rounded">{{ iconForStatus(overallBadge().kind) }}</span>
+        </span>
+        <div>
+          <h3 class="gh-title">
+            @if (request(); as req) {
+              {{ req.codigo }} · {{ req.titulo }}
+            } @else {
+              {{ flowTitle() }}
+            }
+          </h3>
+          <p class="gh-subtitle">
+            @if (request(); as req) {
+              {{ req.solicitante.nome }} · {{ req.valor | currency: 'BRL' }} · {{ req.categoriaLabel }}
+            } @else {
+              Pipeline estático (somente visualização) — selecione uma solicitação para ver aprovado/reprovado por etapa
+            }
+          </p>
+        </div>
+      </div>
+
+      <div class="gh-header-right">
+        <div class="gh-viewport-controls" role="toolbar" aria-label="Controles de zoom do fluxo">
+          <button type="button" class="gh-vp-btn" (click)="zoomOut()" title="Diminuir zoom">
+            <span class="material-symbols-rounded">remove</span>
+          </button>
+          <span class="gh-vp-zoom-label">{{ (zoom() * 100) | number:'1.0-0' }}%</span>
+          <button type="button" class="gh-vp-btn" (click)="zoomIn()" title="Aumentar zoom">
+            <span class="material-symbols-rounded">add</span>
+          </button>
+          <button type="button" class="gh-vp-btn" (click)="resetViewport()" title="Centralizar e resetar zoom">
+            <span class="material-symbols-rounded">center_focus_strong</span>
+          </button>
+        </div>
+
+        <span
+          class="gh-overall-pill"
+          [class]="'pill-' + overallBadge().kind"
+          data-testid="pipeline-overall-badge"
+        >
+          {{ overallBadge().label }}
+        </span>
+      </div>
+    </header>
+  }
+
+  <div
+    class="gh-pipeline-scroll"
+    [class.is-panning]="isPanning()"
+    (mousedown)="onCanvasMouseDown($event)"
+    (mousemove)="onCanvasMouseMove($event)"
+    (mouseup)="onCanvasMouseUp()"
+    (mouseleave)="onCanvasMouseUp()"
+    (wheel)="onWheelZoom($event)"
+  >
+    <ol
+      class="gh-pipeline-track"
+      aria-label="Etapas do fluxo de aprovação"
+      [style.transform]="'translate(' + panX() + 'px, ' + panY() + 'px) scale(' + zoom() + ')'"
+    >
+      @for (stage of stages(); track stage.id; let isLast = $last) {
+        <li
+          class="gh-stage-item"
+          [attr.data-testid]="'pipeline-stage-' + stage.id"
+          [class]="'is-' + stage.status"
+          [class.is-stage-selected]="selectedStageId() === stage.id"
+        >
+          <button
+            type="button"
+            class="gh-stage-card"
+            [style.background]="'color-mix(in srgb, ' + stageAccentColor(stage) + ' 7%, #ffffff)'"
+            [style.border-color]="'color-mix(in srgb, ' + stageAccentColor(stage) + ' 30%, #e2e8f0)'"
+            [attr.aria-pressed]="selectedStageId() === stage.id"
+            (click)="onStageClick(stage)"
+          >
+            <div class="gh-stage-top">
+              <span class="gh-stage-icon" [class]="'icon-' + stage.status" aria-hidden="true">
+                <span class="material-symbols-rounded">{{ iconForStatus(stage.status) }}</span>
+              </span>
+              <span class="gh-stage-title">{{ stage.title }}</span>
+              <span class="gh-stage-badge" [class]="'badge-' + stage.status">
+                {{ stage.statusLabel }}
+              </span>
+            </div>
+
+            <p class="gh-stage-sub">{{ stage.subtitle }}</p>
+
+            @if (stage.detailNote) {
+              <p class="gh-stage-note">{{ stage.detailNote }}</p>
+            }
+
+            <footer class="gh-stage-meta">
+              <span class="gh-meta-role">{{ stage.actorName || stage.roleLabel }}</span>
+              @if (stage.timestamp) {
+                <span class="gh-meta-time">{{ stage.timestamp }}</span>
+              }
+              @for (elo of stage.relatedElos; track elo.sequencia) {
+                <code class="gh-meta-hash" [attr.data-testid]="'stage-hash-' + elo.sequencia">
+                  #{{ elo.sequencia }} · {{ elo.shortHash }}
+                </code>
+              }
+            </footer>
+          </button>
+
+          @if (!isLast) {
+            <div class="gh-connector" aria-hidden="true">
+              <span class="gh-connector-line" [class]="'line-' + stage.status"></span>
+              <span class="gh-connector-dot"></span>
+            </div>
+          }
+        </li>
+      }
+    </ol>
+  </div>
+</section>

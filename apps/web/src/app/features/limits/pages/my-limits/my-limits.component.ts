@@ -1,7 +1,8 @@
 import { Component, computed, inject, signal } from '@angular/core';
+import { FilterBarComponent } from '../../../../shared/components/filter-bar/filter-bar.component';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { Router } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import {
   CATEGORIAS_SOLICITACAO,
   ehDepartamentoTodos,
@@ -16,6 +17,11 @@ import { LimitRuleItem } from '../../limits.models';
 import { LimitsService } from '../../services/limits.service';
 import { FlowQuestionnaireComponent } from '../../components/flow-questionnaire/flow-questionnaire.component';
 import { RequestsService } from '../../../requests/services/requests.service';
+import { AuditComponent } from '../../../audit/audit.component';
+import { SettingsService } from '../../../settings/services/settings.service';
+
+import { TableCellDirective, TableColumn, TableComponent } from '../../../../shared/components/table/table.component';
+import { StatusBadgeComponent } from '../../../../shared/components/status-badge/status-badge.component';
 
 export interface FlowLiveMetrics {
   total: number;
@@ -28,15 +34,75 @@ export interface FlowLiveMetrics {
 @Component({
   selector: 'app-my-limits',
   standalone: true,
-  imports: [CommonModule, FormsModule, PageHeaderComponent, FlowQuestionnaireComponent],
+  imports: [CommonModule, FormsModule, FilterBarComponent, PageHeaderComponent, FlowQuestionnaireComponent, AuditComponent, TableComponent, TableCellDirective, StatusBadgeComponent],
   templateUrl: './my-limits.component.html',
   styleUrl: './my-limits.component.scss',
 })
 export class MyLimitsComponent {
   private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute);
   protected readonly limitsService = inject(LimitsService);
   private readonly requestsService = inject(RequestsService, { optional: true });
+  private readonly settingsService = inject(SettingsService, { optional: true });
   private readonly sidebarService = inject(SidebarService);
+
+  readonly canManageFlows = computed<boolean>(() => {
+    const permitidas = this.settingsService?.currentUserAllowedFeatures?.();
+    if (!permitidas || permitidas.length === 0) return true;
+    return permitidas.includes('meus_fluxos');
+  });
+
+  readonly canViewAudit = computed<boolean>(() => {
+    const permitidas = this.settingsService?.currentUserAllowedFeatures?.();
+    if (!permitidas || permitidas.length === 0) return true;
+    return permitidas.includes('trilha') || permitidas.includes('meus_fluxos');
+  });
+
+  readonly showFlowTable = signal(true);
+  readonly currentPage = signal(1);
+  readonly pageSize = signal(10);
+  readonly totalPages = computed(() =>
+    Math.max(1, Math.ceil(this.limitsService.filteredRules().length / this.pageSize())),
+  );
+  readonly paginatedRules = computed(() => {
+    const all = this.limitsService.filteredRules();
+    const safePage = Math.min(this.currentPage(), this.totalPages());
+    const start = (safePage - 1) * this.pageSize();
+    return all.slice(start, start + this.pageSize());
+  });
+  private readonly dateFormatter = new Intl.DateTimeFormat('pt-BR');
+  readonly ruleId = (rule: LimitRuleItem): string => rule.id;
+  readonly columns: TableColumn<LimitRuleItem>[] = [
+    { key: 'code', header: 'Código', align: 'center' },
+    { key: 'title', header: 'Nome do Fluxo', align: 'center' },
+    { key: 'category', header: 'Categoria', align: 'center' },
+    { key: 'department', header: 'Departamento', align: 'center' },
+    { key: 'ceiling', header: 'Teto Máximo', align: 'center' },
+    { key: 'steps', header: 'Faixas / Etapas', align: 'center' },
+    { key: 'status', header: 'Status', align: 'center' },
+    { key: 'actions', header: 'Ações', align: 'center' },
+  ];
+
+  goToPage(page: number): void {
+    const clamped = Math.max(1, Math.min(page, this.totalPages()));
+    this.currentPage.set(clamped);
+  }
+
+  setPageSize(size: number | string): void {
+    const parsed = Number(size);
+    if (Number.isFinite(parsed) && parsed > 0) {
+      this.pageSize.set(parsed);
+      this.currentPage.set(1);
+    }
+  }
+
+  private updatedDate(rule: LimitRuleItem): string {
+    return rule.updatedAt && Number.isFinite(Date.parse(rule.updatedAt))
+      ? this.dateFormatter.format(new Date(rule.updatedAt))
+      : '—';
+  }
+
+  readonly moduleView = signal<'flows' | 'audit'>('flows');
 
   readonly flowMetricsById = computed<Record<string, FlowLiveMetrics>>(() => {
     const mapa: Record<string, FlowLiveMetrics> = {};
@@ -135,9 +201,24 @@ export class MyLimitsComponent {
   constructor() {
     this.limitsService.loadFromBackend();
     this.requestsService?.ensureLoaded?.();
+
+    const abaParam = this.route.snapshot?.queryParamMap?.get('aba');
+    const defaultView = this.route.snapshot?.data?.['defaultModuleView'];
+    if (
+      abaParam === 'auditoria' ||
+      defaultView === 'audit' ||
+      (!this.canManageFlows() && this.canViewAudit())
+    ) {
+      this.moduleView.set('audit');
+    }
+
     setTimeout(() => {
       this.isLoading.set(false);
     }, 300);
+  }
+
+  setModuleView(view: 'flows' | 'audit'): void {
+    this.moduleView.set(view);
   }
 
   categoryLabel(category?: string): string {
@@ -208,12 +289,23 @@ export class MyLimitsComponent {
 
   toggleFlowStatus(rule: LimitRuleItem, event?: Event): void {
     event?.stopPropagation?.();
+    const telemetria = this.metricsFor(rule.id);
+    const emAndamento = telemetria.pendentes + telemetria.emAjuste;
+
     const res = this.limitsService.toggleRuleStatus(rule.id);
     if (!res.ok) {
       this.triggerToast('Não foi possível ativar', res.error ?? 'Conflito de fluxo ativo.', 'warning');
       return;
     }
     const ativo = res.rule?.status === 'ACTIVE';
+    if (!ativo && emAndamento > 0) {
+      this.triggerToast(
+        'Fluxo Pausado com Pedidos em Andamento',
+        `O fluxo "${rule.title}" voltou para rascunho. ${emAndamento} pedido(s) em andamento mantêm as etapas gravadas na abertura; novos pedidos seguirão a esteira padrão.`,
+        'warning',
+      );
+      return;
+    }
     this.triggerToast(
       ativo ? 'Fluxo Ativado' : 'Fluxo Pausado',
       ativo
@@ -243,7 +335,17 @@ export class MyLimitsComponent {
   deleteRule(id: string, event?: Event): void {
     event?.stopPropagation?.();
     this.closeActionsMenu();
+    const telemetria = this.metricsFor(id);
+    const emAndamento = telemetria.pendentes + telemetria.emAjuste;
     this.limitsService.deleteRule(id);
+    if (emAndamento > 0) {
+      this.triggerToast(
+        'Fluxo Excluído (Pedidos Preservados)',
+        `O fluxo #${id} foi removido. ${emAndamento} pedido(s) em andamento preservam o histórico e etapas originais.`,
+        'warning',
+      );
+      return;
+    }
     this.triggerToast('Fluxo Excluído', `O fluxo #${id} foi removido com sucesso.`, 'info');
   }
 }

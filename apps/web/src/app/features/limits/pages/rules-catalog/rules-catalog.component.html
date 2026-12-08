@@ -5,61 +5,106 @@
   [searchQuery]="searchQuery()"
   (searchQueryChange)="searchQuery.set($event)"
   [contextSubtitle]="'Regras usadas no questionário e no editor de fluxos (' + allRules().length + ' disponíveis)'"
-  [tabs]="headerTabs()"
-  [activeTab]="activeFilter()"
-  (tabChange)="activeFilter.set($any($event))"
+  [showTier2]="false"
 >
-  <div tier2-actions class="tier2-actions-group">
-    <button type="button" class="rc-btn outline" (click)="goBackToFlows()">
-      <span class="material-symbols-rounded">account_tree</span>
-      <span>Ver Fluxos</span>
-    </button>
-  </div>
 </app-page-header>
 
 <div class="rc-page">
-  <section class="rc-toolbar">
-    <div class="rc-search-wrap">
-      <span class="material-symbols-rounded">search</span>
-      <input
-        type="text"
-        placeholder="Buscar por nome ou descrição..."
-        [ngModel]="searchQuery()"
-        (ngModelChange)="searchQuery.set($event)"
-      />
+@if (limitsService.loadError?.(); as erro) {
+  <div class="estado-erro" role="alert">
+    <p>{{ erro }}</p>
+    <button type="button" class="tentar-novamente" (click)="limitsService.loadFromBackend()">
+      Tentar novamente
+    </button>
+  </div>
+}
+
+  @if (modelosProntos().length > 0) {
+    <section class="rc-model-grid" aria-label="Modelos de regra">
+      @for (modelo of modelosProntos(); track modelo.title) {
+        <button type="button" class="rc-model-card"
+          [attr.aria-pressed]="modeloSelecionado() === modelo.title"
+          (click)="usarModelo(modelo)">
+          <strong>{{ modelo.title }}</strong>
+          <span>{{ modelo.description }}</span>
+        </button>
+      }
+    </section>
+  }
+
+  <section class="crud-shell">
+    <div class="crud-tabs-bar" role="tablist" aria-label="Filtrar regras por tipo">
+      @for (tab of headerTabs(); track tab.id) {
+        <button
+          type="button"
+          role="tab"
+          class="crud-tab-btn"
+          [class.is-active]="activeFilter() === tab.id"
+          [attr.aria-selected]="activeFilter() === tab.id"
+          (click)="activeFilter.set($any(tab.id))"
+        >
+          @if (tab.icon) {
+            <span class="material-symbols-rounded pill-icon">{{ tab.icon }}</span>
+          }
+          <span>{{ tab.label }}</span>
+          @if (tab.badge !== undefined && tab.badge !== null) {
+            <span class="pill-count">{{ tab.badge }}</span>
+          }
+        </button>
+      }
     </div>
 
-    <div class="rc-toolbar-right">
-      <label class="rc-toggle">
+    <div class="crud-toolbar-bar">
+      <div class="crud-search-box">
+        <span class="material-symbols-rounded" aria-hidden="true">search</span>
         <input
-          type="checkbox"
-          [checked]="onlyCustom()"
-          (change)="onlyCustom.set($any($event.target).checked)"
+          type="text"
+          class="crud-search-input"
+          aria-label="Buscar regra"
+          placeholder="Buscar por nome ou descrição..."
+          [ngModel]="searchQuery()"
+          (ngModelChange)="searchQuery.set($event)"
         />
-        <span>Apenas personalizadas</span>
-      </label>
+      </div>
 
-      <button
-        type="button"
-        class="rc-btn primary"
-        data-testid="btn-nova-regra"
-        (click)="openCreateModal()"
-      >
-        <span class="material-symbols-rounded">add</span>
-        <span>Nova Regra</span>
-      </button>
-    </div>
-  </section>
+      <div class="crud-toolbar-actions">
+        <span class="counter-indicator">
+          <strong>{{ filteredRules().length }}</strong> regras
+        </span>
 
-  <section class="rc-table-card">
-    @if (filteredRules().length === 0) {
-      <div class="rc-empty" data-testid="rc-empty">
-        <span class="material-symbols-rounded">rule_folder</span>
-        <h3>Nenhuma regra encontrada</h3>
-        <p>Ajuste os filtros ou crie uma nova regra reutilizável para usar nos fluxos.</p>
-        <button type="button" class="rc-btn primary" (click)="openCreateModal()">
+        <label class="crud-select-all-btn">
+          <input
+            type="checkbox"
+            [checked]="onlyCustom()"
+            (change)="onlyCustom.set($any($event.target).checked)"
+          />
+          <span>Apenas personalizadas</span>
+        </label>
+
+        <button type="button" class="btn-header-outline" (click)="goBackToFlows()">
+          <span class="material-symbols-rounded">account_tree</span>
+          <span>Ver Fluxos</span>
+        </button>
+
+        <button type="button" class="btn-header-primary" (click)="openCreateModal()">
           <span class="material-symbols-rounded">add</span>
-          <span>Criar Nova Regra</span>
+          <span>Nova Regra</span>
+        </button>
+      </div>
+    </div>
+
+  <div class="table-container-card rc-table-card">
+    @if (filteredRules().length === 0) {
+      <div class="empty-state-box" data-testid="rc-empty">
+        <span class="material-symbols-rounded empty-icon">search_off</span>
+        <h3 class="empty-title">Nenhuma regra encontrada</h3>
+        <p class="empty-desc">Tente alterar os filtros selecionados ou digite outros termos de pesquisa.</p>
+        <button
+          type="button"
+          class="btn-header-outline"
+          (click)="searchQuery.set(''); activeFilter.set('ALL'); onlyCustom.set(false)"
+        >
+          Limpar Filtros
         </button>
       </div>
     } @else {
@@ -76,10 +121,10 @@
         </thead>
         <tbody>
           @for (rule of filteredRules(); track rule.title) {
-            <tr data-testid="rc-rule-row">
+            <tr data-testid="rc-rule-row" [attr.data-rule-kind]="rule.type">
               <td>
                 <div class="rc-rule-name">
-                  <span class="material-symbols-rounded rc-rule-icon" [style.color]="rule.badgeColor">
+                  <span class="material-symbols-rounded rc-rule-icon">
                     {{ rule.icon }}
                   </span>
                   <div>
@@ -89,7 +134,7 @@
                 </div>
               </td>
               <td>
-                <span class="rc-type-badge" [style.color]="rule.badgeColor">
+                <span class="rc-type-badge">
                   {{ ruleTypeLabel(rule.type) }}
                 </span>
               </td>
@@ -99,7 +144,25 @@
                   {{ rule.category === 'CUSTOM' ? 'Personalizada' : 'Padrão' }}
                 </span>
               </td>
-              <td>{{ flowsUsingCount(rule) }} fluxo(s)</td>
+              <td>
+                @if (flowsUsing(rule).length > 0) {
+                  <div class="rc-flow-links">
+                    @for (fl of flowsUsing(rule); track fl.id) {
+                      <button
+                        type="button"
+                        class="rc-origin-pill rc-flow-link"
+                        [attr.data-testid]="'rule-flow-link-' + fl.id"
+                        [title]="'Abrir fluxo ' + fl.title + ' no editor'"
+                        (click)="openFlowInEditor(fl.id)"
+                      >
+                        {{ fl.title }}
+                      </button>
+                    }
+                  </div>
+                } @else {
+                  <span class="rc-muted">Sem vínculos</span>
+                }
+              </td>
               <td>
                 @if (rule.category === 'CUSTOM') {
                   <div class="rc-row-actions">
@@ -114,7 +177,12 @@
                     <button
                       type="button"
                       class="rc-icon-btn danger"
-                      title="Excluir regra"
+                      [attr.data-testid]="'btn-delete-rule-' + (rule.id || rule.title)"
+                      [title]="
+                        flowsUsingCount(rule) > 0
+                          ? 'Em uso em ' + flowsUsingCount(rule) + ' fluxo(s) — remova o vínculo antes de excluir'
+                          : 'Excluir regra'
+                      "
                       (click)="deleteRule(rule)"
                     >
                       <span class="material-symbols-rounded">delete</span>
@@ -128,7 +196,18 @@
           }
         </tbody>
       </table>
+      @if (saveFeedbackMessage()) {
+        <app-alert severity="success" data-testid="rule-propagation-feedback">
+          {{ saveFeedbackMessage() }}
+        </app-alert>
+      }
+      @if (deleteWarningMessage()) {
+        <app-alert severity="warning" data-testid="rule-delete-warning">
+          {{ deleteWarningMessage() }}
+        </app-alert>
+      }
     }
+  </div>
   </section>
 </div>
 
@@ -154,34 +233,20 @@
       </header>
 
       <div class="rc-modal-body">
-        <div class="rc-kind-tabs" role="tablist" aria-label="Tipo de regra">
-          <button
-            type="button"
-            role="tab"
-            [class.active]="formKind() === 'CONDITION_VALUE'"
-            [attr.aria-selected]="formKind() === 'CONDITION_VALUE'"
-            (click)="formKind.set('CONDITION_VALUE')"
+        <div class="rc-field">
+          <label for="rc-kind-select">Tipo de Regra / Modelo *</label>
+          <select
+            id="rc-kind-select"
+            class="rc-input"
+            [ngModel]="formKind()"
+            (ngModelChange)="formKind.set($event)"
+            [disabled]="!!editingOriginalTitle()"
           >
-            Teto de Valor
-          </button>
-          <button
-            type="button"
-            role="tab"
-            [class.active]="formKind() === 'APPROVER'"
-            [attr.aria-selected]="formKind() === 'APPROVER'"
-            (click)="formKind.set('APPROVER')"
-          >
-            Aprovação Extra
-          </button>
-          <button
-            type="button"
-            role="tab"
-            [class.active]="formKind() === 'SLA_TIMER'"
-            [attr.aria-selected]="formKind() === 'SLA_TIMER'"
-            (click)="formKind.set('SLA_TIMER')"
-          >
-            Prazo / SLA
-          </button>
+            <option value="CONDITION_VALUE">Teto de Valor (Condição de Valor)</option>
+            <option value="APPROVER">Alçada de Aprovador</option>
+            <option value="RISK_CHECK">Análise de Risco (Duplicidade / Fracionamento)</option>
+            <option value="SLA_TIMER">Prazo / SLA de Aprovação</option>
+          </select>
         </div>
 
         <div class="rc-field">
@@ -190,7 +255,7 @@
             id="rc-title"
             type="text"
             class="rc-input"
-            placeholder="Ex.: Teto Emergencial TI (Até R$ 25.000)"
+            placeholder="Nome da configuração"
             [ngModel]="formTitle()"
             (ngModelChange)="formTitle.set($event)"
           />
@@ -268,7 +333,7 @@
         }
 
         @if (formError(); as err) {
-          <div class="rc-error" role="alert">{{ err }}</div>
+          <app-alert severity="danger">{{ err }}</app-alert>
         }
       </div>
 

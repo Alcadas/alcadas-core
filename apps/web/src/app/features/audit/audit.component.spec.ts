@@ -46,9 +46,10 @@ describe('AuditComponent (US-07, US-08, US-13)', () => {
     fixture.detectChanges();
   });
 
-  it('lista solicitações e carrega os elos reais da trilha ao selecionar', () => {
+  it('lista solicitações e carrega os elos reais da trilha e o pipeline estilo GitHub Actions ao selecionar', () => {
     expect(component.filteredRequests().length).toBeGreaterThan(0);
     expect(component.trailBlocks().length).toBe(1);
+    expect(fixture.nativeElement.querySelector('[data-testid="workflow-actions-pipeline"]')).not.toBeNull();
     expect(fixture.nativeElement.querySelectorAll('[data-testid="audit-trail-block"]').length).toBe(1);
   });
 

@@ -21,11 +21,11 @@
     </section>
 
     <section class="bottom-split-grid">
-      <div class="chart-main-column skeleton-card" style="min-height: 380px">
+      <div class="chart-main-column skeleton-card skeleton-card-tall">
         <div class="skeleton-shimmer skeleton-title-bar medium"></div>
-        <div class="skeleton-shimmer skeleton-bar" style="height: 260px; margin-top: 1rem"></div>
+        <div class="skeleton-shimmer skeleton-bar skeleton-chart"></div>
       </div>
-      <div class="usage-card skeleton-card" style="min-height: 380px">
+      <div class="usage-card skeleton-card skeleton-card-tall">
         <div class="skeleton-shimmer skeleton-badge"></div>
         <div class="skeleton-shimmer skeleton-title-bar medium"></div>
         <div class="skeleton-shimmer skeleton-bar"></div>
@@ -34,11 +34,11 @@
   </div>
 } @else {
   <div class="dashboard-scrollable">
-    <!-- 0. Banner de Boas-Vindas e Pendências de Aprovação -->
+    <!-- 0. Banner de Boas-Vindas (Estilo Welcome Panel) -->
     <section class="dashboard-welcome-card" aria-label="Boas-vindas e resumo de aprovações">
       <div class="welcome-left">
         <span class="welcome-eyebrow">{{ settingsService.organization().tradeName }} · Painel Inicial</span>
-        <h2 class="welcome-title">Bem-vindo(a), {{ welcomeDisplayName() }}!</h2>
+        <h2 class="welcome-title">Bem-vindo(a), {{ welcomeDisplayName() }}</h2>
         <p class="welcome-subtitle" data-testid="dashboard-welcome-subtitle">
           {{ welcomeSubtitle() }}
         </p>
@@ -67,8 +67,37 @@
     </section>
 
     @if (!mostrarPainelDoSolicitante()) {
-      <!-- 1. Indicadores Principais (KPIs Suaves e Diretos) -->
-      <section class="dashboard-kpis-grid" aria-label="Indicadores principais">
+      <!-- Alerta de Pendências de Assinatura para Diretor / Gerência -->
+      @if (podeVerAprovacoes() && pendingForSignature().length > 0) {
+        <section class="pending-signature-banner" data-testid="pending-signature-banner" aria-label="Solicitações pendentes de assinatura">
+          <div class="pending-sig-left">
+            <span class="material-symbols-rounded pending-sig-icon" aria-hidden="true">draw</span>
+            <div>
+              <strong class="pending-sig-title">
+                {{ pendingForSignature().length }}
+                {{ pendingForSignature().length === 1 ? 'solicitação aguardando sua assinatura' : 'solicitações aguardando sua assinatura' }}
+              </strong>
+              <div class="pending-sig-chips">
+                @for (item of pendingForSignature().slice(0, 3); track item.id) {
+                  <button type="button" class="pending-sig-chip" (click)="goToApprovals()">
+                    <span class="chip-code">{{ item.codigo }}</span>
+                    <span class="chip-title">{{ item.titulo }}</span>
+                    <strong>{{ item.valor | currency:'BRL':'symbol':'1.0-0' }}</strong>
+                  </button>
+                }
+              </div>
+            </div>
+          </div>
+          <button type="button" class="btn-pending-sig" (click)="goToApprovals()">
+            <span class="material-symbols-rounded">verified</span>
+            <span>Assinar agora</span>
+          </button>
+        </section>
+      }
+
+      <!-- 1. Grid Principal estilo Welcome Dashboard: 2x2 KPIs à esquerda + Gráfico + Departamentos/Taxa -->
+      <section class="dash-hero-grid">
+        <section class="dashboard-kpis-grid" aria-label="Indicadores principais">
         <!-- KPI 1: Comprometido -->
         <article class="dash-kpi-card">
           <div class="kpi-top">
@@ -76,13 +105,16 @@
             <span class="material-symbols-rounded kpi-icon text-primary">payments</span>
           </div>
           <div class="kpi-body">
-            <strong class="kpi-value">R$ {{ (usedBudget() / 1000) | number:'1.1-1' }}k</strong>
+            <strong class="kpi-value">{{ usedBudget() | currency:'BRL':'symbol':'1.0-0' }}</strong>
             <span class="kpi-sub">{{ budgetPercentage() }}% da dotação autorizada</span>
           </div>
           <div class="kpi-progress">
-            <div class="progress-bar">
-              <div class="progress-fill fill-primary" [style.width.%]="budgetPercentage()"></div>
-            </div>
+            <progress
+              class="progress-bar"
+              max="100"
+              [value]="budgetPercentage()"
+              aria-label="Orçamento utilizado"
+            ></progress>
           </div>
         </article>
 
@@ -114,7 +146,7 @@
             </span>
           </div>
           <div class="kpi-meta-badge">
-            <span>{{ requestsService.stats().ajustes }} em ajuste</span>
+            <app-status-badge variant="warning" [label]="requestsService.stats().ajustes + ' em ajuste'" />
           </div>
         </article>
 
@@ -137,7 +169,7 @@
             <span class="kpi-sub">{{ requestsService.stats().aprovadas }} solicitações aprovadas</span>
           </div>
           <div class="kpi-meta-badge">
-            <span class="text-success">{{ requestsService.stats().rejeitadas }} recusadas</span>
+            <app-status-badge variant="danger" [label]="requestsService.stats().rejeitadas + ' recusadas'" />
           </div>
         </article>
 
@@ -165,78 +197,199 @@
         </article>
       </section>
 
-      <!-- 2. Visão Analítica Dividida: Gráfico de Solicitações (2fr) + Consumo por Departamento (1fr) -->
-      <section class="bottom-split-grid">
-        <!-- Coluna Esquerda: Gráfico de Barras Shadcn UI com Linha na Média Aceita -->
-        <div class="chart-main-column">
-          <app-request-bar-chart
-            [data]="chartRequests()"
-            [acceptedAverage]="45000"
-          ></app-request-bar-chart>
-        </div>
-
-        <!-- Coluna Direita: Consumo Orçamentário Segmentado por Departamento -->
-        <section class="usage-card">
-          <div class="usage-header">
-            <div class="usage-title-wrap">
-              <span class="plan-badge">Consumo por Centro</span>
-              <h2 class="usage-title">Departamentos</h2>
-              <p class="usage-subtitle">
-                <strong>R$ {{ usedBudget() | number:'1.0-0' }}</strong> de R$ {{ totalBudget() | number:'1.0-0' }}
-              </p>
-            </div>
-
-            <div class="period-toggle">
+        <!-- Painel Unificado: Distribuição de Valores / Taxa de Aprovação -->
+        <section class="dash-insights-unified">
+          <div class="insights-switch-bar">
+            <div class="insights-switch-pills" role="tablist" aria-label="Alternar visualização de indicadores">
               <button
                 type="button"
-                class="toggle-btn"
-                [class.active]="selectedPeriod() === 'dia'"
-                (click)="setPeriod('dia')"
+                role="tab"
+                class="insights-switch-btn"
+                [class.active]="insightsView() === 'chart'"
+                [attr.aria-selected]="insightsView() === 'chart'"
+                (click)="insightsView.set('chart')"
               >
-                Dia
+                <span class="material-symbols-rounded">bar_chart</span>
+                <span>Distribuição de Valores</span>
               </button>
               <button
                 type="button"
-                class="toggle-btn"
-                [class.active]="selectedPeriod() === 'semana'"
-                (click)="setPeriod('semana')"
+                role="tab"
+                class="insights-switch-btn"
+                [class.active]="insightsView() === 'usage'"
+                [attr.aria-selected]="insightsView() === 'usage'"
+                (click)="insightsView.set('usage')"
               >
-                Sem
-              </button>
-              <button
-                type="button"
-                class="toggle-btn"
-                [class.active]="selectedPeriod() === 'mes'"
-                (click)="setPeriod('mes')"
-              >
-                Mês
+                <span class="material-symbols-rounded">donut_large</span>
+                <span>Taxa de Aprovação</span>
               </button>
             </div>
           </div>
 
-          <!-- Barra Multicor Segmentada -->
-          <div class="segmented-progress-bar">
-            @for (segment of budgetSegments(); track segment.name) {
-              <div
-                class="segment-bar"
-                [style.width.%]="segment.percentage"
-                [style.background-color]="segment.color"
-                [title]="segment.name + ': ' + segment.valueFormatted + ' (' + segment.percentage + '%)'"
-              ></div>
+          <div class="insights-panel-body">
+            @if (insightsView() === 'chart') {
+              <div class="chart-main-column">
+                <app-request-bar-chart
+                  [data]="chartRequests()"
+                  [acceptedAverage]="45000"
+                ></app-request-bar-chart>
+              </div>
+            } @else {
+              <section class="usage-card">
+                <div class="usage-header">
+                  <div class="usage-title-wrap">
+                    <span class="plan-badge">Taxa de Aprovação</span>
+                    <h2 class="usage-title">{{ approvalRate() }}%</h2>
+                    <p class="usage-subtitle">
+                      <strong>{{ usedBudget() | currency:'BRL':'symbol':'1.0-0' }}</strong> de {{ totalBudget() | currency:'BRL':'symbol':'1.0-0' }}
+                    </p>
+                  </div>
+
+                  <div class="period-toggle">
+                    <button
+                      type="button"
+                      class="toggle-btn"
+                      [class.active]="selectedPeriod() === 'dia'"
+                      (click)="setPeriod('dia')"
+                    >
+                      Dia
+                    </button>
+                    <button
+                      type="button"
+                      class="toggle-btn"
+                      [class.active]="selectedPeriod() === 'semana'"
+                      (click)="setPeriod('semana')"
+                    >
+                      Sem
+                    </button>
+                    <button
+                      type="button"
+                      class="toggle-btn"
+                      [class.active]="selectedPeriod() === 'mes'"
+                      (click)="setPeriod('mes')"
+                    >
+                      Mês
+                    </button>
+                  </div>
+                </div>
+
+                <div class="segmented-progress-bar">
+                  @for (segment of budgetSegments(); track segment.name) {
+                    <!-- runtime: Largura e cor vêm do segmento calculado. -->
+                    <div class="segment-bar"
+                      [style.width.%]="segment.percentage"
+                      [style.background-color]="segment.color"
+                      [title]="segment.name + ': ' + segment.valueFormatted + ' (' + segment.percentage + '%)'"
+                    ></div>
+                  }
+                </div>
+
+                <div class="dept-budget-list">
+                  @for (segment of budgetSegments(); track segment.name) {
+                    <div class="dept-budget-row">
+                      <div class="dept-row-left">
+                        <!-- runtime: A legenda usa a cor do segmento. -->
+                        <span class="legend-dot" [style.background-color]="segment.color"></span>
+                        <span class="dept-row-name">{{ segment.name }}</span>
+                      </div>
+                      <div class="dept-row-right">
+                        <strong class="dept-row-val">{{ segment.valueFormatted }}</strong>
+                        <span class="dept-row-pct">({{ segment.percentage }}%)</span>
+                      </div>
+                    </div>
+                  }
+                </div>
+              </section>
             }
           </div>
+        </section>
+      </section>
 
-          <!-- Lista Limpa e Suave dos Departamentos -->
-          <div class="dept-budget-list">
-            @for (segment of budgetSegments(); track segment.name) {
-              <div class="dept-budget-row">
-                <div class="dept-row-left">
-                  <span class="legend-dot" [style.background-color]="segment.color"></span>
-                  <span class="dept-row-name">{{ segment.name }}</span>
+      <!-- 2. Linha Inferior: Solicitações Recentes + Distribuição por Categoria -->
+      <section class="dash-bottom-grid">
+        <section class="recent-orders-card">
+          <div class="recent-header">
+            <div>
+              <h3>Solicitações Recentes</h3>
+              <p>Acompanhe os últimos pedidos da organização</p>
+            </div>
+            <app-filter-bar
+              rotulo="Pesquisa de solicitações recentes"
+              [temFiltroAtivo]="!!recentSearch().trim()"
+              (limpar)="recentSearch.set('')"
+            >
+              <div class="recent-search-wrap">
+                <span class="material-symbols-rounded" aria-hidden="true">search</span>
+                <input
+                  type="text"
+                  class="recent-search-input"
+                  aria-label="Buscar solicitações recentes"
+                  placeholder="Buscar pedido..."
+                  [ngModel]="recentSearch()"
+                  (ngModelChange)="recentSearch.set($event)"
+                />
+              </div>
+            </app-filter-bar>
+          </div>
+
+          <div class="recent-table-wrap">
+            <table class="recent-table">
+              <thead>
+                <tr>
+                  <th>Código</th>
+                  <th>Solicitação</th>
+                  <th>Solicitante</th>
+                  <th>Data</th>
+                  <th>Valor</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (req of recentRequests(); track req.id) {
+                  <tr class="recent-row" (click)="openRequestTarget(req.id)">
+                    <td><span class="recent-code">{{ req.codigo }}</span></td>
+                    <td class="recent-title-cell">{{ req.titulo }}</td>
+                    <td>{{ req.solicitante.nome }}</td>
+                    <td>{{ req.dataCriacao | date:'dd/MM/yyyy' }}</td>
+                    <td><strong>{{ req.valor | currency:'BRL':'symbol':'1.0-0' }}</strong></td>
+                    <td>
+                      <app-status-badge [status]="req.status" />
+                    </td>
+                  </tr>
+                } @empty {
+                  <tr>
+                    <td colspan="6" class="recent-empty">Nenhuma solicitação encontrada.</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="category-overview-card">
+          <div class="cat-overview-header">
+            <h3>Visão por Categoria</h3>
+            <span>{{ categoryBreakdown().length }} categorias</span>
+          </div>
+
+          <div class="cat-overview-list">
+            @for (cat of categoryBreakdown(); track cat.label) {
+              <div class="cat-overview-item">
+                <div class="cat-item-top">
+                  <span class="cat-dot-label">
+                    <!-- runtime: A legenda usa a cor da categoria. -->
+                    <span class="legend-dot" [style.background-color]="cat.color"></span>
+                    <span>{{ cat.label }}</span>
+                  </span>
+                  <strong>{{ cat.pct }}%</strong>
                 </div>
-                <div class="dept-row-right">
-                  <strong class="dept-row-val">{{ segment.valueFormatted }}</strong>
-                  <span class="dept-row-pct">({{ segment.percentage }}%)</span>
+                <div class="cat-bar-track">
+                  <!-- runtime: Largura e cor vêm dos dados da categoria. -->
+                  <div class="cat-bar-fill" [style.width.%]="cat.pct" [style.background-color]="cat.color"></div>
+                </div>
+                <div class="cat-item-sub">
+                  <span>{{ cat.count }} {{ cat.count === 1 ? 'pedido' : 'pedidos' }}</span>
+                  <span>{{ cat.valor | currency:'BRL':'symbol':'1.0-0' }}</span>
                 </div>
               </div>
             }

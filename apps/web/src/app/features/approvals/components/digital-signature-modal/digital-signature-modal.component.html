@@ -101,7 +101,7 @@
         </div>
 
         <p class="signature-disclaimer">
-          Esta aprovação será assinada digitalmente com certificação e registrada na trilha imutável de auditoria SHA-256.
+          Esta aprovação será assinada digitalmente com certificação e registrada na trilha de auditoria protegida.
         </p>
 
         <!-- Terms Agreement Card with Pink/Red Alert (exact match to reference image) -->
@@ -119,7 +119,7 @@
               <span class="toggle-handle"></span>
             </button>
             <p class="agreement-text">
-              Ao assinar, declaro formalmente que esta compra está aprovada, atesto a conformidade orçamentária e a veracidade dos comprovantes anexos, tornando esta deliberação legalmente vinculante na trilha de auditoria SHA-256.
+              Ao assinar, declaro formalmente que esta compra está aprovada, atesto a conformidade orçamentária e a veracidade dos comprovantes anexos, tornando esta deliberação legalmente vinculante na trilha de auditoria protegida.
             </p>
           </div>
 
@@ -144,7 +144,7 @@
           <button type="button" class="btn-cancel" (click)="closeModal()">
             Cancelar
           </button>
-          <button type="button" class="btn-sign-primary" (click)="confirmSignature()">
+          <button type="button" class="btn-sign-primary" data-testid="decisao-confirmar" (click)="confirmSignature()">
             <span class="material-symbols-rounded">verified</span>
             <span>Aprovar e Assinar Compra</span>
           </button>

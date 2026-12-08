@@ -82,7 +82,7 @@ describe('limits-workflow.utils', () => {
     expect(steps.length).toBe(4);
     expect(steps[0].name).toBe('Solicitação');
     expect(steps[1].name).toBe('Triagem SoD');
-    expect(steps[3].name).toBe('Homologação SHA-256');
+    expect(steps[3].name).toBe('Homologação e trilha de auditoria protegida');
   });
 
   it('deve converter modelo para objeto LimitRuleItem completo', () => {

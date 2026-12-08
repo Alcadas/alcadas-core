@@ -1,24 +1,25 @@
 .fq-backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(15, 23, 42, 0.55);
+  background: rgba(15, 23, 42, 0.45);
   backdrop-filter: blur(2px);
   display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 1rem;
+  align-items: stretch;
+  justify-content: flex-end;
+  padding: 0;
   z-index: 1200;
 }
 
 .fq-modal {
   background: #ffffff;
-  border-radius: 16px;
-  width: 100%;
-  max-width: 720px;
-  max-height: 90vh;
+  border-radius: 0;
+  width: min(680px, 100vw);
+  max-width: 100vw;
+  height: 100vh;
+  max-height: 100vh;
   display: flex;
   flex-direction: column;
-  box-shadow: 0 24px 48px rgba(15, 23, 42, 0.22);
+  box-shadow: -12px 0 36px rgba(15, 23, 42, 0.22);
   overflow: hidden;
 }
 
@@ -76,13 +77,13 @@
   font-weight: 500;
 
   &.active {
-    color: #4f46e5;
+    color: var(--color-primary);
     font-weight: 700;
 
     .fq-step-num {
-      background: #4f46e5;
+      background: var(--color-primary);
       color: #fff;
-      border-color: #4f46e5;
+      border-color: var(--color-primary);
     }
   }
 
@@ -280,9 +281,9 @@
   cursor: pointer;
 
   &.selected {
-    background: #eef2ff;
+    background: var(--color-primary-subtle);
     border-color: #644ef3;
-    color: #4f46e5;
+    color: var(--color-primary);
   }
 }
 
@@ -457,4 +458,16 @@
     background: transparent;
     color: #475569;
   }
+}
+
+.fq-sla-chips { margin-top: 0.65rem; }
+
+[data-node-kind='TRIGGER'] { --node-accent: var(--color-info); }
+[data-node-kind='CONDITION_VALUE'] { --node-accent: var(--color-primary); }
+[data-node-kind='APPROVER'] { --node-accent: var(--color-success); }
+[data-node-kind='SLA_TIMER'] { --node-accent: var(--color-warning); }
+
+.fq-preview-node > .material-symbols-rounded,
+.fq-preview-node .fq-node-tag {
+  color: var(--node-accent, var(--color-text-muted));
 }

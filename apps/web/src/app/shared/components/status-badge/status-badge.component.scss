@@ -1,0 +1,18 @@
+[data-testid='status-badge'] {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-full);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+}
+
+.material-symbols-rounded { font-size: 1em; }
+.wrap { white-space: normal; overflow-wrap: anywhere; }
+.primary { background: var(--color-primary-subtle); color: var(--color-primary-dark); }
+.success { background: var(--color-success-bg); color: var(--color-success-text); }
+.warning { background: var(--color-warning-bg); color: var(--color-warning-text); }
+.danger { background: var(--color-danger-bg); color: var(--color-danger-text); }
+.info { background: var(--color-info-bg); color: var(--color-info-text); }
+.neutral { background: var(--color-surface-muted); color: var(--color-text-muted); }

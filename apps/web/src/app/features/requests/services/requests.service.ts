@@ -621,7 +621,9 @@ export class RequestsService {
     if (!this.http) {
       return of(request);
     }
-    const corpo = acao === 'aprovar' ? { versao: request.versao } : { versao: request.versao, motivo };
+    const corpo = acao === 'aprovar'
+      ? { versao: request.versao, ...(motivo?.trim() ? { observacao: motivo.trim() } : {}) }
+      : { versao: request.versao, motivo: motivo?.trim() };
     return this.http
       .post<SolicitacaoResponseDto>(`${this.apiBaseUrl}/solicitacoes/${encodeURIComponent(request.id)}/${acao}`, corpo)
       .pipe(
@@ -688,15 +690,13 @@ export class RequestsService {
       );
   }
 
-  /** US-07 — linha do tempo da trilha SHA-256 da solicitação. */
+  /** US-07 — linha do tempo da trilha de auditoria protegida da solicitação. */
   loadTrail(id: string): Observable<ApprovalStep[]> {
     if (!this.http) {
       const found = this.getRequestById(id);
       return of(found?.fluxoDestinado.etapas ?? []);
     }
-    return this.http
-      .get<EloAuditoriaDto[]>(`${this.apiBaseUrl}/solicitacoes/${encodeURIComponent(id)}/trilha`)
-      .pipe(map(etapasDaTrilha));
+    return this.loadRawTrail(id).pipe(map(etapasDaTrilha));
   }
 
   /** US-07 — elos brutos (com hashAtual/hashAnterior) para a tela de Auditoria. */

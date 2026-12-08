@@ -20,7 +20,9 @@
           data-testid="audit-trail-block"
           [class.is-active]="activeSeq() === node.sequencia"
           [class.is-pinned]="pinnedSeq() === node.sequencia"
-          [class.is-faded]="idx >= 6 && activeSeq() !== node.sequencia"
+          [class.is-stage-linked]="isHighlighted(node.sequencia)"
+          [class.is-stage-dimmed]="isDimmedByStage(node.sequencia)"
+          [class.is-faded]="idx >= 6 && activeSeq() !== node.sequencia && !isHighlighted(node.sequencia)"
           (mouseenter)="onRowEnter(node.sequencia)"
           (mouseleave)="onRowLeave(node.sequencia)"
         >
@@ -82,6 +84,10 @@
             </svg>
 
             <span class="graph-row-title">{{ node.title }}</span>
+            @if (stageLabelBySeq()[node.sequencia]; as stageLabel) {
+              <span class="graph-stage-pill" data-testid="trail-stage-pill">{{ stageLabel }}</span>
+            }
+            <code class="graph-row-hash">#{{ node.sequencia }} · {{ node.shortHash }}</code>
             <span class="graph-row-time">{{ node.relativeTime }}</span>
           </button>
 
@@ -94,6 +100,7 @@
               [attr.aria-label]="'Detalhes do elo ' + node.sequencia"
             >
               <div class="popover-header">
+                <!-- runtime: A cor do avatar vem do elo selecionado. -->
                 <span class="popover-avatar" [style.background]="node.color">
                   {{ node.authorInitials }}
                 </span>
@@ -115,7 +122,7 @@
                       type="button"
                       class="popover-icon-btn"
                       data-testid="btn-copy-hash"
-                      [title]="copiedHashSeq() === node.sequencia ? 'Hash copiado!' : 'Copiar hash SHA-256'"
+                      [title]="copiedHashSeq() === node.sequencia ? 'Hash copiado!' : 'Copiar hash'"
                       (click)="copyHash(node, $event)"
                     >
                       <span class="material-symbols-rounded">
@@ -127,7 +134,7 @@
                     type="button"
                     class="popover-arrow-btn"
                     data-testid="btn-toggle-tech"
-                    title="Ver hashes SHA-256 e metadados"
+                    title="Ver hashes e metadados"
                     (click)="toggleTechnicalDetails(node.sequencia, $event)"
                   >
                     <span class="material-symbols-rounded">

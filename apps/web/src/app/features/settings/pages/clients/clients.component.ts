@@ -1,5 +1,7 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { FilterBarComponent } from '../../../../shared/components/filter-bar/filter-bar.component';
+import { StatusBadgeComponent } from '../../../../shared/components/status-badge/status-badge.component';
 import {
   FormBuilder,
   FormsModule,
@@ -18,7 +20,7 @@ import { cnpjValidator, formatCnpj } from '../../validators/cnpj.validator';
 @Component({
   selector: 'app-clients-saas',
   standalone: true,
-  imports: [CommonModule, ReactiveFormsModule, FormsModule],
+  imports: [CommonModule, ReactiveFormsModule, FormsModule, FilterBarComponent, StatusBadgeComponent],
   templateUrl: './clients.component.html',
   styleUrl: './clients.component.scss',
 })

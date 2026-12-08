@@ -38,6 +38,7 @@
   display: flex;
   flex-direction: column;
   gap: 1.25rem;
+  min-width: 0;
 }
 
 .form-card {
@@ -68,8 +69,8 @@
       }
 
       &.icon-primary {
-        background: #ede9fe;
-        color: var(--color-primary, #644ef3);
+        background: var(--color-primary-subtle);
+        color: var(--color-primary);
       }
 
       &.icon-warning {
@@ -134,7 +135,7 @@
 
     .hint-icon {
       font-size: 14px;
-      color: var(--color-primary, #644ef3);
+      color: var(--color-primary);
     }
   }
 
@@ -167,7 +168,7 @@
   transition: all 0.15s ease;
 
   &:focus {
-    border-color: var(--color-primary, #644ef3);
+    border-color: var(--color-primary);
     box-shadow: 0 0 0 3px rgba(100, 78, 243, 0.12);
   }
 
@@ -191,7 +192,7 @@
   gap: 0.35rem;
   margin-top: 0.45rem;
   font-size: 0.76rem;
-  color: #6366f1;
+  color: var(--color-primary);
   font-weight: 500;
 
   .lock-icon {
@@ -263,23 +264,23 @@
     }
 
     .p-desc {
-      font-size: 0.65rem;
+      font-size: var(--text-2xs);
       color: var(--color-text-muted, #64748b);
       white-space: nowrap;
     }
 
     &:hover {
-      border-color: var(--color-primary-light, #bdb4fc);
+      border-color: var(--color-primary-light);
       background: #fbfbfe;
     }
 
     &.active {
-      border-color: var(--color-primary, #644ef3);
-      background: #ede9fe;
-      box-shadow: 0 0 0 1px var(--color-primary, #644ef3);
+      border-color: var(--color-primary);
+      background: var(--color-primary-subtle);
+      box-shadow: 0 0 0 1px var(--color-primary);
 
       .p-title {
-        color: var(--color-primary, #644ef3);
+        color: var(--color-primary);
       }
     }
   }
@@ -312,7 +313,7 @@
 
     .dropzone-icon {
       font-size: 24px;
-      color: var(--color-primary, #644ef3);
+      color: var(--color-primary);
     }
   }
 
@@ -333,7 +334,7 @@
   }
 
   &:hover, &:focus {
-    border-color: var(--color-primary, #644ef3);
+    border-color: var(--color-primary);
     background: #f5f3ff;
   }
 }
@@ -379,7 +380,7 @@
         }
 
         .file-size {
-          font-size: 0.675rem;
+          font-size: var(--text-2xs);
           color: var(--color-text-muted, #64748b);
         }
       }
@@ -471,7 +472,7 @@
       align-items: center;
       gap: 0.35rem;
       border: none;
-      background: var(--color-primary, #644ef3);
+      background: var(--color-primary);
       color: #ffffff;
       padding: 0.55rem 1.25rem;
       border-radius: 8px;
@@ -484,7 +485,7 @@
       .material-symbols-rounded { font-size: 18px; }
 
       &:hover:not(:disabled) {
-        background: #533cd9;
+        background: var(--color-primary-hover);
         transform: translateY(-1px);
         box-shadow: 0 4px 12px rgba(100, 78, 243, 0.35);
       }
@@ -504,6 +505,7 @@
   display: flex;
   flex-direction: column;
   gap: 1.25rem;
+  min-width: 0;
 }
 
 .sidebar-card {
@@ -523,7 +525,7 @@
 
     .material-symbols-rounded {
       font-size: 18px;
-      color: var(--color-primary, #644ef3);
+      color: var(--color-primary);
     }
 
     h3 {
@@ -535,61 +537,63 @@
     }
 
     .workflow-steps-count {
-      font-size: 0.675rem;
+      font-size: var(--text-2xs);
       font-weight: 700;
-      color: var(--color-primary, #644ef3);
-      background: #ede9fe;
+      color: var(--color-primary);
+      background: var(--color-primary-subtle);
       padding: 0.15rem 0.5rem;
       border-radius: var(--radius-full, 999px);
     }
   }
 }
 
-/* Card de Valor */
-.value-card {
-  .money-input-wrapper {
-    display: flex;
-    align-items: center;
-    border: 2px solid var(--color-border, #cbd5e1);
-    border-radius: var(--radius-md, 8px);
-    background: #ffffff;
-    overflow: hidden;
-    transition: all 0.15s ease;
+/* Card / Campo de Valor */
+.money-input-wrapper {
+  display: flex;
+  align-items: center;
+  border: 2px solid var(--color-border, #cbd5e1);
+  border-radius: var(--radius-md, 8px);
+  background: #ffffff;
+  overflow: hidden;
+  transition: all 0.15s ease;
 
-    .money-prefix {
-      padding: 0.6rem 0.75rem;
-      font-weight: 700;
-      font-size: 0.875rem;
-      color: #64748b;
-      background: #f1f5f9;
-      border-right: 1px solid #cbd5e1;
-    }
+  .money-prefix {
+    padding: 0.6rem 0.75rem;
+    font-weight: 700;
+    font-size: 0.875rem;
+    color: #64748b;
+    background: #f1f5f9;
+    border-right: 1px solid #cbd5e1;
+  }
 
-    .money-input {
-      flex: 1;
-      border: none;
-      outline: none;
-      padding: 0.6rem 0.75rem;
-      font-size: 1.05rem;
-      font-weight: 700;
-      color: var(--color-text-main, #0f172a);
-      font-family: inherit;
+  .money-input {
+    flex: 1;
+    border: none;
+    outline: none;
+    padding: 0.6rem 0.75rem;
+    font-size: 1.05rem;
+    font-weight: 700;
+    color: var(--color-text-main, #0f172a);
+    font-family: inherit;
+    min-width: 0;
 
-      &::placeholder {
-        color: #94a3b8;
-        font-weight: 400;
-      }
-    }
-
-    &:focus-within {
-      border-color: var(--color-primary, #644ef3);
-      box-shadow: 0 0 0 3px rgba(100, 78, 243, 0.15);
-    }
-
-    &.has-error {
-      border-color: #ef4444;
+    &::placeholder {
+      color: #94a3b8;
+      font-weight: 400;
     }
   }
+
+  &:focus-within {
+    border-color: var(--color-primary);
+    box-shadow: 0 0 0 3px rgba(100, 78, 243, 0.15);
+  }
+
+  &.has-error {
+    border-color: #ef4444;
+  }
+}
+
+.value-card {
 
   .value-highlight-display {
     margin-top: 0.85rem;
@@ -602,7 +606,7 @@
     gap: 0.15rem;
 
     .display-label {
-      font-size: 0.675rem;
+      font-size: var(--text-2xs);
       color: var(--color-text-muted, #64748b);
       text-transform: uppercase;
       font-weight: 600;
@@ -612,7 +616,7 @@
     .display-amount {
       font-size: 1.35rem;
       font-weight: 800;
-      color: var(--color-primary, #644ef3);
+      color: var(--color-primary);
       letter-spacing: -0.02em;
     }
   }
@@ -631,9 +635,9 @@
     gap: 0.15rem;
 
     .workflow-tag {
-      font-size: 0.65rem;
+      font-size: var(--text-2xs);
       font-weight: 700;
-      color: var(--color-primary, #644ef3);
+      color: var(--color-primary);
       text-transform: uppercase;
     }
 
@@ -665,7 +669,7 @@
     }
 
     .category-chip {
-      --chip-color: var(--color-primary, #644ef3);
+      --chip-color: var(--color-primary);
       color: var(--chip-color);
       background: color-mix(in srgb, var(--chip-color) 12%, #fff);
       border: 1px solid color-mix(in srgb, var(--chip-color) 35%, #fff);
@@ -734,8 +738,8 @@
         height: 26px;
         border-radius: 50%;
         background: #ffffff;
-        border: 2px solid var(--color-primary, #644ef3);
-        color: var(--color-primary, #644ef3);
+        border: 2px solid var(--color-primary);
+        color: var(--color-primary);
         display: inline-flex;
         align-items: center;
         justify-content: center;
@@ -749,7 +753,7 @@
       }
 
       &.is-first .step-badge {
-        background: var(--color-primary, #644ef3);
+        background: var(--color-primary);
         color: #ffffff;
       }
 
@@ -765,13 +769,13 @@
         }
 
         .step-role {
-          font-size: 0.675rem;
-          color: var(--color-primary, #644ef3);
+          font-size: var(--text-2xs);
+          color: var(--color-primary);
           font-weight: 600;
         }
 
         .step-responsavel {
-          font-size: 0.675rem;
+          font-size: var(--text-2xs);
           color: var(--color-text-muted, #64748b);
         }
       }
@@ -809,7 +813,7 @@
 
         p {
           margin: 0.15rem 0 0;
-          font-size: 0.675rem;
+          font-size: var(--text-2xs);
           color: var(--color-text-muted, #64748b);
           line-height: 1.35;
         }

@@ -14,6 +14,7 @@ import {
 } from '../../../../shared/components/page-header/page-header.component';
 import { NodeType, RuleTemplateItem } from '../../limits.models';
 import { LimitsService } from '../../services/limits.service';
+import { AlertComponent } from '../../../../shared/components/alert/alert.component';
 
 export type ReusableRuleKind = 'CONDITION_VALUE' | 'APPROVER' | 'SLA_TIMER';
 export type CatalogFilterType = 'ALL' | ReusableRuleKind;
@@ -21,7 +22,7 @@ export type CatalogFilterType = 'ALL' | ReusableRuleKind;
 @Component({
   selector: 'app-rules-catalog',
   standalone: true,
-  imports: [CommonModule, FormsModule, PageHeaderComponent],
+  imports: [CommonModule, FormsModule, PageHeaderComponent, AlertComponent],
   templateUrl: './rules-catalog.component.html',
   styleUrl: './rules-catalog.component.scss',
 })
@@ -49,6 +50,11 @@ export class RulesCatalogComponent {
   readonly formError = signal<string | null>(null);
 
   readonly allRules = this.limitsService.ruleTemplatesState;
+  readonly modeloSelecionado = signal<string | null>(null);
+  readonly modelosProntos = computed(() => this.allRules().filter(
+    (regra) => regra.category !== 'CUSTOM' &&
+      (regra.type === 'CONDITION_VALUE' || regra.type === 'APPROVER' || regra.type === 'SLA_TIMER'),
+  ));
 
   readonly filteredRules = computed(() => {
     const q = this.searchQuery().trim().toLowerCase();
@@ -141,6 +147,18 @@ export class RulesCatalogComponent {
     return this.limitsService.countFlowsUsingRule(rule.title, rule.id);
   }
 
+  usarModelo(modelo: RuleTemplateItem): void {
+    const tipo = modelo.type;
+    if (tipo !== 'CONDITION_VALUE' && tipo !== 'APPROVER' && tipo !== 'SLA_TIMER') return;
+    this.openCreateModal(tipo);
+    this.modeloSelecionado.set(modelo.title);
+    this.formDescription.set(modelo.description);
+    this.formValueMax.set(modelo.defaultConfig.valueMax ?? 25000);
+    this.formApproverRole.set(modelo.defaultConfig.approverRole ?? 'DIRETOR');
+    this.formQuorum.set(modelo.defaultConfig.quorum === 'DUPLO' ? 'DUPLO' : 'UNICO');
+    this.formSlaHours.set(modelo.defaultConfig.slaHours ?? 24);
+  }
+
   openCreateModal(kind: ReusableRuleKind = 'CONDITION_VALUE'): void {
     this.editingOriginalTitle.set(null);
     this.formKind.set(kind);
@@ -172,6 +190,7 @@ export class RulesCatalogComponent {
   }
 
   closeModal(): void {
+    this.modeloSelecionado.set(null);
     this.isModalOpen.set(false);
     this.formError.set(null);
   }
@@ -252,15 +271,49 @@ export class RulesCatalogComponent {
 
     const original = this.editingOriginalTitle();
     if (original) {
-      this.limitsService.updateRuleTemplate(original, template);
+      const { updatedFlowsCount } = this.limitsService.updateRuleTemplate(original, template);
+      const msg =
+        updatedFlowsCount > 0
+          ? `Regra "${template.title}" atualizada e propagada automaticamente para ${updatedFlowsCount} fluxo(s).`
+          : `Regra "${template.title}" atualizada no catálogo.`;
+      this.saveFeedbackMessage.set(msg);
+      setTimeout(() => {
+        if (this.saveFeedbackMessage() === msg) {
+          this.saveFeedbackMessage.set(null);
+        }
+      }, 4500);
     } else {
       this.limitsService.addRuleTemplate(template);
     }
     this.closeModal();
   }
 
+  readonly deleteWarningMessage = signal<string | null>(null);
+  readonly saveFeedbackMessage = signal<string | null>(null);
+
+  flowsUsing(rule: RuleTemplateItem): Array<{ id: string; title: string; status: string }> {
+    return this.limitsService.getFlowsUsingRule(rule.title, rule.id);
+  }
+
+  openFlowInEditor(flowId: string): void {
+    this.router.navigate(['/alcadas/editor', flowId]);
+  }
+
   deleteRule(rule: RuleTemplateItem): void {
     if (rule.category !== 'CUSTOM') return;
+    const emUso = this.flowsUsingCount(rule);
+    if (emUso > 0) {
+      this.deleteWarningMessage.set(
+        `Não é possível excluir "${rule.title}": em uso em ${emUso} fluxo(s). Remova o vínculo nos fluxos antes de excluir.`,
+      );
+      setTimeout(() => {
+        if (this.deleteWarningMessage()?.includes(rule.title)) {
+          this.deleteWarningMessage.set(null);
+        }
+      }, 4500);
+      return;
+    }
+    this.deleteWarningMessage.set(null);
     this.limitsService.deleteRuleTemplate(rule.title);
   }
 }

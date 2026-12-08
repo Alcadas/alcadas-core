@@ -104,6 +104,8 @@ export class CommandPaletteComponent {
         icon: 'account_tree',
         route: '/alcadas/minhas-alcadas',
         keywords: 'fluxo alcada criar categoria regra teto',
+        shortcut: 'Alt+L',
+        altKey: 'l',
       });
     }
 
@@ -119,10 +121,10 @@ export class CommandPaletteComponent {
       { id: 'nav-dashboard', label: 'Dashboard', icon: 'dashboard', route: '/dashboard', keywords: 'inicio painel kpi resumo', shortcut: 'Alt+D', altKey: 'd' },
       { id: 'nav-solicitacoes', label: 'Solicitações', icon: 'receipt_long', route: '/solicitacoes', keywords: 'pedidos minhas compras', shortcut: 'Alt+S', altKey: 's' },
       { id: 'nav-aprovacoes', label: 'Aprovações', icon: 'task_alt', route: '/aprovacoes', keywords: 'aprovar assinar deliberar', shortcut: 'Alt+A', altKey: 'a' },
-      { id: 'nav-fluxos', label: 'Meus Fluxos', icon: 'account_tree', route: '/alcadas/minhas-alcadas', keywords: 'alcadas esteiras fluxos', shortcut: 'Alt+F', altKey: 'f' },
+      { id: 'nav-fluxos', label: 'Fluxos & Auditoria', icon: 'account_tree', route: '/alcadas/minhas-alcadas', keywords: 'alcadas esteiras fluxos auditoria', shortcut: 'Alt+F', altKey: 'f' },
       { id: 'nav-regras', label: 'Regras Reutilizáveis', icon: 'rule', route: '/alcadas/regras', keywords: 'catalogo regras teto sla quorum', shortcut: 'Alt+R', altKey: 'r' },
       { id: 'nav-riscos', label: 'Motor de Riscos', icon: 'security', route: '/riscos', keywords: 'fracionamento duplicidade fraude', shortcut: 'Alt+M', altKey: 'm' },
-      { id: 'nav-auditoria', label: 'Auditoria (SHA-256)', icon: 'fact_check', route: '/auditoria', keywords: 'trilha hash integridade exportar', shortcut: 'Alt+H', altKey: 'h' },
+      { id: 'nav-auditoria', label: 'Auditoria Geral', icon: 'fact_check', route: '/auditoria', keywords: 'trilha hash integridade exportar', shortcut: 'Alt+H', altKey: 'h' },
       { id: 'nav-delegacoes', label: 'Delegações', icon: 'supervisor_account', route: '/delegacoes', keywords: 'substituto ferias delegar aprovacao', shortcut: 'Alt+G', altKey: 'g' },
       { id: 'nav-organizacao', label: 'Organização & Membros', icon: 'corporate_fare', route: '/configuracoes/organizacao', keywords: 'empresa departamentos centros custo membros', shortcut: 'Alt+O', altKey: 'o' },
       { id: 'nav-config', label: 'Perfil & Segurança', icon: 'settings', route: '/configuracoes/perfil', keywords: 'perfil senha conta seguranca', shortcut: 'Alt+U', altKey: 'u' },
@@ -196,6 +198,11 @@ export class CommandPaletteComponent {
         return;
       }
       const key = event.key.toLowerCase();
+      if (key === '/') {
+        event.preventDefault();
+        this.palette.toggle();
+        return;
+      }
       const match = this.allItems().find((i) => i.altKey === key);
       if (match) {
         event.preventDefault();

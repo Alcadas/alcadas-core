@@ -71,7 +71,7 @@ async function criarSolicitacao(
 async function abrirDetalhes(page: Page, marcador: string, id: string) {
   await page.goto('/solicitacoes');
   await expect(page.getByText('Carregando…')).toHaveCount(0);
-  await page.locator('tr.request-table-row', { hasText: marcador }).click();
+  await page.getByTestId('table-row').filter({ hasText: marcador }).click();
   const modal = page.getByRole('dialog', { name: new RegExp(id, 'i') });
   await expect(modal).toBeVisible();
   return modal;
@@ -179,6 +179,14 @@ test.describe('#180 — Pedido devolvido para ajuste (US-11)', () => {
     expect(estados[0]).toBe('Enviado');
     expect(estados[1]).toBe('Aguardando ajuste');
     expect(estados.slice(2).every((e) => e === 'Pendente')).toBe(true);
+
+    // Stepper da refatoração (CA-14.1): o estado também vem em data-estado, para o estilo e o teste.
+    const dataEstado = await progresso
+      .getByTestId('progresso-etapa')
+      .evaluateAll((els) => els.map((el) => el.getAttribute('data-estado')));
+    expect(dataEstado[0]).toBe('concluida');
+    expect(dataEstado[1]).toBe('ajuste');
+    expect(dataEstado.slice(2).every((e) => e === 'pendente')).toBe(true);
 
     const atual = progresso.locator('[aria-current="step"]');
     await expect(atual).toHaveCount(1);

@@ -76,7 +76,7 @@ test.describe('#202 — Pedir novamente', () => {
     await entrar(page);
     await page.goto('/solicitacoes');
     await expect(page.getByText('Carregando…')).toHaveCount(0);
-    await page.locator('tr.request-table-row', { hasText: `${marcador} — Reposição` }).click();
+    await page.getByTestId('table-row').filter({ hasText: `${marcador} — Reposição` }).click();
     const detalhe = page.getByRole('dialog', { name: new RegExp(origem.id, 'i') });
     await detalhe.getByTestId('btn-pedir-novamente').click();
 

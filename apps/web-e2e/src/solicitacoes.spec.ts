@@ -65,7 +65,7 @@ test.describe('US-02 — Criar solicitação (tela)', () => {
 
     await modal.getByRole('button', { name: 'Submeter para Aprovação' }).click();
 
-    const linha = page.locator('tr.request-table-row', { hasText: codigo });
+    const linha = page.getByTestId('table-row').filter({ hasText: codigo });
     await expect(linha).toBeVisible({ timeout: 1_500 });
     // A tela exibe o status PENDENTE da API como "Em análise" (requests.mapper.ts).
     await expect(linha).toContainText('Em análise');

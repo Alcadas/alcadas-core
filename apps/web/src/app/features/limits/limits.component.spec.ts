@@ -1,9 +1,38 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ActivatedRoute, Router, provideRouter } from '@angular/router';
+import { throwError } from 'rxjs';
 import { LimitsComponent } from './limits.component';
 import { LimitsService } from './services/limits.service';
 
 describe('LimitsComponent', () => {
+
+  it('CA-49.3: apresenta a mensagem de falha com a ação Tentar novamente', async () => {
+    limitsService.loadError.set('Falha simulada de carregamento.');
+    await fixture.whenStable();
+
+    const element: HTMLElement = fixture.nativeElement;
+    const retry = element.querySelector('button.tentar-novamente');
+    expect(retry?.closest('[role="alert"]')?.textContent).toContain('Falha simulada de carregamento.');
+    expect(retry?.textContent?.trim()).toBe('Tentar novamente');
+  });
+
+  it('CA-49.4: solicita nova carga ao clicar em Tentar novamente', async () => {
+    const recarregar = jest.spyOn(limitsService, 'loadFromBackend')
+      .mockImplementation(() => limitsService.loadError.set(null));
+    try {
+      limitsService.loadError.set('Falha simulada de carregamento.');
+      await fixture.whenStable();
+
+      const element: HTMLElement = fixture.nativeElement;
+      element.querySelector<HTMLButtonElement>('button.tentar-novamente')?.click();
+      await fixture.whenStable();
+
+      expect(recarregar).toHaveBeenCalledTimes(1);
+      expect(element.querySelector('button.tentar-novamente')).toBeNull();
+    } finally {
+      recarregar.mockRestore();
+    }
+  });
   let component: LimitsComponent;
   let fixture: ComponentFixture<LimitsComponent>;
   let limitsService: LimitsService;
@@ -64,16 +93,23 @@ describe('LimitsComponent', () => {
     expect(component.flowDepartment()).toBe('Operações & Logística');
   });
 
-  it('inicia no Modo Fluxograma (advanced) e alterna para Formulário (simple) com simulador ao vivo', () => {
-    const el: HTMLElement = fixture.nativeElement;
-    expect(component.editorMode()).toBe('advanced');
-    component.isLibraryExpanded.set(true);
-    fixture.detectChanges();
+  it('CA-48.4: abre no modo Simples quando não há preferência salva', async () => {
+    await fixture.whenStable();
 
-    expect(el.querySelector('[data-testid="rules-only-library"]')).not.toBeNull();
-    expect(el.querySelector('[data-testid="flow-vertical-column"]')).not.toBeNull();
-    expect(el.textContent).not.toContain('Modelos Prontos');
-    expect(component.filteredTemplates().length).toBeGreaterThan(0);
+    const el: HTMLElement = fixture.nativeElement;
+    expect(component.editorMode()).toBe('simple');
+    expect(el.querySelector('[data-testid="flow-simple-editor"]')).not.toBeNull();
+  });
+
+  it('exibe Fluxo & Auditoria estático ao selecionar o modo Avançado e permite voltar ao simulador', async () => {
+    const el: HTMLElement = fixture.nativeElement;
+    component.switchEditorMode('advanced');
+    await fixture.whenStable();
+
+    expect(el.querySelector('[data-testid="flow-actions-audit-view"]')).not.toBeNull();
+    expect(el.querySelector('[data-testid="workflow-actions-pipeline"]')).not.toBeNull();
+    expect(el.querySelector('[data-testid="rules-only-library"]')).toBeNull();
+    expect(el.querySelector('.btn-insert-rule')).toBeNull();
 
     // Alterna para Formulário (simple) e verifica simulador ao vivo
     component.switchEditorMode('simple');
@@ -107,14 +143,14 @@ describe('LimitsComponent', () => {
 
     expect(component.activeConflict()?.id).toBe('ALC-CONFLICT');
 
-    const saveSpy = jest.spyOn(limitsService, 'saveWorkflow');
+    const saveSpy = jest.spyOn(limitsService, 'saveWorkflowWithFeedback');
     component.saveWorkflow();
     expect(saveSpy).not.toHaveBeenCalled();
     expect(component.saveErrorMessage()).toContain('Outro Fluxo Ativo');
   });
 
   it('deve salvar o workflow na API/Firestore via LimitsService', () => {
-    const saveSpy = jest.spyOn(limitsService, 'saveWorkflow');
+    const saveSpy = jest.spyOn(limitsService, 'saveWorkflowWithFeedback');
     component.currentRuleTitle.set('Workflow Editado');
     component.saveWorkflow();
 
@@ -173,6 +209,9 @@ describe('LimitsComponent', () => {
 
   describe('Editor sem "Unidade" e lembrando o modo (#196)', () => {
     it('CA-01.1: não mostra o campo "Unidade" e lista todos os departamentos do tenant', () => {
+      component.switchEditorMode('simple');
+      fixture.detectChanges();
+
       const el: HTMLElement = fixture.nativeElement;
       expect(el.querySelector('#flowCompSelect')).toBeNull();
       const rotulos = Array.from(el.querySelectorAll('.meta-field-label')).map((l) =>
@@ -189,7 +228,7 @@ describe('LimitsComponent', () => {
     });
 
     it('CA-01.1: salva o fluxo valendo para todas as unidades', () => {
-      const saveSpy = jest.spyOn(limitsService, 'saveWorkflow');
+      const saveSpy = jest.spyOn(limitsService, 'saveWorkflowWithFeedback');
 
       component.saveWorkflow();
 
@@ -197,6 +236,98 @@ describe('LimitsComponent', () => {
         'ALC-TEST',
         expect.objectContaining({ company: 'Todas as Unidades (Global)' }),
       );
+    });
+
+    it('sincroniza o nó TRIGGER ao mudar a categoria do fluxo e persiste o novo ID', () => {
+      component.onCategoryChange('MATERIAL_ESCRITORIO');
+
+      expect(component.flowCategory()).toBe('MATERIAL_ESCRITORIO');
+      const trigger = component.workflowNodes().find((n) => n.type === 'TRIGGER');
+      expect(trigger?.config.category).toBe('MATERIAL_ESCRITORIO');
+      expect(trigger?.subtitle).toContain('Material de Escritório');
+
+      component.saveWorkflow();
+
+      const saved = limitsService.getRuleById('ALC-TEST');
+      expect(saved?.category).toBe('MATERIAL_ESCRITORIO');
+      expect(saved?.nodes?.find((n) => n.type === 'TRIGGER')?.config.category).toBe(
+        'MATERIAL_ESCRITORIO',
+      );
+    });
+
+    it('exibe saveErrorMessage no DOM e não exibe sucesso falso quando o servidor rejeita o PUT', () => {
+      jest
+        .spyOn(limitsService, 'saveWorkflowWithFeedback')
+        .mockReturnValue(throwError(() => new Error('Categoria inválida no catálogo.')));
+
+      component.saveWorkflow();
+      fixture.detectChanges();
+
+      expect(component.isSaving()).toBe(false);
+      expect(component.saveSuccessMessage()).toBeNull();
+      expect(component.saveErrorMessage()).toBe('Categoria inválida no catálogo.');
+
+      const toastErro = fixture.nativeElement.querySelector('[data-testid="save-error-toast"]');
+      expect(toastErro).not.toBeNull();
+      expect(toastErro.textContent).toContain('Categoria inválida no catálogo.');
+    });
+
+    it('propaga automaticamente mudança externa de categoria no LimitsService para a tela do fluxo', () => {
+      limitsService.updateRule('ALC-TEST', {
+        category: 'SERVICOS_TERCEIROS',
+        nodes: [
+          {
+            id: 'n-trig',
+            type: 'TRIGGER',
+            title: 'Nova Solicitação de Equipamentos',
+            subtitle: 'Categoria Equipamentos · Operações & Logística',
+            tag: 'Origem',
+            tagColor: '#3B82F6',
+            icon: 'bolt',
+            config: { category: 'EQUIPAMENTOS' },
+          },
+        ],
+      });
+      fixture.detectChanges();
+
+      expect(component.flowCategory()).toBe('SERVICOS_TERCEIROS');
+      const trigger = component.workflowNodes().find((n) => n.type === 'TRIGGER');
+      expect(trigger?.config.category).toBe('SERVICOS_TERCEIROS');
+      expect(trigger?.title).toBe('Nova Solicitação de Serviços de Terceiros');
+      expect(trigger?.subtitle).toContain('Serviços de Terceiros');
+    });
+
+    it('grava regraCatalogoId ao adicionar regra personalizada, preserva no Modo Simples e permite desvincular', () => {
+      component.addNode({
+        id: 'REG-TI-FAIXAS',
+        type: 'CONDITION_VALUE',
+        title: 'Teto TI Personalizado',
+        description: 'Regra vinculada ao catálogo',
+        icon: 'payments',
+        badge: 'Até R$ 40.000',
+        badgeColor: '#644EF3',
+        category: 'CUSTOM',
+        defaultConfig: { operator: '<=', valueMin: 0, valueMax: 40000, currency: 'BRL' },
+      });
+
+      expect(component.selectedNode()?.config.regraCatalogoId).toBe('REG-TI-FAIXAS');
+
+      // Editar faixa no Modo Simples preserva o vínculo regraCatalogoId
+      component.updateSimpleFaixa(0, { valorMaximo: 25000 });
+      expect(
+        component.workflowNodes().some((n) => n.config?.regraCatalogoId === 'REG-TI-FAIXAS'),
+      ).toBe(true);
+
+      // Seleciona o nó vinculado e desvincula
+      const vinculado = component
+        .workflowNodes()
+        .find((n) => n.config?.regraCatalogoId === 'REG-TI-FAIXAS');
+      expect(vinculado).toBeDefined();
+      if (vinculado) {
+        component.selectNode(vinculado.id);
+        component.unlinkSelectedNodeFromCatalog();
+        expect(component.selectedNode()?.config.regraCatalogoId).toBeUndefined();
+      }
     });
 
     it('CA-01.1: depois de escolher "Avançado", o editor reabre no "Avançado"', () => {

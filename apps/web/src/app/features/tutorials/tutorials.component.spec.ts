@@ -1,15 +1,29 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { registerLocaleData } from '@angular/common';
+import localePt from '@angular/common/locales/pt';
+import { LOCALE_ID } from '@angular/core';
 import { provideRouter } from '@angular/router';
 import { TutorialsComponent } from './tutorials.component';
 
 describe('TutorialsComponent', () => {
+
+  it('CA-46.4: formata o valor do simulador em reais sem centavos', async () => {
+    component.selectTab('alcadas');
+    component.simValue.set(1234);
+    await fixture.whenStable();
+
+    const element: HTMLElement = fixture.nativeElement;
+    expect(element.querySelector('.sim-val-display')?.textContent?.replace(/\s+/g, ' ').trim())
+      .toBe('R$ 1.234');
+  });
   let component: TutorialsComponent;
   let fixture: ComponentFixture<TutorialsComponent>;
 
   beforeEach(async () => {
+    registerLocaleData(localePt, 'pt-BR');
     await TestBed.configureTestingModule({
       imports: [TutorialsComponent],
-      providers: [provideRouter([])],
+      providers: [provideRouter([]), { provide: LOCALE_ID, useValue: 'pt-BR' }],
     }).compileComponents();
 
     fixture = TestBed.createComponent(TutorialsComponent);
@@ -53,9 +67,9 @@ describe('TutorialsComponent', () => {
   });
 
   it('deve filtrar faqs conforme termo de busca', () => {
-    component.searchQuery.set('criptográfica');
+    component.searchQuery.set('auditoria protegida');
     const filtered = component.filteredFaqs();
     expect(filtered.length).toBeGreaterThan(0);
-    expect(filtered[0].question.toLowerCase()).toContain('criptográfica');
+    expect(filtered[0].question.toLowerCase()).toContain('auditoria protegida');
   });
 });

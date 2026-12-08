@@ -28,6 +28,11 @@ test.describe('#178 — Telas em 360 px (CA-26.2)', () => {
     await expect(page.getByText('Carregando…')).toHaveCount(0);
     await expect(page.locator('aside.sidebar')).toHaveClass(/collapsed/);
     expect(await semRolagemHorizontal(page)).toBe(true);
+
+    // A barra de filtros padrão (refatoração, CA-13.3) também cabe em 360 px.
+    const filtros = page.getByTestId('filter-bar').first();
+    await expect(filtros).toBeVisible();
+    await expect.poll(() => filtros.evaluate((el) => el.getBoundingClientRect().right)).toBeLessThanOrEqual(360);
   });
 
   test('o modal de nova solicitação ocupa a tela e nenhum campo passa da borda direita', async ({ page }) => {

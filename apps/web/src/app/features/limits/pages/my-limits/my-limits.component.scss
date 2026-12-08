@@ -48,7 +48,7 @@ $bg-card: #ffffff;
       }
 
       .active-count-badge {
-        font-size: 0.65rem;
+        font-size: var(--text-2xs);
         font-weight: 700;
         color: $primary;
         background: rgba($primary, 0.08);
@@ -295,7 +295,7 @@ $bg-card: #ffffff;
         display: inline-flex;
         align-items: center;
         gap: 0.3rem;
-        font-size: 0.65rem;
+        font-size: var(--text-2xs);
         font-weight: 600;
         padding: 0.12rem 0.45rem;
         border-radius: 999px;
@@ -329,7 +329,7 @@ $bg-card: #ffffff;
         display: inline-flex;
         align-items: center;
         gap: 0.25rem;
-        font-size: 0.65rem;
+        font-size: var(--text-2xs);
         font-weight: 500;
         color: #475569;
         background: #f1f5f9;
@@ -877,7 +877,7 @@ $bg-card: #ffffff;
           margin-top: 0.25rem;
 
           .tier-chip {
-            font-size: 0.65rem;
+            font-size: var(--text-2xs);
             color: #334155;
             background: #f1f5f9;
             border-radius: 5px;
@@ -1528,9 +1528,9 @@ $bg-card: #ffffff;
   }
 
   &.is-active {
-    background: #eef2ff;
-    border-color: #c7d2fe;
-    color: #4338ca;
+    background: var(--color-primary-subtle);
+    border-color: var(--color-primary-light);
+    color: var(--color-primary-dark);
   }
 
   &.is-warning {
@@ -1570,4 +1570,39 @@ $bg-card: #ffffff;
     border-color: #94a3b8;
     color: #0f172a;
   }
+}
+
+.tier2-actions-group {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.module-switch {
+  display: inline-flex;
+  background: #f1f5f9;
+  padding: 3px;
+  border-radius: 10px;
+  border: 1px solid #e2e8f0;
+}
+
+.module-tab {
+  border: none;
+  border-radius: 7px;
+  padding: 0.32rem 0.75rem;
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.module-tab { background: transparent; color: var(--color-text-muted); }
+.module-tab.active { background: var(--color-primary); color: white; }
+.toolbar-actions-group { display: flex; gap: 0.65rem; align-items: center; flex-wrap: wrap; }
+
+.toolbar-section > app-filter-bar { flex: 1 1 16rem; min-width: 0; }
+.search-wrapper, .search-input { min-width: 0; }
+
+@media (max-width: 520px) {
+  .toolbar-section, .tier2-actions-group, .module-switch { flex-wrap: wrap; }
+  .toolbar-section > app-filter-bar { flex-basis: 100%; }
 }

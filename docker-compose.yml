@@ -58,7 +58,7 @@ services:
       - /app/.nx
     ports:
       - "3000:3000"
-    command: npx nx serve api --host 0.0.0.0
+    command: npx nx serve api
     environment:
       - NODE_ENV=development
       - FIREBASE_AUTH_EMULATOR_HOST=firebase:9099

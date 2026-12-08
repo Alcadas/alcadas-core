@@ -210,7 +210,7 @@
     <div class="features-grid">
       @for (feat of features; track feat.title) {
         <article class="feature-card">
-          <div class="feat-icon-box" [style.background-color]="feat.accent + '18'" [style.color]="feat.accent">
+          <div class="feat-icon-box" [attr.data-accent]="feat.accent">
             <span class="material-symbols-rounded">{{ feat.icon }}</span>
           </div>
           <h3 class="feat-title">{{ feat.title }}</h3>
@@ -296,6 +296,8 @@
         <button type="button" class="footer-link" (click)="scrollToSection('funcionalidades')">Funcionalidades</button>
         <button type="button" class="footer-link" (click)="scrollToSection('faq')">Dúvidas (SAC)</button>
         <button type="button" class="footer-link" (click)="scrollToSection('sobre-projeto')">Sobre o Projeto</button>
+        <a class="footer-link" data-testid="footer-link-documentacao" [href]="urlDocumentacao"
+          target="_blank" rel="noopener noreferrer">Documentação</a>
       </div>
 
       <div class="footer-col">

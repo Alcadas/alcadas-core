@@ -19,6 +19,14 @@ describe('RightDrawerComponent', () => {
     expect(component).toBeTruthy();
   });
 
+  it('usa o rótulo acessível informado no diálogo', () => {
+    fixture.componentRef.setInput('ariaLabel', 'Detalhes do pedido');
+    fixture.componentRef.setInput('isOpen', true);
+    fixture.detectChanges();
+    const element: HTMLElement = fixture.nativeElement;
+    expect(element.querySelector('[data-testid="drawer"]')?.getAttribute('aria-label')).toBe('Detalhes do pedido');
+  });
+
   it('should not be open by default', () => {
     expect(component.isOpen()).toBe(false);
   });

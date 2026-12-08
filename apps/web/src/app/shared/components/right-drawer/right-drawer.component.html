@@ -15,13 +15,13 @@
   ></button>
 
   <!-- Sliding panel -->
-  <aside
-    class="drawer-panel"
+  <!-- runtime: A largura é configurada por quem abre o painel. -->
+  <aside class="drawer-panel" data-testid="drawer"
     [class.is-open]="isOpen()"
     [style.width]="width()"
     role="dialog"
     aria-modal="true"
-    [attr.aria-label]="title()"
+    [attr.aria-label]="ariaLabel() || title()" [attr.inert]="isOpen() ? null : ''"
   >
     <!-- Header -->
     <header class="drawer-header">
@@ -33,11 +33,9 @@
         }
         <div class="header-text-group">
           <div class="header-title-row">
-            <h2 class="drawer-title">{{ title() }}</h2>
-            @if (badge()) {
-              <span class="drawer-badge badge-{{ badge()?.variant || 'primary' }}">
-                {{ badge()?.text }}
-              </span>
+            <h2 #drawerTitle tabindex="-1" data-testid="drawer-title" class="drawer-title">{{ title() }}</h2>
+            @if (badge(); as status) {
+              <app-status-badge [label]="status.text" [variant]="status.variant ?? 'primary'" />
             }
           </div>
           @if (subtitle()) {
@@ -52,7 +50,7 @@
         @if (showClose()) {
           <button
             type="button"
-            class="drawer-close-btn"
+            class="drawer-close-btn" data-testid="drawer-close"
             (click)="closed.emit()"
             title="Fechar (Esc)"
             aria-label="Fechar painel"
@@ -69,7 +67,7 @@
     </div>
 
     <!-- Optional Footer -->
-    <footer class="drawer-footer">
+    <footer class="drawer-footer" [hidden]="!showFooter()" [attr.data-testid]="showFooter() ? 'drawer-footer' : null">
       <ng-content select="[drawer-footer]"></ng-content>
     </footer>
   </aside>
