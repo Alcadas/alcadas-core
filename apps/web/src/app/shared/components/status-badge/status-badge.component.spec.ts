@@ -10,8 +10,8 @@ describe('StatusBadgeComponent', () => {
     expect(statusToBadgeVariant('REJEITADA')).toBe('danger');
   });
 
-  it('usa a variante neutra para um estado desconhecido', () => {
-    expect(statusToBadgeVariant('CANCELADA' as StatusSolicitacao)).toBe('neutral');
+  it('CA-15 usa a variante neutral para um status desconhecido', () => {
+    expect(statusToBadgeVariant('STATUS_DESCONHECIDO' as StatusSolicitacao)).toBe('neutral');
   });
 
   it('exibe o rótulo do status', async () => {

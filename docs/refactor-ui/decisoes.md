@@ -3,6 +3,12 @@
 - **Especificação:** [especificacao.md](./especificacao.md)
 - **Regra:** um item só muda para **DECIDIDO** com a resposta explícita do usuário, registrada com a data.
 - **Situação em 2026-12-07:** as perguntas foram levadas ao usuário. Nenhuma resposta foi recebida até agora.
+- **Atualização em 2026-12-07 (reunião conjunta, rodada de lacunas):**
+  - as tabelas da P-02 e da P-07 foram preenchidas a partir do código;
+  - a P-05 ganhou uma proposta de resposta;
+  - a P-06 foi marcada como resolvida;
+  - a P-08 é nova.
+  - Os itens com "Proposta" continuam **PENDENTE** até o usuário responder.
 
 ## Decisões já fechadas (reunião conjunta)
 
@@ -34,13 +40,27 @@ Os runners autorizados (`python -m unittest`, `python -m pytest` e `pytest`) nã
 
 ---
 
-### P-02. Lista concreta do Dashboard: PENDENTE (aguardando proposta da Codex)
+### P-02. Lista concreta do Dashboard: PENDENTE (proposta pronta, aguardando o usuário)
 
-A Codex ainda não entregou a lista de widgets mantidos e removidos. Ela deve ser anexada aqui antes de ir ao usuário. Formato esperado:
+**Levantamento** feito no commit `be4f021`, com base em `apps/web/src/app/features/dashboard/dashboard.component.html` (abreviado **html**) e `dashboard.component.ts` (abreviado **ts**). A tabela vale para o painel de gestão. Quem só solicita vê o `PainelSolicitanteComponent` (`html:358`, `#200`), que fica como está.
 
-| Widget atual | Manter / Remover | Motivo |
-|---|---|---|
-| | | |
+| # | Widget atual | Onde | Proposta | Motivo |
+|---|---|---|---|---|
+| 1 | Banner de boas-vindas com atalhos ("Ir para Aprovações", "Ajustar Pedidos", "Nova Solicitação") | `html:38-67` | **Manter** em uma linha só, mais baixa | É o principal ponto de ação. Hoje ocupa altura de card inteiro |
+| 2 | Banner "aguardando sua assinatura", com até 3 chips | `html:71-96` | **Remover** | Repete o KPI "Aguardando deliberação" (#4) e o botão "Ir para Aprovações" do banner (#1). Os dois levam ao mesmo destino. Impacto: o `dashboard.component.spec.ts:114` e o `:117` testam o `pending-signature-banner` |
+| 3 | KPI "Orçamento comprometido", com barra de % | `html:102-116` | **Manter** | É um indicador principal |
+| 4 | KPI "Aguardando deliberação", clicável | `html:119-148` | **Manter** | É um indicador principal e leva à fila (`kpi-pendentes`) |
+| 5 | KPI "Processadas" (total, aprovadas e recusadas) | `html:151-171` | **Manter** e corrigir a cor | "recusadas" usa a classe `text-success` (`html:169`), uma cor enganosa |
+| 6 | KPI "Governança · 100%" | `html:174-194` | **Remover** | O "100%" é um valor fixo (`html:188`), sem nenhuma verificação por trás. Ele também afirma uma integridade que não foi conferida. A contagem de fluxos não justifica um card próprio |
+| 7 | Gráfico de valores por solicitação (`app-request-bar-chart`) | `html:198-203`, `ts:154-167` | **Remover** | Mostra só as 8 primeiras solicitações da lista e usa uma "média aceita" fixa de `45000` (`html:201`). O dado é pouco útil e ocupa a maior área da tela |
+| 8 | Card "Taxa de Aprovação" com distribuição por departamento | `html:206-269` | **Manter, sem o seletor Dia/Sem/Mês** | A taxa e a distribuição são úteis. Já o seletor (`html:216-241`) só grava o `selectedPeriod` (`ts:172`, `ts:385`), e nenhum cálculo usa esse valor. Impacto: o `dashboard.component.spec.ts:121` testa o seletor |
+| 9 | Tabela "Solicitações Recentes" (6 linhas), com busca | `html:274-326` | **Manter, sem a busca** | Dá acesso rápido aos pedidos. A busca (`html:280-289`) repete o filtro de `/solicitacoes` |
+| 10 | "Visão por Categoria" | `html:328-354` | **Remover** | É uma segunda quebra do mesmo valor do #8. Com o #8 e o #9, o espaço vazio do grid inferior desaparece |
+| 11 | Código sem uso no `.ts` | `quickCards` (`ts:235-276`), `requests`, `filteredRequests`, `approveRequest`, `setTab`, `selectedTab`, `searchQuery` (`ts:173-174`, `ts:330-391`) | **Remover** | Nada disso aparece no template. O `approveRequest` (`ts:375`) aprova direto pelo dashboard e passa por fora da tela de decisão. Mesmo sem uso, é um risco |
+
+**Resultado proposto:** o banner (#1), uma linha com 3 KPIs (#3, #4, #5) e uma grade de duas colunas com a Taxa por departamento (#8) e as Solicitações Recentes (#9).
+
+**Pergunta:** você aprova a coluna "Proposta" como está? Se não, diga quais linhas mudam.
 
 **Resposta:**
 
@@ -49,6 +69,11 @@ A Codex ainda não entregou a lista de widgets mantidos e removidos. Ela deve se
 ### P-03. URL oficial da Documentação (footer da Landing): PENDENTE
 
 **Pergunta:** qual URL o link "Documentação" deve abrir? Pode ser um site externo, uma rota interna como `/tutoriais` ou outra.
+
+**Valor provisório (reunião conjunta de 2026-12-07):** `https://github.com/Alcadas/alcadas-docs`, o endereço citado no `CLAUDE.md`.
+- Ele fica na constante `URL_DOCUMENTACAO`, em `landing.component.ts`, e é coberto pelo CA-14 (ver [especificacao.md](./especificacao.md), seção 7).
+- Se a resposta indicar o GitHub Pages publicado do `alcadas-docs`, muda só o valor da constante.
+- O `DOCS_URL` do e2e `ca02-landing.spec.ts` também muda, a não ser que seja sobrescrito por variável de ambiente.
 
 **Resposta:**
 
@@ -71,32 +96,118 @@ A Codex ainda não entregou a lista de widgets mantidos e removidos. Ela deve se
 
 ---
 
-### P-05. Qual tela é "Orçamentos (estilo IDE)"? PENDENTE
+### P-05. Qual tela é "Orçamentos (estilo IDE)"? PENDENTE (proposta pronta, aguardando o usuário)
 
-Não existe rota ou componente "Orçamentos" em `apps/web/src/app/app.routes.ts`. O candidato mais provável é o editor `features/limits/limits.component.*` (rotas `/alcadas/editor/:id` e `/alcadas/novo`), que tem 760 linhas de template. Mas esse é o Editor de Fluxos, que já está fora desta entrega.
+Nem `apps/web/src/app/app.routes.ts` nem o menu (`shared/components/sidebar/sidebar.component.ts:81-138`) têm uma rota ou um item "Orçamentos". Procurei pelos termos "Orçamento", "IDE" e "budget" nos templates e encontrei dois candidatos.
 
-**Pergunta:** a qual tela ou rota você se refere? Depois disso, a Codex entrega a lista de campos e ações visíveis.
+**Proposta de resposta: candidato A.** É a visão **"Fluxo & Auditoria"** do Editor de Fluxos (`features/limits/limits.component.html:463-593`), que abre pelas rotas `/alcadas/editor/:id` e `/alcadas/novo` e pela aba `btn-mode-advanced`. Motivos:
+- é a única tela com um layout de IDE: lista de "execuções" à esquerda, como um explorador de arquivos, pipeline ao centro e um painel de trilha com ações embaixo;
+- é a tela com mais informação junta;
+- o próprio código a chama de "estilo GitHub Actions" (`limits.component.ts:65`).
+
+**Elementos visíveis hoje no candidato A** (arquivo `limits.component.html`):
+
+| # | Elemento | Linha | Tipo | Sugestão para simplificar (o usuário decide) |
+|---|---|---|---|---|
+| 1 | Botão "Voltar" | `:14-17` | ação | Manter |
+| 2 | Título do fluxo, só leitura e com estilo inline | `:32-34` | campo | Manter, usando tokens |
+| 3 | Chip do código, que mostra o valor fixo `#FLX-104` quando não há id | `:36` | campo | Remover o valor fixo. Em fluxo novo, não mostrar o chip |
+| 4 | Seletor de modo "Fluxo & Auditoria" / "Configurar" | `:40-61` | ação | Manter |
+| 5 | Chips de departamento, categoria, status e teto | `:133-140` | campos | Manter só status e teto. Departamento e categoria já estão no título e no "Configurar" |
+| 6 | Cabeçalho "Execuções no Fluxo" com contador | `:468-471` | campo | Manter |
+| 7 | 5 chips de filtro (Todos, Aprovados, Reprovados, Em análise, Em ajuste) | `:473-479` | ações | Trocar por um `select` ou por 3 abas (Em andamento, Concluídos, Todos) |
+| 8 | Item "Estrutura do Fluxo" | `:482-494` | ação | Manter |
+| 9 | Item de execução: código, status, título, solicitante e valor | `:496-517` | campos | Deixar só código, status e título. Solicitante e valor vão para o detalhe |
+| 10 | Vazio: "Nenhuma execução encontrada neste filtro." | `:518-520` | estado | Manter (RNF08) |
+| 11 | Pipeline `app-workflow-actions-pipeline` | `:526-533` | visual | Manter. É o centro da tela |
+| 12 | Título "Trilha de Auditoria SHA-256 · código" | `:539` | campo | Trocar por "Trilha de auditoria". Pelo `#180`, o "SHA-256" não aparece em rótulos |
+| 13 | Texto de ajuda sobre clicar na etapa | `:540-546` | texto | Remover. Vira `title` ou tooltip |
+| 14 | Botão "Verificar integridade" | `:549-558` | ação | Manter |
+| 15 | Botões "JSON" e "CSV" | `:559-566` | ações | Juntar num menu "Exportar" |
+| 16 | Faixa com o resultado da verificação | `:570-575` | estado | Manter, usando `app-alert` |
+| 17 | "Carregando trilha criptográfica…" | `:577-578` | estado | Manter, com texto simples: "Carregando trilha…" |
+| 18 | Grafo `app-audit-trail-graph` | `:580-587` | visual | Manter |
+
+Hoje são 18 elementos visíveis. Com as sugestões, sobram 13, e só 3 deles são botões de ação no painel da trilha.
+
+**Candidato B:** a lista de departamentos em Configurações › Organização. Cada departamento mostra o teto orçamentário mensal (`features/settings/pages/organization/organization.component.html:446-448`), com "Editar" e "Remover" (`:450-464`) e o campo "Orçamento Mensal" no formulário (`:357`). Esta é a única tela onde o termo "orçamento" aparece como dado editável, mas o layout não tem nada de IDE.
+
+**Pergunta:** "Orçamentos (estilo IDE)" é o candidato A (recomendado), o B ou outra tela? Se for o A, você aprova a coluna de sugestões?
+- Atenção: o candidato A fica dentro do Editor de Fluxos (D-04).
+- Se for confirmado, a simplificação da visão "Fluxo & Auditoria" entra junto com a entrega do Editor ou vem antes dela, num PR próprio. Diga qual das duas prefere.
 
 **Resposta:**
 
 ---
 
-### P-06. Landing page: criar ou existe em outro lugar? PENDENTE
+### P-06. Landing page: criar ou existe em outro lugar? RESOLVIDO (`#170`)
 
-`apps/web` não tem landing. A rota `/` redireciona para `/dashboard`, e os usuários sem sessão caem em `/login`.
+**Resolvida sem precisar perguntar ao usuário.** O `CLAUDE.md` ("Telas públicas", `#170`) registra que `/` é a landing e que só as rotas internas levam ao `/login`. O código confirma:
+- a rota `''` com `pathMatch: 'full'` carrega o `LandingComponent` sem `authGuard` (`apps/web/src/app/app.routes.ts:5-13`);
+- `/inicio` redireciona para `/` (`app.routes.ts:14-18`).
+
+A afirmação anterior, de que "`/` redireciona para `/dashboard`", estava desatualizada (ver o achado técnico 4). Para a landing, só resta a P-03 (URL da Documentação).
+
+---
+
+### P-07. Ações por etapa no Editor de Fluxos: PENDENTE (proposta pronta, aguardando o usuário)
+
+**Como o editor funciona hoje** (`features/limits/limits.component.*`, commit `be4f021`):
+- O fluxo é uma lista de nós do tipo `NodeType` (`limits.models.ts:3`): `TRIGGER`, `CONDITION_VALUE`, `APPROVER`, `RISK_CHECK`, `SLA_TIMER` e `TERMINAL`.
+- O template **não edita nó por nó.** Os métodos `selectNode`, `addNode`, `deleteNode`, `moveNode`, `updateConfig`, `startInsertBetween` e `unlinkSelectedNodeFromCatalog` (`limits.component.ts:474-627` e `:812`) não aparecem em nenhum `.html` de `features/limits`. Uma busca encontrou zero ocorrências.
+- Toda a edição acontece no modo "Configurar" (`editorMode() === 'simple'`, `limits.component.html:278-461`). Ele trabalha com **faixas** e **controles globais** e reconstrói os nós com `construirNosDeFaixas()` (`limits.component.ts:765-802`).
+
+**Ações disponíveis hoje e proposta** (arquivo `limits.component.html`, salvo indicação):
+
+| Tipo de etapa | Ações na tela hoje | Onde | Ações que não existem | Proposta (o usuário decide) |
+|---|---|---|---|---|
+| `TRIGGER` (Gatilho) | Definir o departamento e a categoria do fluxo | `:82-92`, `:97-106`, sincronizado por `syncTriggerNodeWithMeta` (`limits.component.ts:931`) | Remover, reordenar | Manter. O gatilho é fixo, sempre a primeira etapa, e não pode ser removido |
+| `CONDITION_VALUE` + `APPROVER` (uma **faixa**) | Adicionar faixa; remover faixa (só se houver mais de uma); definir "De", "Até" (vazio é sem limite) e "Quem aprova" | `:340-343` (`addSimpleFaixa`, `ts:833`), `:390-399` (`removeSimpleFaixa`, `ts:853`), `:350-359`, `:363-373`, `:377-387` (papéis vindos de `PAPEIS_APROVADOR_REGRA`, `ts:254`) | Reordenar (a ordem vem dos valores); quórum por faixa | Manter. A reordenação continua implícita pelo valor. **Pergunta:** o quórum continua global ou passa a ser por faixa? Ver a observação 1 abaixo |
+| Quórum (atributo do `APPROVER`) | Ligar ou desligar a "Dupla aprovação", que vale para **todas** as faixas | `:412-417` (`setSimpleDuplaAprovacao`, `ts:859`) | Quórum por faixa | Manter global nesta entrega |
+| `RISK_CHECK` | Ligar ou desligar o "Bloquear fracionamento (30 dias)" | `:425-430` (`setSimpleAntiFracionamento`, `ts:869`) | Mudar a janela (fixa em 30 dias); escolher entre duplicidade e fracionamento | Manter como liga/desliga. A janela de 30 dias é regra do `RiscosService` (`#202`) e fica fora do escopo |
+| `SLA_TIMER` | "Sem SLA" ou 12, 24, 48 e 72 h | `:439-442` (`setSimpleSlaHours`, `ts:864`, presets em `ts:255`) | Escolher para quem escalonar (`escalateTo` fixo) | Manter |
+| `TERMINAL` (Conclusão) | Nenhuma | sempre a última etapa (`ts:537`) | Todas | Manter sem ações |
+| Fluxo inteiro | Renomear (`:22-29`), mudar o status (`:111-122`), salvar (`:64-72`), excluir (`:447-459`) e simular um valor (`:290-312`) | | | Manter. Ao reformular, juntar "Salvar" e "Excluir" num rodapé fixo |
+
+**Observações para a decisão:**
+1. **Quórum por faixa:** muda o que `construirNosDeFaixas()` (`libs/shared`) gera e pode mudar o `totalEtapas` calculado pela API e por `previaDeAprovadores()` (`#179`). Isso é lógica de alçada e está **fora do escopo** desta refatoração. Se você quiser, vira uma issue separada.
+2. **Código sem uso:** os métodos de edição nó a nó (`ts:474-627`) e o array de exemplo com 6 nós (`ts:382-462`) podem ser removidos na entrega do Editor. Não fazem parte da tela atual.
+3. **Proposta de layout:** as etapas passam a aparecer em ordem vertical, iguais à `app-timeline-execucao`:
+   - Gatilho, Riscos, Faixas, SLA e Conclusão;
+   - cada etapa com seus controles ao lado.
+   - Isso substitui as três seções soltas (simulador, faixas e controles) de hoje. As ações continuam as mesmas da tabela, sem nenhuma ação nova.
+
+**Pergunta:** você aprova a coluna "Proposta"? E o quórum continua global?
+
+**Resposta:**
+
+---
+
+### P-08. Como a `refactor/regras` vira PR? PENDENTE
+
+**Contexto:**
+- O commit `be4f021` e as correções desta rodada (CA-13 a CA-17) estão na branch `refactor/regras`.
+- O nome dela não segue o padrão do `CLAUDE.md` (`feat|fix|docs|chore|test/#<issue>-descricao`, a partir da `develop`).
+- Pela regra registrada na memória do projeto, push e PR só acontecem com ordem explícita sua, um passo por vez.
 
 **Opções:**
+- **(a) Vários PRs.** A branch é dividida em PRs menores, cada um com sua issue e uma branch `feat/#<issue>-...`, nesta ordem:
+  1. tokens e shared;
+  2. autenticação e landing;
+  3. Solicitações;
+  4. Aprovações;
+  5. trilha, fluxos e riscos.
+  - Prós: revisão menor e mais fácil de reverter.
+  - Contras: dá trabalho separar os commits, e os PRs dependem uns dos outros.
+- **(b) Um PR único.** A branch é renomeada para `feat/#<issue>-refatoracao-ui` e vira um PR para a `develop`, com uma issue-mãe que referencia as entregas.
+  - Prós: rápido e sem risco de conflito na separação.
+  - Contras: o diff fica grande para uma revisão só.
 
-- **(a)** Criar a rota pública `/` com a landing. O `authGuard` passa a valer só para as rotas internas, o que muda o redirecionamento atual.
-- **(b)** A landing está em outro repositório ou site, e fica fora do escopo deste repositório.
+**Recomendação:**
+- **(b)**, porque o trabalho já está num commit integrado.
+- Dashboard, Orçamentos (P-05) e Editor (P-07) ficam para PRs próprios depois.
 
-**Resposta:**
-
----
-
-### P-07. Ações por etapa no Editor de Fluxos: PENDENTE (aguardando proposta da Codex)
-
-Esta lista é necessária para a entrega separada do Editor. Formato esperado: para cada tipo de etapa, as ações disponíveis (adicionar, remover, reordenar, definir papel, definir quórum, definir faixa).
+**Pergunta:** (a) ou (b)? Você cria as issues, ou quer que elas sejam preparadas para sua revisão antes de abrir?
 
 **Resposta:**
 
@@ -104,7 +215,11 @@ Esta lista é necessária para a entrega separada do Editor. Formato esperado: p
 
 1. **`features/regras` não existe.** O critério 10 passa a valer para `apps/web/src/app/features/limits/pages/rules-catalog/`.
 2. **`.claude/worktrees` existe** no workspace, e nem `jest.config.ts`, nem `jest.preset.js`, nem `apps/web/jest.config.cts` têm `testPathIgnorePatterns` ou `modulePathIgnorePatterns` para esse caminho. A Codex precisa adicionar a exclusão para cumprir o critério 12. A forma da correção está decidida em **ADR-D1** abaixo.
-3. **O E2E é Playwright**, não Cypress. Já existem `apps/web-e2e/src/solicitacoes.spec.ts` e `primeiro-acesso.spec.ts`.
+3. **O E2E é Playwright**, não Cypress. Já existem `apps/web-e2e/src/solicitacoes.spec.ts` e `primeiro-acesso.spec.ts`, além dos e2e de aceite `ca01` a `ca09` em `apps/web-e2e/src/refactor-ui/`.
+4. **Landing (correção de 2026-12-07).** A versão anterior deste achado e da especificação dizia que o `apps/web` não tem landing e que `/` redireciona para `/dashboard`. **Isso está errado.** No código atual:
+   - `/` carrega o `LandingComponent` (`app.routes.ts:5-13`, `features/landing/`), conforme o `#170`;
+   - o footer tem links de rolagem (`landing.component.html:295-298`), mas ainda não tem o link "Documentação". Isso é coberto pelo CA-14.
+5. **Componentes versionados (correção de 2026-12-07).** Os componentes shared, a landing, as abas de Aprovações, a timeline, o alerta de risco e os e2e `ca01` a `ca09` **já estão versionados** no commit `be4f021` da `refactor/regras`. Não estão "fora do git".
 
 ## Retomada do veredito ALTERACOES (reunião conjunta de 2026-12-07)
 
@@ -166,4 +281,4 @@ Cada critério é verificável por leitura ou por busca. Enquanto o usuário nã
 
 **Para sair de "estático" para aprovado** (depende de D3/P-01): `npx nx run-many -t test` termina sem erro e a lista de suítes executadas não tem nenhum caminho com `.claude/worktrees`. Depois disso, `npx nx e2e web-e2e` passa.
 
-**Fora de escopo:** CA-2 (aguarda P-03 e P-06) e o versionamento dos componentes e specs novos, que ainda não estão no git. Commit e push dependem de ordem explícita do usuário.
+**Fora de escopo:** o CA-2 aguarda só a P-03, porque a P-06 foi resolvida pelo `#170`. Enquanto isso, o CA-14 cobre o link com a URL provisória. Os componentes e specs já estão versionados no `be4f021` (achado técnico 5). Commit, push e PR dependem de ordem explícita do usuário (P-08).

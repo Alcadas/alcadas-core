@@ -79,13 +79,13 @@ export async function criarSolicitacao(
   return { id: (corpo.id ?? corpo.solicitacao?.id) as string, codigo, centroCustoId };
 }
 
-/** data-testid dos filhos diretos de um contêiner, na ordem do DOM. */
+/** data-testid dos itens de detalhe de um contêiner, na ordem do DOM. */
 export async function testIdsFilhos(page: Page, testIdPai: string): Promise<string[]> {
   return page
     .getByTestId(testIdPai)
     .first()
     .evaluate((el) =>
-      Array.from(el.children)
+      Array.from(el.querySelectorAll('[data-testid^="detalhe-"]'))
         .map((c) => c.getAttribute('data-testid'))
         .filter((v): v is string => !!v),
     );

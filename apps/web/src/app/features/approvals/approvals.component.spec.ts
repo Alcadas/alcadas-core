@@ -1,54 +1,143 @@
+import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { ApprovalsComponent } from './approvals.component';
 import { RequestsService } from '../requests/services/requests.service';
 import { AuthService } from '../../core/auth/auth.service';
+import { SettingsService } from '../settings/services/settings.service';
 
 describe('ApprovalsComponent', () => {
   let component: ApprovalsComponent;
   let fixture: ComponentFixture<ApprovalsComponent>;
   let requestsService: RequestsService;
+  const currentUser = signal<ReturnType<AuthService['currentUser']>>(null);
+  const director = {
+    id: 'usr-diretor-teste',
+    email: 'diretor@example.test',
+    name: 'Diretor de Teste',
+    role: 'DIRETOR',
+  } as const;
 
   beforeEach(async () => {
+    localStorage.clear();
+    currentUser.set(director);
     await TestBed.configureTestingModule({
       imports: [ApprovalsComponent],
       providers: [RequestsService, provideRouter([])],
     }).compileComponents();
 
+    jest.spyOn(TestBed.inject(AuthService), 'currentUser').mockImplementation(() => currentUser());
+    jest.spyOn(TestBed.inject(SettingsService), 'canCurrentUserAccessUrl')
+      .mockImplementation(() => currentUser()?.role === 'DIRETOR');
     fixture = TestBed.createComponent(ApprovalsComponent);
     component = fixture.componentInstance;
     requestsService = TestBed.inject(RequestsService);
     requestsService.seedForTesting();
+    jest.spyOn(requestsService, 'loadState').mockReturnValue('pronto');
+    jest.spyOn(requestsService, 'startPolling').mockImplementation(() => undefined);
+    jest.spyOn(requestsService, 'stopPolling').mockImplementation(() => undefined);
     fixture.detectChanges();
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+    localStorage.clear();
   });
 
   it('should create', () => {
     expect(component).toBeTruthy();
   });
 
-  it('should compute initial counts and grouped lists', () => {
+  it('should compute initial counts and the pending list', () => {
     expect(component.pendingCount()).toBeGreaterThan(0);
     expect(component.pendingTotalValue()).toBeGreaterThan(0);
     expect(component.departments().length).toBeGreaterThan(0);
     expect(component.filteredRequests().length).toBeGreaterThan(0);
-    expect(component.headerTabs().length).toBe(4);
   });
 
-  it('should filter by tab', () => {
-    component.setTab('ajustes');
-    expect(component.activeTab()).toBe('ajustes');
-    component.filteredRequests().forEach((req) => {
-      expect(req.status).toBe('EM_AJUSTE');
-    });
+  it('CA-13 oferece as abas Pendentes e Histórico', () => {
+    expect(component.headerTabs().map(({ id, label }) => [id, label])).toEqual([
+      ['pendentes', 'Pendentes'],
+      ['historico', 'Histórico'],
+    ]);
+  });
 
-    component.setTab('aprovadas');
-    expect(component.activeTab()).toBe('aprovadas');
-    component.filteredRequests().forEach((req) => {
-      expect(req.status).toBe('APROVADA');
-    });
+  it('CA-13 filtra o Histórico para exibir as solicitações já deliberadas', () => {
+    component.setTab('historico');
 
-    component.setTab('pendentes');
-    expect(component.activeTab()).toBe('pendentes');
+    const historico = requestsService.requests().filter(({ status }) =>
+      ['EM_AJUSTE', 'APROVADA', 'REJEITADA'].includes(status),
+    );
+    expect(historico.length).toBeGreaterThan(0);
+    expect(component.filteredRequests().map(({ id }) => id).sort())
+      .toEqual(historico.map(({ id }) => id).sort());
+  });
+
+  it('CA-13 renderiza os sete itens de detalhe na ordem de Solicitações', async () => {
+    const request = component.filteredRequests()[0];
+    component.openDetailDrawer(request);
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    const element: HTMLElement = fixture.nativeElement;
+    const items = element.querySelectorAll('[data-testid="detalhe-solicitacao"] [data-testid^="detalhe-"]');
+    expect(Array.from(items, (item) => item.getAttribute('data-testid'))).toEqual([
+      'detalhe-titulo',
+      'detalhe-solicitante',
+      'detalhe-valor',
+      'detalhe-categoria',
+      'detalhe-fluxo',
+      'detalhe-historico',
+      'detalhe-link-auditoria',
+    ]);
+    expect(element.querySelector('[data-testid="progresso-aprovacao"]')).not.toBeNull();
+    expect(element.querySelector('[data-testid="detalhe-historico"] [data-testid="timeline"]')).not.toBeNull();
+  });
+
+  it('CA-13 exibe as três ações depois do link de auditoria em Pendentes para quem tem alçada', async () => {
+    const request = component.filteredRequests()[0];
+    component.openDetailDrawer(request);
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    const element: HTMLElement = fixture.nativeElement;
+    const items = element.querySelectorAll(
+      '[data-testid="detalhe-solicitacao"] :is([data-testid="detalhe-link-auditoria"], [data-testid^="acao-"])',
+    );
+    const [linkId, ...actionIds] = Array.from(items, (item) => item.getAttribute('data-testid'));
+    expect(linkId).toBe('detalhe-link-auditoria');
+    expect(actionIds.sort()).toEqual(['acao-ajuste', 'acao-aprovar', 'acao-rejeitar']);
+  });
+
+  it.each(['DIRETOR', 'SOLICITANTE'] as const)(
+    'CA-13 abre o Histórico sem ações de decisão para %s',
+    async (role) => {
+      const request = requestsService.requests().find(({ status }) => status === 'APROVADA')!;
+      currentUser.set({ ...director, role });
+      component.setTab('historico');
+      component.openDetailDrawer(request);
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      const element: HTMLElement = fixture.nativeElement;
+      const drawer = element.querySelector('[data-testid="detalhe-solicitacao"]');
+      expect(drawer?.querySelector('[data-testid="detalhe-titulo"]')?.textContent?.trim()).toBe(request.titulo);
+      expect(drawer?.querySelectorAll('[data-testid^="acao-"]')).toHaveLength(0);
+    },
+  );
+
+  it('CA-13 não exibe ações em Pendentes para o SOLICITANTE', async () => {
+    const request = component.filteredRequests()[0];
+    currentUser.set({ ...director, role: 'SOLICITANTE' });
+    component.openDetailDrawer(request);
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    const element: HTMLElement = fixture.nativeElement;
+    const drawer = element.querySelector('[data-testid="detalhe-solicitacao"]');
+    expect(drawer?.querySelector('[data-testid="detalhe-titulo"]')?.textContent?.trim()).toBe(request.titulo);
+    expect(drawer?.querySelectorAll('[data-testid^="acao-"]')).toHaveLength(0);
+    expect(drawer?.querySelector('[data-testid="detalhe-link-auditoria"]')).toBeNull();
   });
 
   it('should filter by search query', () => {
@@ -109,9 +198,8 @@ describe('ApprovalsComponent', () => {
   });
 
   it('should handle pagination', () => {
-    component.setTab('todas');
-    component.setPageSize(2);
-    expect(component.pageSize()).toBe(2);
+    component.setPageSize(1);
+    expect(component.pageSize()).toBe(1);
     expect(component.totalPages()).toBeGreaterThanOrEqual(2);
 
     component.setPage(2);
@@ -183,19 +271,6 @@ describe('ApprovalsComponent', () => {
     }
   });
 
-  it('should open and confirm technical validation modal', () => {
-    const pendingReq = requestsService.requests().find((r) => r.status === 'PENDENTE');
-    if (pendingReq) {
-      component.openValidateModal(pendingReq);
-      expect(component.validatingRequest()?.id).toBe(pendingReq.id);
-
-      component.validationNote.set('Validação técnica completa');
-      component.confirmValidation();
-
-      expect(component.validatingRequest()).toBeNull();
-    }
-  });
-
   it('não solicita ajuste com motivo composto só de espaços', () => {
     const request = requestsService.requests().find((item) => item.status === 'PENDENTE')!;
     const adjust = jest.spyOn(requestsService, 'requestAdjustment');
@@ -246,48 +321,10 @@ describe('ApprovalsComponent', () => {
     expect(component.isDetailDrawerOpen()).toBe(false);
   });
 
-  it('should trigger actions from onActionSelect dropdown input', () => {
-    const pendingReq = requestsService.requests().find((r) => r.status === 'PENDENTE');
-    expect(pendingReq).toBeDefined();
-    if (pendingReq) {
-      const mockSelect = { value: 'aprovar' } as HTMLSelectElement;
-      component.onActionSelect(pendingReq, mockSelect);
-      expect(component.isSignModalOpen()).toBe(true);
-      expect(mockSelect.value).toBe('');
-      component.closeSignModal();
-
-      mockSelect.value = 'assinar';
-      component.onActionSelect(pendingReq, mockSelect);
-      expect(component.isSignModalOpen()).toBe(true);
-      expect(mockSelect.value).toBe('');
-      component.closeSignModal();
-
-      mockSelect.value = 'validar';
-      component.onActionSelect(pendingReq, mockSelect);
-      expect(component.validatingRequest()?.id).toBe(pendingReq.id);
-      component.closeValidateModal();
-
-      mockSelect.value = 'revisar';
-      component.onActionSelect(pendingReq, mockSelect);
-      expect(component.adjustingRequest()?.id).toBe(pendingReq.id);
-      component.closeAdjustmentModal();
-
-      mockSelect.value = 'rejeitar';
-      component.onActionSelect(pendingReq, mockSelect);
-      expect(component.rejectingRequest()?.id).toBe(pendingReq.id);
-      component.closeRejectModal();
-
-      mockSelect.value = 'trilha';
-      component.onActionSelect(pendingReq, mockSelect);
-      expect(component.isDetailDrawerOpen()).toBe(true);
-      component.closeDetailDrawer();
-    }
-  });
 
   describe('Isolamento de Departamento (Cenário 2)', () => {
     it('deve filtrar e exibir apenas solicitações do próprio departamento para aprovador setorial', () => {
-      const authService = TestBed.inject(AuthService);
-      jest.spyOn(authService, 'currentUser').mockReturnValue({
+      currentUser.set({
         id: 'usr-gestor-rh',
         email: 'gestor.rh@startop.com.br',
         name: 'Gestor de RH',
@@ -330,8 +367,7 @@ describe('ApprovalsComponent', () => {
     });
 
     it('DIRETOR_CFO deve visualizar solicitações de todos os departamentos (escopo corporativo)', () => {
-      const authService = TestBed.inject(AuthService);
-      jest.spyOn(authService, 'currentUser').mockReturnValue({
+      currentUser.set({
         id: 'usr-cfo',
         email: 'cfo@startop.com.br',
         name: 'Diretor Financeiro',
@@ -344,8 +380,7 @@ describe('ApprovalsComponent', () => {
     });
 
     it('DIRETOR deve visualizar solicitações de todos os departamentos e deliberar sobre pendências', () => {
-      const authService = TestBed.inject(AuthService);
-      jest.spyOn(authService, 'currentUser').mockReturnValue({
+      currentUser.set({
         id: 'usr-diretor',
         email: 'diretor@startop.com.br',
         name: 'Mariana Diretora',
@@ -360,11 +395,6 @@ describe('ApprovalsComponent', () => {
       expect(pendentes).toBeGreaterThan(0);
     });
 
-    it('Aba todas deve exibir todas as solicitações cadastradas', () => {
-      component.setTab('todas');
-      expect(component.currentTab()).toBe('todas');
-      expect(component.filteredRequests().length).toBe(requestsService.requests().length);
-    });
   });
 
   describe('Polling Inteligente & Notificações na Esteira de Aprovação', () => {
@@ -372,7 +402,6 @@ describe('ApprovalsComponent', () => {
       const startSpy = jest.spyOn(requestsService, 'startPolling');
       const stopSpy = jest.spyOn(requestsService, 'stopPolling');
 
-      component.ngOnInit();
       expect(startSpy).toHaveBeenCalledWith(8000);
 
       fixture.destroy();
@@ -380,8 +409,6 @@ describe('ApprovalsComponent', () => {
     });
 
     it('exibe notificação toast quando uma nova demanda pendente ingressa na esteira', () => {
-      component.ngOnInit();
-
       // Emite evento simulando chegada de nova demanda via polling
       (requestsService as unknown as { _statusEvents: { next: (val: unknown) => void } })[
         '_statusEvents'
@@ -403,70 +430,42 @@ describe('ApprovalsComponent', () => {
     });
   });
 
-  describe('Visão Principal Kanban & Drag-and-Drop de Deliberação', () => {
-    const criarDragEvent = (id: string): DragEvent =>
-      ({
-        preventDefault: jest.fn(),
-        dataTransfer: {
-          effectAllowed: 'move',
-          dropEffect: 'move',
-          setData: jest.fn(),
-          getData: () => id,
-        },
-      }) as unknown as DragEvent;
+  it('RNF08 diferencia carregamento, erro e fila vazia, com opção de repetir a carga', () => {
+    const state = jest.spyOn(requestsService, 'loadState').mockReturnValue('carregando');
+    const reload = jest.spyOn(requestsService, 'load').mockImplementation(() => undefined);
+    const host: HTMLElement = fixture.nativeElement;
 
-    it('inicia no modo kanban por padrão e permite alternar para lista agrupada', () => {
-      expect(component.viewMode()).toBe('kanban');
-      expect((fixture.nativeElement as HTMLElement).querySelector('.kanban-board')).toBeTruthy();
+    fixture.detectChanges();
+    expect(host.querySelector('[role="status"]')?.textContent).toContain('Carregando');
+    expect(host.querySelector('[data-testid="table-empty"]')).toBeNull();
 
-      component.setViewMode('list');
-      fixture.detectChanges();
-      expect(component.viewMode()).toBe('list');
-      expect((fixture.nativeElement as HTMLElement).querySelector('.grouped-list-container')).toBeTruthy();
-    });
+    state.mockReturnValue('erro');
+    fixture.detectChanges();
+    const retry = host.querySelector<HTMLButtonElement>('[role="alert"] button');
+    expect(retry?.textContent).toContain('Tentar novamente');
+    retry?.click();
+    expect(reload).toHaveBeenCalledTimes(1);
 
-    it('abre o modal de ajuste ao arrastar solicitação pendente para Em Revisão', () => {
-      const pending = component.groupedRequests().PENDENTE[0];
-      expect(pending).toBeTruthy();
+    state.mockReturnValue('pronto');
+    component.setSearchQuery('solicitação inexistente para o teste');
+    fixture.detectChanges();
+    expect(host.querySelector('[data-testid="table-empty"]')?.textContent).toContain('Nenhuma pendência');
+  });
 
-      component.onDragStart(criarDragEvent(pending.id), pending);
-      component.onDropOnColumn(criarDragEvent(pending.id), 'EM_AJUSTE');
+  it('CA-4 abre Pendentes em tabela e mantém o Histórico em tabela', async () => {
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const host: HTMLElement = fixture.nativeElement;
+    const pending = host.querySelector('[data-testid="aba-pendentes"]');
+    const history = host.querySelector<HTMLButtonElement>('[data-testid="aba-historico"]');
 
-      expect(component.adjustingRequest()?.id).toBe(pending.id);
-    });
+    expect(pending?.getAttribute('aria-selected')).toBe('true');
+    expect(host.querySelector('app-table [data-testid="table-row"]')).not.toBeNull();
+    expect(host.querySelector('.kanban-board')).toBeNull();
 
-    it('abre o modal de rejeição ao arrastar solicitação pendente para Recusadas', () => {
-      const pending = component.groupedRequests().PENDENTE[0];
-      expect(pending).toBeTruthy();
-
-      component.onDragStart(criarDragEvent(pending.id), pending);
-      component.onDropOnColumn(criarDragEvent(pending.id), 'REJEITADA');
-
-      expect(component.rejectingRequest()?.id).toBe(pending.id);
-    });
-
-    it('abre o modal de assinatura digital ao arrastar solicitação pendente para Aprovadas', () => {
-      const pending = component.groupedRequests().PENDENTE[0];
-      expect(pending).toBeTruthy();
-
-      component.onDragStart(criarDragEvent(pending.id), pending);
-      component.onDropOnColumn(criarDragEvent(pending.id), 'APROVADA');
-
-      expect(component.isSignModalOpen()).toBe(true);
-      expect(component.signingRequest()?.id).toBe(pending.id);
-    });
-
-    it('não inicia drag para solicitações que não estão pendentes e alterna painel de filtros', () => {
-      const aprovada = component.groupedRequests().APROVADA[0];
-      if (aprovada) {
-        const evt = criarDragEvent(aprovada.id);
-        component.onDragStart(evt, aprovada);
-        expect(component.draggedRequestId()).toBeNull();
-      }
-
-      expect(component.filtersExpanded()).toBe(false);
-      component.toggleFilters();
-      expect(component.filtersExpanded()).toBe(true);
-    });
+    history?.click();
+    fixture.detectChanges();
+    expect(history?.getAttribute('aria-selected')).toBe('true');
+    expect(host.querySelector('app-table [data-testid="table"]')).not.toBeNull();
   });
 });

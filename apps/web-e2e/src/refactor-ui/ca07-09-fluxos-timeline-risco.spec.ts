@@ -47,7 +47,7 @@ for (const vp of VIEWPORTS) {
     test('cada etapa tem data-estado válido e o rótulo textual correspondente', async ({ page, request }) => {
       const { id } = await criarSolicitacao(request);
       await entrar(page);
-      await page.goto(`/auditoria?solicitacao=${id}`);
+      await page.goto(`/auditoria?solicitacaoId=${id}`);
 
       const etapas = page.getByTestId('timeline-step');
       await expect(etapas.first()).toBeVisible();
@@ -65,7 +65,7 @@ for (const vp of VIEWPORTS) {
     }) => {
       const { id } = await criarSolicitacao(request);
       await entrar(page);
-      await page.goto(`/auditoria?solicitacao=${id}`);
+      await page.goto(`/auditoria?solicitacaoId=${id}`);
       const primeira = page.getByTestId('timeline-step').first();
       await expect(primeira).toHaveAttribute('data-estado', /^(em_execucao|pendente)$/);
     });
@@ -89,7 +89,7 @@ for (const vp of VIEWPORTS) {
       await entrar(page);
       await page.goto('/solicitacoes');
       await page.getByTestId('table-row').filter({ hasText: codigo }).click();
-      await expect(page.getByTestId('detalhe-historico')).toBeVisible();
+      await expect(page.getByTestId('detalhe-historico').getByTestId('timeline-step').first()).toBeVisible();
       await expect(page.getByTestId('alerta-risco')).toHaveCount(0);
     });
 
@@ -111,8 +111,8 @@ for (const vp of VIEWPORTS) {
       const alerta = page.getByTestId('alerta-risco');
       await expect(alerta).toHaveCount(1);
       await expect(alerta).toBeVisible();
-      await expect(page.getByTestId('timeline-step').filter({ has: alerta })).toHaveCount(1);
-      await expect(page.getByTestId('detalhe-historico').getByTestId('alerta-risco')).toHaveCount(1);
+      const historico = page.getByTestId('detalhe-historico');
+      await expect(historico.getByTestId('timeline-step').filter({ has: alerta })).toHaveCount(1);
 
       const comRole = alerta.locator('xpath=self::*[@role="alert"] | .//*[@role="alert"]');
       await expect(comRole.first()).toBeAttached();

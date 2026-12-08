@@ -3,6 +3,8 @@ import { Component, inject, signal } from '@angular/core';
 import { Router, RouterModule } from '@angular/router';
 import { AuthService } from '../../core/auth/auth.service';
 
+export const URL_DOCUMENTACAO = 'https://github.com/Alcadas/alcadas-docs';
+
 export interface LandingFeature {
   icon: string;
   title: string;
@@ -25,6 +27,8 @@ export interface LandingFaq {
 export class LandingComponent {
   private readonly router = inject(Router);
   private readonly authService = inject(AuthService);
+
+  readonly urlDocumentacao = URL_DOCUMENTACAO;
 
   readonly features: LandingFeature[] = [
     {

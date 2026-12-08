@@ -18,14 +18,24 @@ describe('TimelineExecucaoComponent', () => {
     expect(steps[3].querySelector('[data-testid="timeline-step-logs"]')).not.toBeNull();
   });
 
-  it('mostra o estado vazio quando não há etapas', async () => {
+  it('CA-15 exibe a mensagem de fluxo vazio quando não há etapas', async () => {
     await TestBed.configureTestingModule({ imports: [TimelineExecucaoComponent] }).compileComponents();
     const fixture = TestBed.createComponent(TimelineExecucaoComponent);
     fixture.componentRef.setInput('etapas', []);
     fixture.detectChanges();
+    await fixture.whenStable();
     const element: HTMLElement = fixture.nativeElement;
     expect(element.querySelector('[data-testid="timeline-empty"]')?.textContent?.trim())
       .toBe('Este fluxo não possui etapas.');
+  });
+
+  it('CA-15 não renderiza etapas quando o fluxo está vazio', async () => {
+    await TestBed.configureTestingModule({ imports: [TimelineExecucaoComponent] }).compileComponents();
+    const fixture = TestBed.createComponent(TimelineExecucaoComponent);
+    fixture.componentRef.setInput('etapas', []);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const element: HTMLElement = fixture.nativeElement;
     expect(element.querySelectorAll('[data-testid="timeline-step"]')).toHaveLength(0);
   });
 });

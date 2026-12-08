@@ -44,7 +44,7 @@ for (const vp of VIEWPORTS) {
       expect(filhos).toHaveLength(7);
     });
 
-    test('o link de auditoria leva a /auditoria?solicitacao=<id> e abre a trilha daquele pedido', async ({
+    test('o link de auditoria leva a /auditoria?solicitacaoId=<id> e abre a trilha daquele pedido', async ({
       page,
       request,
     }) => {
@@ -56,7 +56,7 @@ for (const vp of VIEWPORTS) {
       const link = page.getByTestId('detalhe-link-auditoria');
       const destino = link.locator('xpath=self::a | .//a').first();
       await destino.click();
-      await expect(page).toHaveURL(new RegExp(`/auditoria\\?solicitacao=${id}$`));
+      await expect(page).toHaveURL(new RegExp(`/auditoria\\?solicitacaoId=${id}$`));
       await expect(page.getByTestId('timeline')).toBeVisible();
     });
 

@@ -2,41 +2,42 @@ import { expect, test } from '@playwright/test';
 import { VIEWPORTS } from './apoio';
 
 /**
- * Critério 2: link de Documentação no footer da Landing e animações respeitando prefers-reduced-motion.
+ * CA-2 e CA-14: link de Documentação no footer da Landing e animações respeitando
+ * prefers-reduced-motion.
  *
- * Bloqueado por P-03 (URL da Documentação) e P-06 (rota da Landing) em docs/refactor-ui/decisoes.md.
- * Quando o usuário responder, rode com:
- *   LANDING_ROTA=/ DOCS_URL=<url aprovada> npx nx e2e web-e2e
- * Sem essas variáveis o teste é pulado e o critério fica NÃO VERIFICADO.
+ * A landing é a rota '/' (P-06 resolvida pelo #170). O destino padrão do link é o valor
+ * provisório de URL_DOCUMENTACAO (landing.component.ts), até a resposta à P-03.
+ * Para outra URL aprovada: DOCS_URL=<url> npx nx e2e web-e2e -- --grep "CA-"
+ * O teste não acessa a rede externa: confere só os atributos do link.
  */
-const LANDING_ROTA = process.env['LANDING_ROTA'];
-const DOCS_URL = process.env['DOCS_URL'];
+const LANDING_ROTA = '/';
+const DOCS_URL = process.env['DOCS_URL'] ?? 'https://github.com/Alcadas/alcadas-docs';
 
 for (const vp of VIEWPORTS) {
-  test.describe(`CA-2 Landing (${vp.nome} ${vp.width}px)`, () => {
+  test.describe(`CA-2/CA-14 Landing (${vp.nome} ${vp.width}px)`, () => {
     test.use({ viewport: { width: vp.width, height: vp.height } });
-    test.skip(!LANDING_ROTA || !DOCS_URL, 'P-03/P-06 pendentes: defina LANDING_ROTA e DOCS_URL');
 
-    test('o footer tem o link de Documentação com o destino aprovado, e o destino responde com status < 400', async ({
-      page,
-      request,
-    }) => {
-      await page.goto(LANDING_ROTA!);
-      const link = page.getByTestId('footer-link-documentacao');
+    test('CA-14 o footer tem um único link de Documentação, com href = URL_DOCUMENTACAO', async ({ page }) => {
+      await page.goto(LANDING_ROTA);
+      const link = page.locator('footer').getByTestId('footer-link-documentacao');
+      await expect(link).toHaveCount(1);
       await expect(link).toBeVisible();
-      await expect(link).toHaveAttribute('href', DOCS_URL!);
-      await expect(page.locator('footer').getByTestId('footer-link-documentacao')).toHaveCount(1);
-
-      const destino = new URL(DOCS_URL!, page.url()).toString();
-      const resposta = await request.get(destino);
-      expect(resposta.status()).toBeLessThan(400);
+      await expect(link).toHaveAttribute('href', DOCS_URL);
     });
 
-    test('com prefers-reduced-motion: reduce, nenhum elemento tem animação ou transição com duração > 0', async ({
+    test('CA-14 o link de Documentação abre em nova aba com target=_blank e rel=noopener', async ({ page }) => {
+      await page.goto(LANDING_ROTA);
+      const link = page.locator('footer').getByTestId('footer-link-documentacao');
+      await expect(link).toHaveAttribute('target', '_blank');
+      const rel = (await link.getAttribute('rel')) ?? '';
+      expect(rel.split(/\s+/)).toContain('noopener');
+    });
+
+    test('CA-2 com prefers-reduced-motion: reduce, nenhum elemento tem animação ou transição com duração > 0', async ({
       page,
     }) => {
       await page.emulateMedia({ reducedMotion: 'reduce' });
-      await page.goto(LANDING_ROTA!);
+      await page.goto(LANDING_ROTA);
       const animados = await page.evaluate(() => {
         const segundos = (v: string) =>
           Math.max(...v.split(',').map((s) => (s.trim().endsWith('ms') ? parseFloat(s) / 1000 : parseFloat(s) || 0)));
@@ -52,8 +53,8 @@ for (const vp of VIEWPORTS) {
       expect(animados).toEqual([]);
     });
 
-    test('a landing não transborda a largura da tela', async ({ page }) => {
-      await page.goto(LANDING_ROTA!);
+    test('CA-2 a landing não transborda a largura da tela', async ({ page }) => {
+      await page.goto(LANDING_ROTA);
       const largura = await page.evaluate(() => document.documentElement.scrollWidth);
       expect(largura).toBeLessThanOrEqual(vp.width);
     });

@@ -1,6 +1,6 @@
 # Especificação técnica: refatoração de UI/UX do Alçadas
 
-- **Status:** rascunho para execução (dez/2026)
+- **Status:** rascunho para execução (dez/2026). Atualizado em 2026-12-07 com os CA-13 a CA-17 (seção 7.1) e o contrato do painel lateral de Aprovações (seção 5.3.1).
 - **Origem:** ata da reunião conjunta Claude × Codex
 - **Decisões e pendências com o usuário:** [decisoes.md](./decisoes.md)
 
@@ -33,8 +33,8 @@ Levantamento feito em `refactor/regras`. A ata usou nomes genéricos; esta tabel
 | Auditoria | `features/audit/audit.component.ts` | Rota `/auditoria` |
 | Riscos | `features/risks/risks.component.ts` | Rota `/riscos` |
 | Dashboard | `features/dashboard/` | Rota `/dashboard` |
-| Orçamentos (estilo IDE) | **não identificado** | Pendência P-05 |
-| Landing page | **não existe** em `apps/web` | `/` redireciona para `/dashboard`. Pendência P-06 |
+| Orçamentos (estilo IDE) | **a confirmar.** Proposta: visão "Fluxo & Auditoria" de `features/limits/limits.component.html:463-593` | Pendência P-05, com a lista de elementos em `decisoes.md` |
+| Landing page | `features/landing/` | Rota pública `/` (`app.routes.ts:5-13`), sem `authGuard` (`#170`). P-06 resolvida. Correção de 2026-12-07: a versão anterior dizia que a landing não existia |
 | Backend de decisões | `apps/api/src/app/solicitacoes/decisoes.controller.ts` e `decisoes.service.ts` | |
 | E2E | `apps/web-e2e/src/` (Playwright) | |
 
@@ -255,7 +255,7 @@ Regras:
 ### 5.2 Solicitações
 
 - A tela usa `app-table` na listagem. O clique na linha abre `app-right-drawer`.
-- **A ordem dos 7 itens do drawer é obrigatória e testada** (critério 3):
+- **A ordem dos itens do drawer é obrigatória e testada** (CA-3):
 
 | # | Item | Fonte (`RequestItem`) | `data-testid` |
 |---|---|---|---|
@@ -265,11 +265,13 @@ Regras:
 | 4 | Categoria | `categoriaLabel` | `detalhe-categoria` |
 | 5 | Fluxo submetido | `fluxoDestinado.nome` e etapa atual | `detalhe-fluxo` |
 | 6 | Histórico | `app-timeline-execucao` (compacto) a partir de `fluxoDestinado.etapas` | `detalhe-historico` |
-| 7 | Link para a trilha de auditoria | `routerLink` para `/auditoria` com `queryParams: { solicitacao: id }` | `detalhe-link-auditoria` |
+| 7 | Link para a trilha de auditoria | `routerLink` para `/auditoria` com `queryParams: { solicitacaoId: id }`, quando o usuário tem acesso à rota | `detalhe-link-auditoria` |
 
-- Os 7 itens são irmãos diretos de um contêiner com `data-testid="detalhe-solicitacao"`, e a ordem no DOM é a da tabela acima.
+- Os itens ficam dentro do contêiner `data-testid="detalhe-solicitacao"`, na ordem da tabela. Quem tem acesso a `/auditoria` vê sete itens. Quem não tem essa permissão vê os seis primeiros.
 - `AlertaRisco`, quando existir, aparece dentro do Histórico, na etapa afetada, e não cria um item novo na lista.
-- A rota de auditoria precisa ler `?solicitacao=` e abrir a trilha daquele pedido. Mudar só o frontend basta, porque `GET /api/solicitacoes/:id/trilha` já existe.
+- O link usa `?solicitacaoId=` para abrir a trilha do pedido selecionado.
+
+- O fonte `requests.component.scss` mede 55.416 bytes. A folha concentra os estilos do painel, dos formulários e do Kanban opcional, cuja remoção depende de decisão de produto. O tamanho de `anyComponentStyle` fica pendente de medição no build.
 
 ### 5.3 Aprovações (substitui o Kanban)
 
@@ -286,6 +288,24 @@ Regras:
   - Na interface, o botão de confirmar fica desabilitado e `decisao-erro` mostra a mensagem enquanto `motivo.trim().length < 10`.
 - **Depois de decidir:** o item sai de Pendentes sem recarregar a página e aparece em Histórico com o status novo.
 
+#### 5.3.1 Contrato do painel lateral de Aprovações (reunião conjunta de 2026-12-07, CA-13)
+
+O painel lateral de Aprovações usa **a mesma estrutura e os mesmos `data-testid`** do painel de Solicitações (seção 5.2). Não há ids novos nem variações.
+
+1. **Contêiner:** `data-testid="detalhe-solicitacao"`.
+2. **Itens na ordem do DOM:** `detalhe-titulo`, `detalhe-solicitante`, `detalhe-valor`, `detalhe-categoria`, `detalhe-fluxo`, `detalhe-historico`, `detalhe-link-auditoria` quando houver acesso à rota.
+   - As fontes de dados são as mesmas da tabela da seção 5.2.
+   - O link leva a `/auditoria?solicitacaoId=<id>`.
+3. **Ações:**
+   - `acao-aprovar`, `acao-rejeitar` e `acao-ajuste` vêm depois do último item visível do painel, o link de auditoria ou o Histórico.
+   - Elas só são renderizadas quando as três condições valem ao mesmo tempo:
+     - a aba ativa é Pendentes;
+     - o item está pendente;
+     - o usuário pode decidir na etapa atual.
+   - No Histórico, e para quem não tem alçada (por exemplo, o `SOLICITANTE`), não existe nenhum elemento `[data-testid^="acao-"]` no DOM. Não basta esconder com CSS.
+4. **Na API, nada muda.** As decisões continuam passando pelos endpoints atuais, e o `status` só muda pela `MaquinaEstadosService` (ADR-005).
+5. **Andamento:** o texto "Aprovação X de Y" dentro de `detalhe-fluxo` ou `detalhe-historico` vem de `montarProgresso()`, e não de `etapaAtualNumero`/`totalEtapas` (`#198`).
+
 ### 5.4 Fluxos e Trilhas
 
 - A listagem de fluxos em `my-limits` passa a usar `app-table`, com as colunas Nome, Categoria, Faixas, Etapas, Status e Atualizado em.
@@ -299,12 +319,20 @@ Regras:
 
 ### 5.6 Dashboard e Orçamentos
 
-- Bloqueados até a aprovação das listas concretas (P-02 e P-05).
+- Continuam bloqueados até o usuário aprovar as listas concretas.
+- As propostas, com `arquivo:linha`, estão em `decisoes.md`:
+  - **P-02:** widgets do dashboard;
+  - **P-05:** identificação da tela "Orçamentos" e dos seus elementos.
+- Os critérios dessas telas só são escritos depois da resposta.
 
 ### 5.7 Landing
 
-- Ver a pendência P-06, sobre a existência e a rota da landing, e a P-03, sobre a URL da Documentação.
-- Seções mínimas, depois da definição:
+- **Rota:** `/` é pública e carrega `features/landing/` (`#170`). A P-06 foi resolvida.
+- **URL da Documentação:**
+  - fica na constante exportada `URL_DOCUMENTACAO`, em `features/landing/landing.component.ts`;
+  - o valor provisório é `'https://github.com/Alcadas/alcadas-docs'` até a resposta à P-03;
+  - o link do footer usa essa constante, com `target="_blank"` e `rel="noopener"`, e não usa um endereço fixo no template (CA-14).
+- Seções mínimas:
   - hero;
   - "Como funciona", em 3 passos;
   - benefícios;
@@ -329,8 +357,8 @@ Regras:
 Cada critério indica como deve ser verificado. Enquanto não houver autorização para Jest e e2e (P-01), o status de todos é **NÃO VERIFICADO**.
 
 1. **Recuperar senha = Login.** As duas telas têm `auth-shell > auth-card > (auth-title, auth-form, auth-actions)`, com as mesmas classes de layout. Em `auth-actions`, o gap entre botões vem de `--space-3`. *Verificação:* e2e compara a árvore de `data-testid` e as classes do contêiner nas duas rotas, em viewports de 1280px e 375px.
-2. **Landing.** `footer-link-documentacao` existe, tem `href` igual à URL aprovada em P-03 e responde com status menor que 400. Com `prefers-reduced-motion: reduce`, nenhum elemento animado tem `animation-duration` ou `transition-duration` maior que 0. *Verificação:* e2e com `page.emulateMedia({ reducedMotion: 'reduce' })`.
-3. **Drawer de Solicitações.** Os filhos de `detalhe-solicitacao` aparecem exatamente na ordem `detalhe-titulo`, `detalhe-solicitante`, `detalhe-valor`, `detalhe-categoria`, `detalhe-fluxo`, `detalhe-historico`, `detalhe-link-auditoria`. O link leva a `/auditoria?solicitacao=<id>`. *Verificação:* spec de componente e e2e.
+2. **Landing.** `footer-link-documentacao` existe, tem `href` igual à URL aprovada em P-03 e responde com status menor que 400. Até a resposta à P-03, o `href` é verificado pelo CA-14. Com `prefers-reduced-motion: reduce`, nenhum elemento animado tem `animation-duration` ou `transition-duration` maior que 0. *Verificação:* e2e com `page.emulateMedia({ reducedMotion: 'reduce' })`.
+3. **Drawer de Solicitações.** Os itens de `detalhe-solicitacao` seguem a ordem da seção 5.2. Para quem pode acessar a auditoria, o sétimo item leva a `/auditoria?solicitacaoId=<id>`. Para os demais usuários, a sequência termina no Histórico. *Verificação:* spec de componente e e2e.
 4. **Aprovações: Pendentes → Histórico.** Depois de uma decisão bem-sucedida, a linha sai de `aba-pendentes` sem reload e aparece em `aba-historico`. No Histórico, `acao-aprovar`, `acao-rejeitar` e `acao-ajuste` não existem no DOM. *Verificação:* e2e e spec.
 5. **Justificativa.**
    - Na interface, com `motivo` vazio, só com espaços ou com menos de 10 caracteres depois do trim, o botão de confirmar fica desabilitado e `decisao-erro` fica visível.
@@ -348,6 +376,21 @@ Cada critério indica como deve ser verificado. Enquanto não houver autorizaç�
 11. **Shared testados.** Cada componente da seção 4 tem `*.spec.ts`, e a suíte `npx nx test web` fica verde. *Verificação:* execução do Jest, que depende de P-01.
 12. **Worktrees fora.** Nenhum teste coletado e nenhum arquivo revisado fica sob `.claude/worktrees/`. *Verificação:* conferir que `testPathIgnorePatterns` ou `exclude` cobrem esse caminho, e o relatório da suíte.
 
+### 7.1 Critérios da rodada de lacunas (reunião conjunta de 2026-12-07)
+
+**Regras desta rodada:**
+- Cada critério cita o teste que o cobre.
+- O nome do `it`/`test` contém o id do critério (por exemplo, `CA-13: ...`).
+- Sem execução autorizada (P-01) ou CI verde, o status é **NÃO VERIFICADO (estático)**.
+
+| CA | Critério | Teste que cobre | Dono do teste |
+|---|---|---|---|
+| **CA-13** | O painel lateral de Aprovações segue a ordem da seção 5.3.1. O link de auditoria aparece como sétimo item para quem tem acesso à rota. Em Pendentes, com alçada, as ações vêm depois do último item visível. No Histórico e para o `SOLICITANTE`, o painel é somente leitura. | Spec `features/approvals/approvals.component.spec.ts` e e2e `apps/web-e2e/src/refactor-ui/ca04-06-aprovacoes.spec.ts` | Spec: Codex (testador)<br>E2e: Claude (QA) |
+| **CA-14** | (a) `landing.component.ts` exporta `URL_DOCUMENTACAO`, com o valor provisório `'https://github.com/Alcadas/alcadas-docs'` até a resposta à P-03.<br>(b) O `href` de `[data-testid="footer-link-documentacao"]` é igual a `URL_DOCUMENTACAO`.<br>(c) O link tem `target="_blank"` e um `rel` que contém `noopener`.<br>(d) O template não tem a URL escrita à mão, e nenhum link de Documentação aponta para `#documentacao`. | Spec: `features/landing/landing.component.spec.ts`, que importa a constante<br>E2e: `ca02-landing.spec.ts`, com `DOCS_URL` padrão igual ao valor provisório e sobrescrito por variável de ambiente | Spec: Codex (testador)<br>E2e: Claude (QA) |
+| **CA-15** | Os specs dos componentes shared cobrem estes casos, cada um num `it` próprio:<br>(a) `timeline-execucao`: com `etapas = []`, `timeline-empty` mostra "Este fluxo não possui etapas." e há zero `timeline-step`;<br>(b) `alert`: `role="status"` para `info` e `success`, e clicar no botão de fechar emite `dismissed` quando o alerta é `dismissible`;<br>(c) `status-badge`: um status fora do mapeamento faz `statusToBadgeVariant()` devolver `'neutral'`. | `shared/components/timeline-execucao/timeline-execucao.component.spec.ts`, `alert/alert.component.spec.ts` e `status-badge/status-badge.component.spec.ts` | Codex (testador) |
+| **CA-16** | `jest.preset.js`:<br>(a) o padrão de worktree começa com `^` e é montado a partir de `path.resolve(__dirname, '.claude', 'worktrees')`, com cada segmento escapado para regex;<br>(b) aceita `/` e `\` como separador;<br>(c) fica em `testPathIgnorePatterns` **e** em `modulePathIgnorePatterns`, concatenado aos valores do `nxPreset`;<br>(d) consequência: rodar o Jest de dentro de um worktree (`<raiz>/.claude/worktrees/x/`) não ignora os testes do próprio worktree, só os worktrees aninhados nele. | **Leitura:** o revisor confere (a), (b) e (c).<br>**Execução (depende da P-01):** num worktree, `npx nx test web` lista suítes cujo caminho contém `.claude/worktrees/<x>/apps/web/`. | Codex (implementador), conferido pelo revisor |
+| **CA-17** | (a) `recuperar-senha.css` não existe mais.<br>(b) `recuperar-senha.ts` usa `styleUrl: './recuperar-senha.scss'`, porque o `.scss` já existe na pasta.<br>(c) Uma busca por `recuperar-senha.css` em `apps/` e em `docs/` não encontra nenhuma referência no código.<br>(d) O build do `web` continua passando.<br>**Atenção:** hoje o `.css` **ainda está referenciado** em `recuperar-senha.ts:11`. Só apagar o arquivo quebra o build. Por isso o `recuperar-senha.ts` precisa entrar na lista de arquivos do implementador. | Leitura e busca, mais `npx nx build web` (depende da P-01 ou do CI) | Codex (implementador) |
+
 ## 8. Ordem de entrega e definição de pronto
 
 | Ordem | Entrega | Situação |
@@ -356,9 +399,10 @@ Cada critério indica como deve ser verificado. Enquanto não houver autorizaç�
 | 2 | Login e Recuperar senha | Sem bloqueio |
 | 3 | Solicitações e Aprovações | Sem bloqueio |
 | 4 | Fluxos e Trilhas (listagem e auditoria) | Sem bloqueio |
-| 5 | Dashboard e Orçamentos | Bloqueada por P-02 e P-05 |
-| 6 | Landing | Bloqueada por P-03 e P-06 |
-| 7 | Editor de Fluxos | Bloqueado por D-04, em entrega separada |
+| 5 | Dashboard e Orçamentos | Bloqueada pela resposta à P-02 e à P-05. As propostas estão prontas em `decisoes.md` |
+| 6 | Landing | P-06 resolvida (`#170`). O link usa a URL provisória (CA-14) até a resposta à P-03 |
+| 7 | Editor de Fluxos | Bloqueado pela D-04 e pela resposta à P-07, em entrega separada. A tabela de ações por etapa está pronta em `decisoes.md` |
+| — | Lacunas da `refactor/regras` (CA-13 a CA-17) | Em andamento. A forma de virar PR depende da P-08 |
 
 **Definição de pronto por tela:**
 

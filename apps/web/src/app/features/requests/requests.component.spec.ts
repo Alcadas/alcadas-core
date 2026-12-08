@@ -4,7 +4,7 @@ import { registerLocaleData } from '@angular/common';
 import localePt from '@angular/common/locales/pt';
 import { DEFAULT_CURRENCY_CODE, LOCALE_ID } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { ActivatedRoute, Router } from '@angular/router';
+import { provideRouter } from '@angular/router';
 import { SolicitacaoResponseDto } from '@alcadas-core/models';
 import { AuthUser } from '../../core/auth/auth.models';
 import { AuthService } from '../../core/auth/auth.service';
@@ -15,6 +15,7 @@ import { RequestsComponent } from './requests.component';
 import { RequestItem } from './requests.models';
 import { LimitsService } from '../limits/services/limits.service';
 import { RequestsService } from './services/requests.service';
+import { SettingsService } from '../settings/services/settings.service';
 
 registerLocaleData(localePt, 'pt-BR');
 
@@ -62,20 +63,7 @@ describe('RequestsComponent', () => {
         { provide: LOCALE_ID, useValue: 'pt-BR' },
         { provide: DEFAULT_CURRENCY_CODE, useValue: 'BRL' },
         { provide: AuthService, useValue: { currentUser: () => usuario } },
-        {
-          provide: Router,
-          useValue: {
-            navigate: jest.fn(),
-          },
-        },
-        {
-          provide: ActivatedRoute,
-          useValue: {
-            snapshot: {
-              queryParams: {},
-            },
-          },
-        },
+        provideRouter([]),
       ],
     }).compileComponents();
     http = TestBed.inject(HttpTestingController);
@@ -613,7 +601,7 @@ describe('RequestsComponent', () => {
 
     it('inicia na visão em tabela por padrão para acompanhamento do solicitante e permite alternar para kanban', () => {
       expect(component.viewMode()).toBe('table');
-      expect((fixture.nativeElement as HTMLElement).querySelector('.requests-table')).toBeTruthy();
+      expect((fixture.nativeElement as HTMLElement).querySelector('app-table [data-testid="table"]')).toBeTruthy();
 
       component.setViewMode('kanban');
       fixture.detectChanges();
@@ -801,6 +789,34 @@ describe('RequestsComponent', () => {
     function banner(): HTMLElement | null {
       return fixture.nativeElement.querySelector('[data-testid="banner-ajuste"]');
     }
+
+    it.each([true, false])('CA-3: mantém a ordem dos detalhes com acesso à auditoria = %s', async (comAcesso) => {
+      if (!comAcesso) usuario = { ...usuario, id: 'ana', role: 'SOLICITANTE' };
+      const permissao = jest.spyOn(TestBed.inject(SettingsService), 'canCurrentUserAccessUrl')
+        .mockReturnValue(comAcesso);
+      try {
+        iniciar();
+        responderCarga();
+        abrirComTrilha('sol-003', []);
+        await fixture.whenStable();
+
+        const drawer = (fixture.nativeElement as HTMLElement)
+          .querySelector('[data-testid="detalhe-solicitacao"]');
+        const detalhes = drawer?.querySelectorAll('[data-testid^="detalhe-"]') ?? [];
+        expect(Array.from(detalhes, (item) => item.getAttribute('data-testid'))).toEqual([
+          'detalhe-titulo',
+          'detalhe-solicitante',
+          'detalhe-valor',
+          'detalhe-categoria',
+          'detalhe-fluxo',
+          'detalhe-historico',
+          ...(comAcesso ? ['detalhe-link-auditoria'] : []),
+        ]);
+        expect(drawer?.querySelector('[data-testid="progresso-aprovacao"]')).toBeTruthy();
+      } finally {
+        permissao.mockRestore();
+      }
+    });
 
     const pedidoDeAjuste = eloDaApi({
       sequencia: 2,
