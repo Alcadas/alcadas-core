@@ -4,3 +4,4 @@ export * from './lib/categorias';
 export * from './lib/modelos-regras';
 export * from './lib/resolucao-fluxo';
 export * from './lib/fluxo-inteligente';
+export * from './lib/status';

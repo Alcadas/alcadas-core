@@ -1,11 +1,11 @@
-$primary: #644ef3;
-$primary-light: #bdb4fc;
-$primary-dark: #4e3ac9;
-$text: #0f172a;
-$muted: #64748b;
-$border: #e2e8f0;
-$border-light: #eef2f6;
-$bg-page: #f8fafc;
+$primary: var(--color-primary);
+$primary-light: var(--color-primary-light);
+$primary-dark: var(--color-primary-dark);
+$text: var(--color-text);
+$muted: var(--color-text-muted);
+$border: var(--color-border);
+$border-light: var(--color-surface-muted);
+$bg-page: var(--color-surface-muted);
 
 :host {
   display: flex;
@@ -17,11 +17,6 @@ $bg-page: #f8fafc;
   background-color: #ffffff;
 }
 
-/* Ações Projetadas no PageHeader */
-
-/* ========================================================================= */
-/* 3. CONTAINER DE CONTEÚDO (DIV DEBAIXO DO HEADER ONDE O DRAWER LATERAL FICA)*/
-/* ========================================================================= */
 .requests-body-container {
   position: relative;
   flex: 1;
@@ -49,117 +44,6 @@ $bg-page: #f8fafc;
   }
 }
 
-/* ========================================================================= */
-/* 4. KPI CARDS (Padrão idêntico aos quick-cards do dashboard)               */
-/* ========================================================================= */
-
-/* ========================================================================= */
-/* 5. TOOLBAR UNIFICADA (Visão, Status, Filtros por dropdown e Ações)        */
-/* ========================================================================= */
-.toolbar-section {
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
-  padding-bottom: 0.65rem;
-  border-bottom: 1px solid #eef2f6;
-}
-
-.toolbar-top-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.85rem;
-  flex-wrap: wrap;
-}
-
-.toolbar-tabs-group {
-  display: flex;
-  align-items: center;
-  gap: 0.85rem;
-  flex-wrap: wrap;
-}
-
-.status-filter-pills {
-  display: flex;
-  align-items: center;
-  gap: 0.35rem;
-  flex-wrap: wrap;
-}
-
-.status-filter-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
-  padding: 0.38rem 0.7rem;
-  border-radius: 8px;
-  border: 1px solid transparent;
-  background: transparent;
-  color: #64748b;
-  font-size: 0.78rem;
-  font-weight: 600;
-  cursor: pointer;
-  transition: all 0.15s ease;
-
-  .pill-icon {
-    font-size: 16px;
-  }
-
-  .pill-count {
-    font-size: 0.68rem;
-    font-weight: 700;
-    padding: 0.08rem 0.42rem;
-    border-radius: 999px;
-    background: #f1f5f9;
-    color: #475569;
-
-    &.badge-warning {
-      background: #fef3c7;
-      color: #b45309;
-    }
-
-    &.badge-success {
-      background: #d1fae5;
-      color: #047857;
-    }
-
-    &.badge-adjust {
-      background: #e0e7ff;
-      color: #4338ca;
-    }
-
-    &.badge-danger {
-      background: #fee2e2;
-      color: #b91c1c;
-    }
-  }
-
-  &:hover:not(.is-active) {
-    background: #f8fafc;
-    color: #0f172a;
-  }
-
-  &.is-active {
-    background: #f5f3ff;
-    color: $primary;
-    border-color: rgba($primary, 0.25);
-  }
-}
-
-.toolbar-filters-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.85rem;
-  flex-wrap: wrap;
-}
-
-.filter-dropdowns {
-  display: flex;
-  align-items: center;
-  gap: 0.65rem;
-  flex-wrap: wrap;
-}
-
 .select-wrapper {
   display: inline-flex;
   align-items: center;
@@ -178,7 +62,7 @@ $bg-page: #f8fafc;
 
   &:focus-within {
     border-color: $primary;
-    box-shadow: 0 0 0 2px rgba($primary, 0.12);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-primary) 12%, transparent);
   }
 }
 
@@ -214,103 +98,6 @@ $bg-page: #f8fafc;
   color: $muted;
 }
 
-.table-actions-strip {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  flex-wrap: wrap;
-}
-
-/* ========================================================================= */
-/* 6. CARDS DE SOLICITAÇÃO (Padrão idêntico a Minhas Alçadas e Dashboard)    */
-/* ========================================================================= */
-
-/* Linha 1 do Card: Título, Status, Solicitante e Valor */
-.card-header-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-}
-
-.card-title {
-  margin: 0;
-  font-size: 0.88rem;
-  font-weight: 700;
-  color: $text;
-  letter-spacing: -0.01em;
-}
-
-/* Status Pill com Dot Semântico (Idêntico a Minhas Alçadas) */
-.status-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.3rem;
-  font-size: 0.65rem;
-  font-weight: 600;
-  padding: 0.12rem 0.5rem;
-  border-radius: 999px;
-
-  .status-dot {
-    width: 6px;
-    height: 6px;
-    border-radius: 50%;
-  }
-
-  &.badge-success {
-    background: #ecfdf5;
-    color: #059669;
-    .status-dot { background: #10b981; }
-  }
-
-  &.badge-warning {
-    background: #fef3c7;
-    color: #d97706;
-    .status-dot { background: #f59e0b; }
-  }
-
-  &.badge-adjust {
-    background: #ffedd5;
-    color: #ea580c;
-    .status-dot { background: #f97316; }
-  }
-
-  &.badge-danger {
-    background: #fee2e2;
-    color: #dc2626;
-    .status-dot { background: #ef4444; }
-  }
-}
-
-.priority-pill {
-  display: inline-flex;
-  align-items: center;
-  font-size: 0.6rem;
-  font-weight: 700;
-  text-transform: uppercase;
-  padding: 0.05rem 0.35rem;
-  border-radius: 3px;
-
-  &.priority-critical { background: #fee2e2; color: #b91c1c; }
-  &.priority-high     { background: #ffedd5; color: #c2410c; }
-  &.priority-medium   { background: #fef9c3; color: #854d0e; }
-  &.priority-low      { background: #f1f5f9; color: #475569; }
-}
-
-.value-amount {
-  font-size: 0.95rem;
-  font-weight: 800;
-  color: $text;
-  letter-spacing: -0.01em;
-}
-
-/* Linha 2 do Card: Metadados Estruturais */
-
-/* Linha 3 do Card: Pipeline Stepper (Idêntico a Minhas Alçadas) */
-
-/* ========================================================================= */
-/* 7. VISUALIZAÇÃO EM TABELA                                                 */
-/* ========================================================================= */
 .table-container-card {
   background: #ffffff;
   border: 1px solid $border;
@@ -355,7 +142,7 @@ $bg-page: #f8fafc;
   display: inline-flex;
   align-items: center;
   gap: 0.2rem;
-  font-size: 0.65rem;
+  font-size: var(--text-2xs);
   font-weight: 600;
 
   .tag-icon { font-size: 13px; }
@@ -368,7 +155,7 @@ $bg-page: #f8fafc;
 }
 
 .department-name {
-  font-size: 0.65rem;
+  font-size: var(--text-2xs);
   color: $muted;
   display: block;
 }
@@ -382,12 +169,6 @@ $bg-page: #f8fafc;
   font-size: 0.7rem;
   font-weight: 600;
   color: #334155;
-  display: block;
-}
-
-.step-current-label {
-  font-size: 0.65rem;
-  color: $muted;
   display: block;
 }
 
@@ -409,7 +190,7 @@ $bg-page: #f8fafc;
   }
 
   .requester-role {
-    font-size: 0.65rem;
+    font-size: var(--text-2xs);
     color: $muted;
   }
 }
@@ -424,79 +205,11 @@ $bg-page: #f8fafc;
     font-weight: 600;
     color: #334155;
   }
-
-  .step-current-pill {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.3rem;
-    font-size: 0.65rem;
-    color: #475569;
-    background: #f1f5f9;
-    padding: 0.15rem 0.45rem;
-    border-radius: 4px;
-    width: fit-content;
-
-    .step-dot {
-      width: 5px;
-      height: 5px;
-      border-radius: 50%;
-      background: $primary;
-    }
-  }
 }
 
 .td-status {
   white-space: nowrap;
 
-  .status-pill {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.35rem;
-    padding: 0.25rem 0.6rem;
-    border-radius: 9999px;
-    font-size: 0.65rem;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
-
-    .status-dot {
-      width: 6px;
-      height: 6px;
-      border-radius: 50%;
-      background: currentColor;
-    }
-
-    &.status-success {
-      background: #ecfdf5;
-      color: #059669;
-      border: 1px solid #a7f3d0;
-    }
-
-    &.status-warning {
-      background: #fffbeb;
-      color: #d97706;
-      border: 1px solid #fde68a;
-    }
-
-    &.status-adjust {
-      background: #eff6ff;
-      color: #2563eb;
-      border: 1px solid #bfdbfe;
-    }
-
-    &.status-danger {
-      background: #fef2f2;
-      color: #dc2626;
-      border: 1px solid #fecaca;
-    }
-
-    &.status-neutral {
-      background: #f8fafc;
-      color: #64748b;
-      border: 1px solid #e2e8f0;
-    }
-  }
 }
 
 .btn-view-trilha {
@@ -570,9 +283,6 @@ $bg-page: #f8fafc;
   }
 }
 
-/* ========================================================================= */
-/* 8. PAGINAÇÃO                                                             */
-/* ========================================================================= */
 .pagination-footer {
   display: flex;
   align-items: center;
@@ -652,41 +362,10 @@ $bg-page: #f8fafc;
   }
 }
 
-/* ========================================================================= */
-/* 9. FORMULÁRIO DE CRIAÇÃO NO DRAWER                                        */
-/* ========================================================================= */
-
-.section-title {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
-  padding: 0 0.35rem;
-  font-size: 0.7rem;
-  font-weight: 700;
-  color: #475569;
-  text-transform: uppercase;
-  letter-spacing: 0.03em;
-
-  .section-icon {
-    font-size: 16px;
-    color: $primary;
-  }
-}
-
 .form-group {
   display: flex;
   flex-direction: column;
   gap: 0.25rem;
-}
-
-.form-row-2 {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 0.75rem;
-
-  @media (max-width: 500px) {
-    grid-template-columns: 1fr;
-  }
 }
 
 .form-label {
@@ -706,14 +385,11 @@ $bg-page: #f8fafc;
 }
 
 .error-msg {
-  font-size: 0.65rem;
+  font-size: var(--text-2xs);
   color: #dc2626;
   font-weight: 500;
 }
 
-/* ========================================================================= */
-/* 10. AÇÕES DE FOOTER DO DRAWER                                             */
-/* ========================================================================= */
 .drawer-footer-actions {
   display: flex;
   align-items: center;
@@ -737,28 +413,6 @@ $bg-page: #f8fafc;
   &:hover { background: #f8fafc; }
 }
 
-.btn-drawer-danger {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
-  padding: 0.45rem 0.85rem;
-  border-radius: 7px;
-  border: 1px solid #fca5a5;
-  background: #ffffff;
-  color: #dc2626;
-  font-size: 0.75rem;
-  font-weight: 600;
-  cursor: pointer;
-  transition: all 0.15s ease;
-
-  .material-symbols-rounded { font-size: 16px; }
-
-  &:hover {
-    background: #fef2f2;
-    border-color: #ef4444;
-  }
-}
-
 .spinner-small {
   width: 14px;
   height: 14px;
@@ -772,9 +426,6 @@ $bg-page: #f8fafc;
   to { transform: rotate(360deg); }
 }
 
-/* ========================================================================= */
-/* 11. PAINEL DE DETALHES & TRILHA                                           */
-/* ========================================================================= */
 .detail-container {
   display: flex;
   flex-direction: column;
@@ -856,7 +507,7 @@ $bg-page: #f8fafc;
     .meta-item {
       display: flex;
       flex-direction: column;
-      .meta-label { font-size: 0.625rem; color: $muted; }
+      .meta-label { font-size: var(--text-2xs); color: $muted; }
       .meta-val { font-size: 0.75rem; font-weight: 600; color: $text; }
     }
   }
@@ -878,135 +529,7 @@ $bg-page: #f8fafc;
       gap: 0.45rem;
       .timeline-header-icon { font-size: 20px; color: $primary; }
       .timeline-heading { margin: 0; font-size: 0.85rem; font-weight: 700; color: $text; }
-      .timeline-subheading { margin: 0.1rem 0 0; font-size: 0.65rem; color: $muted; }
-    }
-  }
-}
-
-.timeline-stepper-vertical {
-  display: flex;
-  flex-direction: column;
-  position: relative;
-}
-
-.timeline-step-item {
-  display: flex;
-  gap: 0.85rem;
-  position: relative;
-  padding-bottom: 1.15rem;
-
-  &:last-child { padding-bottom: 0; }
-
-  .step-indicator-wrapper {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    width: 24px;
-    flex-shrink: 0;
-
-    .step-indicator-badge {
-      width: 24px;
-      height: 24px;
-      border-radius: 50%;
-      background: #f1f5f9;
-      border: 2px solid #cbd5e1;
-      color: $muted;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      z-index: 1;
-
-      .indicator-icon { font-size: 14px; }
-    }
-
-    .step-connector-line {
-      width: 2px;
-      flex: 1;
-      background: $border;
-      margin: 2px 0;
-    }
-  }
-
-  &.is-done {
-    .step-indicator-badge {
-      background: #dcfce7;
-      border-color: #16a34a;
-      color: #16a34a;
-    }
-    .step-connector-line { background: #16a34a; }
-  }
-
-  &.is-current {
-    .step-indicator-badge {
-      background: #ede9fe;
-      border-color: $primary;
-      color: $primary;
-      box-shadow: 0 0 0 3px rgba($primary, 0.18);
-    }
-  }
-
-  &.is-reject {
-    .step-indicator-badge {
-      background: #fee2e2;
-      border-color: #dc2626;
-      color: #dc2626;
-    }
-  }
-
-  .step-card-content {
-    flex: 1;
-    background: #ffffff;
-    border: 1px solid $border;
-    border-radius: 8px;
-    padding: 0.65rem 0.85rem;
-    display: flex;
-    flex-direction: column;
-    gap: 0.35rem;
-
-    .step-card-header {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-
-      .step-title-group {
-        display: flex;
-        align-items: center;
-        gap: 0.4rem;
-        .step-stage-badge { font-size: 0.6rem; font-weight: 700; background: #f1f5f9; color: #475569; padding: 0.05rem 0.35rem; border-radius: 3px; }
-        .step-stage-name { font-size: 0.775rem; color: $text; }
-      }
-
-      .step-timestamp { font-size: 0.65rem; color: #94a3b8; }
-    }
-
-    .step-role-row {
-      display: flex;
-      align-items: center;
-      gap: 0.3rem;
-      font-size: 0.7rem;
-      color: #475569;
-      .role-icon { font-size: 14px; color: $muted; }
-      .role-separator { color: #cbd5e1; }
-      .role-assignee { color: $text; }
-    }
-
-    .step-comment-box {
-      margin-top: 0.25rem;
-      background: #f8fafc;
-      border-left: 3px solid $primary;
-      padding: 0.45rem 0.65rem;
-      border-radius: 0 6px 6px 0;
-      display: flex;
-      gap: 0.35rem;
-
-      .comment-quote-icon { font-size: 14px; color: $primary; flex-shrink: 0; }
-      .comment-text { margin: 0; font-size: 0.7rem; color: #334155; font-style: italic; }
-
-      &.comment-adjust {
-        border-left-color: #ea580c;
-        background: #fff7ed;
-        .comment-quote-icon { color: #ea580c; }
-      }
+      .timeline-subheading { margin: 0.1rem 0 0; font-size: var(--text-2xs); color: $muted; }
     }
   }
 }
@@ -1062,7 +585,7 @@ $bg-page: #f8fafc;
       flex-direction: column;
       min-width: 0;
       .att-filename { font-size: 0.725rem; font-weight: 600; color: $text; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-      .att-meta-size { font-size: 0.625rem; color: $muted; }
+      .att-meta-size { font-size: var(--text-2xs); color: $muted; }
     }
 
     .download-att-btn {
@@ -1079,14 +602,11 @@ $bg-page: #f8fafc;
       transition: all 0.15s ease;
 
       .material-symbols-rounded { font-size: 16px; }
-      &:hover { background: #ede9fe; color: $primary; }
+      &:hover { background: var(--color-primary-subtle); color: $primary; }
     }
   }
 }
 
-/* ========================================================================= */
-/* 12. TOAST FLUTUANTE                                                       */
-/* ========================================================================= */
 .floating-toast {
   position: fixed;
   bottom: 1.5rem;
@@ -1128,9 +648,6 @@ $bg-page: #f8fafc;
   }
 }
 
-/* ========================================================================= */
-/* AÇÕES DA TABELA E BOTÃO EDITAR                                            */
-/* ========================================================================= */
 .table-actions-cell {
   display: inline-flex;
   align-items: center;
@@ -1164,21 +681,6 @@ $bg-page: #f8fafc;
 
 // Cancelamento pelo autor (T06 / #120)
 .btn-drawer-danger-outline,
-.btn-drawer-danger {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
-  padding: 0.5rem 0.9rem;
-  border-radius: 8px;
-  font-size: 0.775rem;
-  font-weight: 600;
-  cursor: pointer;
-  transition: background 0.15s ease;
-
-  .material-symbols-rounded { font-size: 16px; }
-  &:disabled { opacity: 0.6; cursor: not-allowed; }
-}
-
 .btn-drawer-danger-outline {
   margin-right: auto;
   background: #ffffff;
@@ -1274,9 +776,6 @@ $bg-page: #f8fafc;
   }
 }
 
-/* ========================================================================= */
-/* MODAL DE EDIÇÃO DE SOLICITAÇÃO                                            */
-/* ========================================================================= */
 .modal-overlay {
   position: fixed;
   inset: 0;
@@ -1492,9 +991,6 @@ $bg-page: #f8fafc;
   to { opacity: 1; transform: scale(1); }
 }
 
-/* ========================================================================= */
-/* BANNER DE GUIA / PRIMEIRA SOLICITAÇÃO (QUANDO LISTA VAZIA)                */
-/* ========================================================================= */
 .first-request-guide-banner {
   background: linear-gradient(135deg, #f8f6ff 0%, #ffffff 100%);
   border: 1px solid #e0d9ff;
@@ -1510,7 +1006,7 @@ $bg-page: #f8fafc;
     width: 44px;
     height: 44px;
     border-radius: 12px;
-    background: #644ef3;
+    background: var(--color-primary);
     color: #ffffff;
     display: flex;
     align-items: center;
@@ -1540,11 +1036,11 @@ $bg-page: #f8fafc;
       }
 
       .banner-badge {
-        font-size: 0.65rem;
+        font-size: var(--text-2xs);
         font-weight: 700;
         text-transform: uppercase;
-        background: #ede9fe;
-        color: #644ef3;
+        background: var(--color-primary-subtle);
+        color: var(--color-primary);
         padding: 0.15rem 0.45rem;
         border-radius: 9999px;
       }
@@ -1570,9 +1066,9 @@ $bg-page: #f8fafc;
       gap: 0.4rem;
       padding: 0.5rem 1rem;
       border-radius: 8px;
-      border: 1px solid #644ef3;
+      border: 1px solid var(--color-primary);
       background: #ffffff;
-      color: #644ef3;
+      color: var(--color-primary);
       font-size: 0.8rem;
       font-weight: 600;
       cursor: pointer;
@@ -1594,7 +1090,7 @@ $bg-page: #f8fafc;
       padding: 0.5rem 1rem;
       border-radius: 8px;
       border: none;
-      background: #644ef3;
+      background: var(--color-primary);
       color: #ffffff;
       font-size: 0.8rem;
       font-weight: 700;
@@ -1622,7 +1118,7 @@ $bg-page: #f8fafc;
   .btn-guide-inline-link {
     background: transparent;
     border: none;
-    color: #644ef3;
+    color: var(--color-primary);
     font-size: 0.82rem;
     font-weight: 600;
     cursor: pointer;
@@ -1640,9 +1136,6 @@ $bg-page: #f8fafc;
   }
 }
 
-/* ========================================================================= */
-/* MODAL DE CRIAÇÃO DE NOVA SOLICITAÇÃO (AMPLO, MODERNO E DIRETO)             */
-/* ========================================================================= */
 .modal-card-create {
   position: relative;
   z-index: 2;
@@ -1675,7 +1168,7 @@ $bg-page: #f8fafc;
         height: 36px;
         border-radius: 10px;
         background: #f1eeff;
-        color: #644ef3;
+        color: var(--color-primary);
         display: flex;
         align-items: center;
         justify-content: center;
@@ -1784,7 +1277,7 @@ $bg-page: #f8fafc;
         transition: all 0.15s ease;
 
         &:focus {
-          border-color: #644ef3;
+          border-color: var(--color-primary);
           box-shadow: 0 0 0 3px rgba(100, 78, 243, 0.12);
         }
 
@@ -1841,7 +1334,7 @@ $bg-page: #f8fafc;
         padding: 0.2rem 0.65rem;
 
         &:focus-within {
-          border-color: #644ef3;
+          border-color: var(--color-primary);
           box-shadow: 0 0 0 3px rgba(100, 78, 243, 0.12);
         }
 
@@ -1851,7 +1344,7 @@ $bg-page: #f8fafc;
 
         .currency-tag {
           font-weight: 700;
-          color: #644ef3;
+          color: var(--color-primary);
           font-size: 0.9rem;
           margin-right: 0.35rem;
         }
@@ -1882,9 +1375,9 @@ $bg-page: #f8fafc;
     gap: 0.6rem;
     padding: 0.75rem 0.9rem;
     border-radius: 12px;
-    border: 1px solid #c7d2fe;
-    background: #eef2ff;
-    color: #3730a3;
+    border: 1px solid var(--color-primary-light);
+    background: var(--color-primary-subtle);
+    color: var(--color-primary-dark);
 
     .material-symbols-rounded {
       font-size: 1.25rem;
@@ -1937,7 +1430,7 @@ $bg-page: #f8fafc;
     }
 
     .btn-submit {
-      background: #644ef3;
+      background: var(--color-primary);
       color: #ffffff;
       border: none;
       border-radius: 8px;
@@ -2044,7 +1537,7 @@ $bg-page: #f8fafc;
 
 // Categoria → fluxo aplicado (#119)
 .meta-origin {
-  --origin-color: var(--color-primary, #644ef3);
+  --origin-color: var(--color-primary);
   display: inline-flex;
   align-items: center;
   gap: 0.25rem;
@@ -2067,17 +1560,38 @@ $bg-page: #f8fafc;
   }
 }
 
-/* ========================================================================= */
-/* VIEW SWITCHER (KANBAN / TABELA)                                           */
-/* ========================================================================= */
+.meta-origin-quorum { --origin-color: var(--color-primary); }
+.meta-origin-sla { --origin-color: var(--color-warning-text); }
+
+.crud-search-bar {
+  flex: 1 1 16rem;
+  min-inline-size: 0;
+}
+
+.crud-search-box {
+  inline-size: 100%;
+  min-inline-size: 0;
+
+  .crud-search-input { block-size: var(--filter-control-height); }
+}
+.crud-filters-drawer { display: block; }
+.crud-filters-drawer[hidden] { display: none; }
+.crud-filters-drawer .select-wrapper {
+  box-sizing: border-box;
+  block-size: var(--filter-control-height);
+  max-inline-size: 100%;
+}
+.crud-filters-drawer .custom-select { min-inline-size: 0; text-overflow: ellipsis; }
+
+@media (max-width: 480px) {
+  .crud-filters-drawer .select-wrapper { flex: 1 1 100%; min-inline-size: 0; }
+  .crud-filters-drawer .custom-select { flex: 1; }
+}
 
 .state-card-standalone {
   padding: 2rem;
 }
 
-/* ========================================================================= */
-/* QUADRO KANBAN DE SOLICITAÇÕES (ESTILO ALIGNO / LAYERS)                    */
-/* ========================================================================= */
 .kanban-board {
   display: grid;
   grid-template-columns: repeat(4, minmax(265px, 1fr));
@@ -2095,6 +1609,25 @@ $bg-page: #f8fafc;
 }
 
 .kanban-column {
+  --column-color: var(--color-primary);
+  --column-bg: var(--color-primary-subtle);
+  --column-text: var(--color-primary-dark);
+
+  &[data-status='PENDENTE'] {
+    --column-color: var(--color-warning);
+    --column-bg: var(--color-warning-bg);
+    --column-text: var(--color-warning-text);
+  }
+  &[data-status='APROVADA'] {
+    --column-color: var(--color-success);
+    --column-bg: var(--color-success-bg);
+    --column-text: var(--color-success-text);
+  }
+  &[data-status='REJEITADA'] {
+    --column-color: var(--color-danger);
+    --column-bg: var(--color-danger-bg);
+    --column-text: var(--color-danger-text);
+  }
   background: #f4f6fa;
   border: 1px solid #e6eaf2;
   border-radius: 14px;
@@ -2126,6 +1659,7 @@ $bg-page: #f8fafc;
   }
 
   .col-dot {
+    background: var(--column-color);
     width: 9px;
     height: 9px;
     border-radius: 50%;
@@ -2141,6 +1675,8 @@ $bg-page: #f8fafc;
   }
 
   .col-count-pill {
+    background: var(--column-bg);
+    color: var(--column-text);
     font-size: 0.72rem;
     font-weight: 700;
     padding: 0.12rem 0.5rem;
@@ -2273,7 +1809,7 @@ $bg-page: #f8fafc;
   gap: 0.35rem;
   padding: 0.18rem 0.55rem;
   border-radius: 6px;
-  font-size: 0.68rem;
+  font-size: var(--text-2xs);
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.03em;
@@ -2420,7 +1956,7 @@ $bg-page: #f8fafc;
       display: flex;
       align-items: center;
       justify-content: space-between;
-      font-size: 0.69rem;
+      font-size: var(--text-2xs);
       color: #64748b;
 
       .wf-name {
@@ -2444,11 +1980,11 @@ $bg-page: #f8fafc;
       background: #e2e8f0;
       overflow: hidden;
 
-      .progress-fill {
-        height: 100%;
-        border-radius: 999px;
-        transition: width 0.25s ease;
-      }
+      display: block;
+      appearance: none;
+      &::-webkit-progress-bar { background: transparent; }
+      &::-webkit-progress-value { background: var(--column-color); }
+      &::-moz-progress-bar { background: var(--column-color); }
     }
   }
 }
@@ -2489,9 +2025,9 @@ $bg-page: #f8fafc;
       width: 22px;
       height: 22px;
       border-radius: 50%;
-      background: #ede9fe;
+      background: var(--color-primary-subtle);
       color: $primary-dark;
-      font-size: 0.65rem;
+      font-size: var(--text-2xs);
       font-weight: 700;
       display: flex;
       align-items: center;
@@ -2538,9 +2074,6 @@ $bg-page: #f8fafc;
   }
 }
 
-/* ========================================================================= */
-/* MODAL DE CONFIRMAÇÃO DE DECISÃO NO KANBAN                                 */
-/* ========================================================================= */
 .modal-kanban-decision {
   max-width: 540px;
 
@@ -2548,7 +2081,7 @@ $bg-page: #f8fafc;
     font-size: 24px;
 
     &.is-adjust {
-      color: #4f46e5;
+      color: var(--color-primary);
     }
 
     &.is-reject {
@@ -2617,9 +2150,9 @@ $bg-page: #f8fafc;
     }
 
     &.is-adjust {
-      background: #4f46e5;
+      background: var(--color-primary);
       &:hover:not(:disabled) {
-        background: #4338ca;
+        background: var(--color-primary-hover);
       }
     }
 
@@ -2707,26 +2240,6 @@ $bg-page: #f8fafc;
     }
   }
 }
-
-@media (max-width: 640px) {
-  // Os filtros ocupam a largura toda e encolhem, em vez de passar da borda (#178).
-  .filter-dropdowns {
-    width: 100%;
-
-    .select-wrapper {
-      flex: 1 1 100%;
-      min-width: 0;
-      max-width: 100%;
-    }
-
-    .custom-select {
-      flex: 1;
-      min-width: 0;
-      text-overflow: ellipsis;
-    }
-  }
-}
-
 
 .table-select-all {
   display: inline-flex;

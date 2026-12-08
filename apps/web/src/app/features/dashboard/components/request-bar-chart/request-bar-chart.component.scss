@@ -73,12 +73,15 @@
 
     .filter-pills-group {
       display: flex;
+      flex-wrap: wrap;
+      max-inline-size: 100%;
       background: var(--color-slate-100);
       padding: 0.2rem;
       border-radius: var(--radius-md);
       gap: 0.2rem;
 
       .pill-btn {
+        min-block-size: var(--filter-control-height);
         border: none;
         background: transparent;
         padding: 0.25rem 0.65rem;
@@ -163,7 +166,7 @@
     }
 
     .axis-tick-text {
-      font-size: 10px;
+      font-size: var(--text-2xs);
       fill: #94a3b8;
       font-weight: 600;
       font-family: inherit;
@@ -182,7 +185,7 @@
     }
 
     .reference-badge-text {
-      font-size: 9px;
+      font-size: var(--text-2xs);
       font-weight: 700;
       fill: #dc2626;
       font-family: inherit;
@@ -211,7 +214,7 @@
       }
 
       .axis-x-label {
-        font-size: 10px;
+        font-size: var(--text-2xs);
         font-weight: 600;
         fill: #334155;
         font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
@@ -219,7 +222,7 @@
       }
 
       .axis-x-sublabel {
-        font-size: 8.5px;
+        font-size: var(--text-2xs);
         fill: #94a3b8;
         font-weight: 500;
         font-family: inherit;
@@ -258,7 +261,7 @@
     }
 
     .tooltip-tag {
-      font-size: 9px;
+      font-size: var(--text-2xs);
       font-weight: 700;
       padding: 0.15rem 0.45rem;
       border-radius: var(--radius-full);
@@ -266,7 +269,7 @@
       letter-spacing: 0.03em;
 
       &.tag-primary {
-        background: #ede9fe;
+        background: var(--color-primary-subtle);
         color: var(--color-primary);
       }
 
@@ -286,7 +289,7 @@
   }
 
   .tooltip-meta-row {
-    font-size: 10px;
+    font-size: var(--text-2xs);
     color: var(--color-text-muted);
     margin-bottom: 0.4rem;
     display: flex;
@@ -319,7 +322,7 @@
 
   .tooltip-diff-row {
     margin-top: 0.25rem;
-    font-size: 9.5px;
+    font-size: var(--text-2xs);
     font-weight: 600;
 
     .text-warning {
@@ -373,7 +376,7 @@
     }
 
     .footer-kpi-sub {
-      font-size: 9.5px;
+      font-size: var(--text-2xs);
       color: #94a3b8;
     }
   }

@@ -7,6 +7,23 @@ describe('MyLimitsComponent', () => {
   let fixture: ComponentFixture<MyLimitsComponent>;
   let component: MyLimitsComponent;
   let limitsService: LimitsService;
+
+  it('CA-49.3 e CA-49.4: Tentar novamente solicita nova carga após uma falha', async () => {
+    const recarregar = jest.spyOn(limitsService, 'loadFromBackend').mockImplementation(() => {});
+    try {
+      limitsService.loadError.set('Falha simulada de carregamento.');
+      await fixture.whenStable();
+
+      const element: HTMLElement = fixture.nativeElement;
+      const retry = element.querySelector<HTMLButtonElement>('[role="alert"] button.tentar-novamente');
+      expect(retry?.textContent?.trim()).toBe('Tentar novamente');
+      retry?.click();
+
+      expect(recarregar).toHaveBeenCalledTimes(1);
+    } finally {
+      recarregar.mockRestore();
+    }
+  });
   let router: Router;
 
   beforeEach(async () => {

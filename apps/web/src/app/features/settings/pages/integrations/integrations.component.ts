@@ -1,19 +1,28 @@
 import { Component, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { StatusBadgeComponent } from '../../../../shared/components/status-badge/status-badge.component';
 import { FormsModule } from '@angular/forms';
 import { SettingsService } from '../../services/settings.service';
 
 @Component({
   selector: 'app-integrations',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, StatusBadgeComponent],
   template: `
     <div class="settings-page-wrapper">
+      @if (settingsService.erroCarregarTenants?.(); as erro) {
+        <div class="estado-erro" role="alert">
+          <p>{{ erro }}</p>
+          <button type="button" class="btn-settings tentar-novamente"
+            (click)="settingsService.carregarOuSincronizarTenantsComBackend()">
+            Tentar novamente
+          </button>
+        </div>
+      }
       <header class="settings-identity-header">
         <div class="identity-left">
           <div
-            class="identity-avatar-box"
-            style="background: linear-gradient(135deg, #0284c7 0%, #0369a1 100%)"
+            class="identity-avatar-box settings-page-header"
             aria-hidden="true"
           >
             <span class="material-symbols-rounded">hub</span>
@@ -61,13 +70,10 @@ import { SettingsService } from '../../services/settings.service';
               <div class="field-meta">
                 <span class="field-label-title">
                   {{ item.name }}
-                  <span
-                    class="settings-pill"
-                    [class.success]="item.connected"
-                    [class.neutral]="!item.connected"
-                  >
-                    {{ item.connected ? 'Conectado' : 'Disponível' }}
-                  </span>
+                  <app-status-badge
+                    [variant]="item.connected ? 'success' : 'neutral'"
+                    [label]="item.connected ? 'Conectado' : 'Disponível'"
+                  />
                 </span>
                 <p class="field-description">{{ item.description }}</p>
               </div>
@@ -127,12 +133,10 @@ import { SettingsService } from '../../services/settings.service';
               <div class="field-meta">
                 <span class="field-label-title">
                   {{ key.name }}
-                  <span
-                    class="settings-pill"
-                    [class.primary]="key.environment === 'production'"
-                  >
-                    {{ key.environment }}
-                  </span>
+                  <app-status-badge
+                    [variant]="key.environment === 'production' ? 'primary' : 'neutral'"
+                    [label]="key.environment"
+                  />
                 </span>
                 <p class="field-description">
                   Criada em {{ key.createdAt }} · Último uso: {{ key.lastUsedAt }}
@@ -154,40 +158,7 @@ import { SettingsService } from '../../services/settings.service';
       }
     </div>
   `,
-  styles: [
-    `
-      @use '../../shared/settings-form';
-
-      .connector-right {
-        flex-direction: row !important;
-        align-items: center;
-        justify-content: space-between;
-        gap: 1rem !important;
-        flex-wrap: wrap;
-      }
-
-      .sync-info {
-        font-size: 0.8125rem;
-        color: #64748b;
-      }
-
-      .create-key-inline {
-        display: flex;
-        align-items: center;
-        gap: 0.65rem;
-      }
-
-      .api-prefix {
-        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-        font-size: 0.8125rem;
-        padding: 0.35rem 0.65rem;
-        border-radius: 8px;
-        background: #f1f5f9;
-        color: #0f172a;
-        border: 1px solid #e2e8f0;
-      }
-    `,
-  ],
+  styleUrl: './integrations.component.scss',
 })
 export class IntegrationsComponent {
   readonly settingsService = inject(SettingsService);

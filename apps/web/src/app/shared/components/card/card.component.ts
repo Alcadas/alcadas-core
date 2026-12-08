@@ -12,17 +12,7 @@ import { Component, input } from '@angular/core';
       <ng-content select="[card-footer]" />
     </section>
   `,
-  styles: [`
-    :host { display: block; min-width: 0; }
-    section { background: var(--color-surface); border: var(--border-width) solid var(--color-border);
-      border-radius: var(--radius-lg); box-shadow: var(--shadow-sm); }
-    .muted { background: var(--color-surface-muted); }
-    .outlined { box-shadow: none; }
-    [data-padding='sm'] { padding: var(--space-3); }
-    [data-padding='md'] { padding: var(--space-4); }
-    [data-padding='lg'] { padding: var(--space-6); }
-    h2, p { margin: 0 0 var(--space-3); }
-  `],
+  styleUrl: './card.component.scss',
 })
 export class CardComponent {
   readonly title = input<string>();

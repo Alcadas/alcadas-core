@@ -51,7 +51,7 @@
 .item-kbd,
 .palette-footer kbd {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 0.68rem;
+  font-size: var(--text-2xs);
   font-weight: 600;
   color: #64748b;
   background: #f8fafc;
@@ -125,7 +125,7 @@
 }
 
 .item-group {
-  font-size: 0.68rem;
+  font-size: var(--text-2xs);
   font-weight: 600;
   color: #64748b;
   background: #f1f5f9;

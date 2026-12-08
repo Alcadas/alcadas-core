@@ -39,28 +39,37 @@
         <span>Apenas personalizadas</span>
       </label>
 
-      <button
-        type="button"
-        class="rc-btn primary"
-        data-testid="btn-nova-regra"
-        (click)="openCreateModal()"
-      >
-        <span class="material-symbols-rounded">add</span>
-        <span>Nova Regra</span>
-      </button>
     </div>
   </section>
+
+@if (limitsService.loadError?.(); as erro) {
+  <div class="estado-erro" role="alert">
+    <p>{{ erro }}</p>
+    <button type="button" class="tentar-novamente" (click)="limitsService.loadFromBackend()">
+      Tentar novamente
+    </button>
+  </div>
+}
+
+  @if (modelosProntos().length > 0) {
+    <section class="rc-model-grid" aria-label="Modelos de regra">
+      @for (modelo of modelosProntos(); track modelo.title) {
+        <button type="button" class="rc-model-card"
+          [attr.aria-pressed]="modeloSelecionado() === modelo.title"
+          (click)="usarModelo(modelo)">
+          <strong>{{ modelo.title }}</strong>
+          <span>{{ modelo.description }}</span>
+        </button>
+      }
+    </section>
+  }
 
   <section class="rc-table-card">
     @if (filteredRules().length === 0) {
       <div class="rc-empty" data-testid="rc-empty">
         <span class="material-symbols-rounded">rule_folder</span>
         <h3>Nenhuma regra encontrada</h3>
-        <p>Ajuste os filtros ou crie uma nova regra reutilizável para usar nos fluxos.</p>
-        <button type="button" class="rc-btn primary" (click)="openCreateModal()">
-          <span class="material-symbols-rounded">add</span>
-          <span>Criar Nova Regra</span>
-        </button>
+        <p>Ajuste os filtros para encontrar uma regra.</p>
       </div>
     } @else {
       <table class="rc-table">
@@ -76,10 +85,10 @@
         </thead>
         <tbody>
           @for (rule of filteredRules(); track rule.title) {
-            <tr data-testid="rc-rule-row">
+            <tr data-testid="rc-rule-row" [attr.data-rule-kind]="rule.type">
               <td>
                 <div class="rc-rule-name">
-                  <span class="material-symbols-rounded rc-rule-icon" [style.color]="rule.badgeColor">
+                  <span class="material-symbols-rounded rc-rule-icon">
                     {{ rule.icon }}
                   </span>
                   <div>
@@ -89,7 +98,7 @@
                 </div>
               </td>
               <td>
-                <span class="rc-type-badge" [style.color]="rule.badgeColor">
+                <span class="rc-type-badge">
                   {{ ruleTypeLabel(rule.type) }}
                 </span>
               </td>
@@ -101,13 +110,12 @@
               </td>
               <td>
                 @if (flowsUsing(rule).length > 0) {
-                  <div style="display: flex; flex-wrap: wrap; gap: 0.35rem;">
+                  <div class="rc-flow-links">
                     @for (fl of flowsUsing(rule); track fl.id) {
                       <button
                         type="button"
-                        class="rc-origin-pill"
+                        class="rc-origin-pill rc-flow-link"
                         [attr.data-testid]="'rule-flow-link-' + fl.id"
-                        style="cursor: pointer; border: 1px solid #c7d2fe; background: #eef2ff; color: #3730a3;"
                         [title]="'Abrir fluxo ' + fl.title + ' no editor'"
                         (click)="openFlowInEditor(fl.id)"
                       >
@@ -153,24 +161,14 @@
         </tbody>
       </table>
       @if (saveFeedbackMessage()) {
-        <div
-          class="rc-success-banner"
-          data-testid="rule-propagation-feedback"
-          role="status"
-          style="margin-top: 0.75rem; padding: 0.65rem 0.9rem; border-radius: 8px; background: #f0fdf4; border: 1px solid #bbf7d0; color: #166534; font-size: 0.85rem;"
-        >
+        <app-alert severity="success" data-testid="rule-propagation-feedback">
           {{ saveFeedbackMessage() }}
-        </div>
+        </app-alert>
       }
       @if (deleteWarningMessage()) {
-        <div
-          class="rc-warning-banner"
-          data-testid="rule-delete-warning"
-          role="alert"
-          style="margin-top: 0.75rem; padding: 0.65rem 0.9rem; border-radius: 8px; background: #fffbeb; border: 1px solid #fde68a; color: #92400e; font-size: 0.85rem;"
-        >
+        <app-alert severity="warning" data-testid="rule-delete-warning">
           {{ deleteWarningMessage() }}
-        </div>
+        </app-alert>
       }
     }
   </section>
@@ -198,35 +196,7 @@
       </header>
 
       <div class="rc-modal-body">
-        <div class="rc-kind-tabs" role="tablist" aria-label="Tipo de regra">
-          <button
-            type="button"
-            role="tab"
-            [class.active]="formKind() === 'CONDITION_VALUE'"
-            [attr.aria-selected]="formKind() === 'CONDITION_VALUE'"
-            (click)="formKind.set('CONDITION_VALUE')"
-          >
-            Teto de Valor
-          </button>
-          <button
-            type="button"
-            role="tab"
-            [class.active]="formKind() === 'APPROVER'"
-            [attr.aria-selected]="formKind() === 'APPROVER'"
-            (click)="formKind.set('APPROVER')"
-          >
-            Aprovação Extra
-          </button>
-          <button
-            type="button"
-            role="tab"
-            [class.active]="formKind() === 'SLA_TIMER'"
-            [attr.aria-selected]="formKind() === 'SLA_TIMER'"
-            (click)="formKind.set('SLA_TIMER')"
-          >
-            Prazo / SLA
-          </button>
-        </div>
+        <p>{{ ruleTypeLabel(formKind()) }}</p>
 
         <div class="rc-field">
           <label for="rc-title">Nome da regra *</label>
@@ -234,7 +204,7 @@
             id="rc-title"
             type="text"
             class="rc-input"
-            placeholder="Ex.: Teto Emergencial TI (Até R$ 25.000)"
+            placeholder="Nome da configuração"
             [ngModel]="formTitle()"
             (ngModelChange)="formTitle.set($event)"
           />
@@ -312,7 +282,7 @@
         }
 
         @if (formError(); as err) {
-          <div class="rc-error" role="alert">{{ err }}</div>
+          <app-alert severity="danger">{{ err }}</app-alert>
         }
       </div>
 

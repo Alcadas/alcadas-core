@@ -4,11 +4,80 @@ import { OrganizationComponent } from './organization.component';
 import { SettingsService } from '../../services/settings.service';
 
 describe('OrganizationComponent', () => {
+  it('CA-46.1: apresenta o papel de Auditoria no cartão do departamento', async () => {
+    const tenant = settingsService.activeTenant();
+    const employee = { ...tenant.organization.employees[0], departmentId: 'dep-op', role: 'AUDITOR' as const };
+    settingsService.tenants.set([{ ...tenant, organization: { ...tenant.organization, employees: [employee] } }]);
+    component.activeTab.set('departments');
+    component.toggleDepartmentExpansion('dep-op');
+    await fixture.whenStable();
+
+    const element: HTMLElement = fixture.nativeElement;
+    expect(element.querySelector('[data-testid="member-role"]')?.textContent?.trim())
+      .toBe('Auditoria');
+  });
+  it('CA-46.1: apresenta o papel de Auditoria na lista de funcionários', async () => {
+    component.activeTab.set('employees');
+    const tenant = settingsService.activeTenant();
+    const employee = { ...tenant.organization.employees[0], role: 'AUDITOR' as const };
+    settingsService.tenants.set([{ ...tenant, organization: { ...tenant.organization, employees: [employee] } }]);
+    await fixture.whenStable();
+
+    const element: HTMLElement = fixture.nativeElement;
+    expect(element.querySelector('.employee-row .budget-caption')?.textContent?.trim())
+      .toBe('Papel: Auditoria');
+  });
+
+  it.each([
+    ['ATIVO', 'Ativo'],
+    ['FERIAS', 'Férias'],
+    ['INATIVO', 'Inativo'],
+  ] as const)('CA-46.2: apresenta o status %s do funcionário como %s', async (status, rotulo) => {
+    component.activeTab.set('employees');
+    const tenant = settingsService.activeTenant();
+    const employee = { ...tenant.organization.employees[0], status };
+    settingsService.tenants.set([{ ...tenant, organization: { ...tenant.organization, employees: [employee] } }]);
+    await fixture.whenStable();
+
+    const element: HTMLElement = fixture.nativeElement;
+    expect(element.querySelector('.employee-row [data-testid="status-badge"]')?.textContent?.trim())
+      .toBe(rotulo);
+  });
+
+  it('CA-49.3: apresenta a mensagem de falha com a ação Tentar novamente', async () => {
+    settingsService.erroCarregarTenants.set('Falha simulada de carregamento.');
+    await fixture.whenStable();
+
+    const element: HTMLElement = fixture.nativeElement;
+    const retry = element.querySelector('button.tentar-novamente');
+    expect(retry?.closest('[role="alert"]')?.textContent).toContain('Falha simulada de carregamento.');
+    expect(retry?.textContent?.trim()).toBe('Tentar novamente');
+  });
+
+  it('CA-49.4: solicita nova carga ao clicar em Tentar novamente', async () => {
+    const recarregar = jest.spyOn(settingsService, 'carregarOuSincronizarTenantsComBackend')
+      .mockImplementation(() => settingsService.erroCarregarTenants.set(null));
+    try {
+      settingsService.erroCarregarTenants.set('Falha simulada de carregamento.');
+      await fixture.whenStable();
+
+      const element: HTMLElement = fixture.nativeElement;
+      element.querySelector<HTMLButtonElement>('button.tentar-novamente')?.click();
+      await fixture.whenStable();
+
+      expect(recarregar).toHaveBeenCalledTimes(1);
+      expect(element.querySelector('button.tentar-novamente')).toBeNull();
+    } finally {
+      recarregar.mockRestore();
+    }
+  });
   let component: OrganizationComponent;
   let fixture: ComponentFixture<OrganizationComponent>;
   let settingsService: SettingsService;
 
   beforeEach(async () => {
+    localStorage.clear();
+    sessionStorage.clear();
     await TestBed.configureTestingModule({
       imports: [OrganizationComponent],
       providers: [SettingsService, provideRouter([])],
@@ -18,6 +87,11 @@ describe('OrganizationComponent', () => {
     component = fixture.componentInstance;
     settingsService = TestBed.inject(SettingsService);
     fixture.detectChanges();
+  });
+
+  afterEach(() => {
+    localStorage.clear();
+    sessionStorage.clear();
   });
 
   it('deve criar o componente de organização', () => {

@@ -1,6 +1,6 @@
 # Especificação técnica: refatoração de UI/UX do Alçadas
 
-- **Status:** rascunho para execução (dez/2026). Atualizado em 2026-12-07 com os CA-13 a CA-17 (seção 7.1) e o contrato do painel lateral de Aprovações (seção 5.3.1).
+- **Status:** rascunho para execução (dez/2026). Atualizado em 2026-12-07 com os CA-13 a CA-17 (seção 7.1) e o contrato do painel lateral de Aprovações (seção 5.3.1). Atualizado em 2026-12-08 com a **Parte II** (seções 9 a 14): refatoração visual Alfa/Beta, contratos congelados e os `CA-10.x` a `CA-19.x`.
 - **Origem:** ata da reunião conjunta Claude × Codex
 - **Decisões e pendências com o usuário:** [decisoes.md](./decisoes.md)
 
@@ -410,3 +410,399 @@ Cada critério indica como deve ser verificado. Enquanto não houver autorizaç�
 - nenhum endpoint ou DTO alterado;
 - critério 10 respeitado;
 - layout conferido em 1280px e 375px.
+
+---
+
+# Parte II: refatoração visual Alfa/Beta (reunião conjunta de 2026-12-08)
+
+## 9. Objetivo, escopo e numeração
+
+**Objetivo.** Padronizar a camada visual do `apps/web` sem mudar regra de negócio:
+
+- tokens da marca (`--color-primary: #644ef3`);
+- rótulos legíveis;
+- moeda pelo pipe;
+- barra de filtros e badge de status únicos;
+- Stepper da trilha;
+- SCSS mais leve;
+- layout de 360 px;
+- "Tentar novamente" (RNF08).
+
+**Fora do escopo:**
+
+- API, DTOs e `MaquinaEstadosService` (ADR-005);
+- a conta da faixa por valor (`#194`);
+- as regras de autoria (`#154`, `#184`);
+- `.claude/worktrees/`.
+
+**Numeração.**
+
+- Os critérios desta parte **sempre têm ponto** (`CA-13.2`). Os da seção 7 (`CA-10` a `CA-17`) nunca têm, e continuam valendo para o ciclo anterior.
+- O nome do `it`/`test` começa com o id completo, por exemplo `test('CA-13.2: limpar filtros restaura a lista', …)`.
+- Os e2e ficam em `apps/web-e2e/src/refactor-ui/ca1N-<assunto>.spec.ts`, um arquivo por grupo `CA-1N`, e são da QA Claude.
+
+### 9.1 Fatos conferidos no repositório em 2026-12-08 (branch `refactor/regras`)
+
+| Fato | Valor medido | Consequência |
+|---|---|---|
+| `requests.component.scss` | 55.416 B | Meta < 45 kB (46.080 B) |
+| `limits.component.scss` | 42.349 B | Meta < 36 kB (36.864 B) |
+| `rules-catalog.component.scss` | 4.876 B | O CLAUDE.md (≈ 58 kB) está desatualizado |
+| `approvals.component.scss` / `dashboard.component.scss` / `_settings-form.scss` | 29.346 / 19.756 / 11.664 B | Linha de base: não podem crescer |
+| Hex índigo do Tailwind em `apps/web/src/app` | 78 ocorrências em 28 arquivos (inclui `landing`, `shared/` e `audit.component.ts`) | Meta: 0 (CA-10.1) |
+| `style="`, `[style.`, `[ngStyle]` ou `styles: [` fora de spec | 110 ocorrências em 31 arquivos (o pedido fala em 99) | Meta por PR: a contagem nos arquivos tocados vai a 0 (CA-10.4) |
+| "SHA-256" em `.html` | 20 ocorrências em 11 arquivos, incluindo `digital-signature-modal` e `audit-trail-graph` | CA-11.1 |
+| Modo inicial do Editor de Fluxo | `lerModoDoEditor()` já devolve `'advanced'` para quem nunca escolheu (commit `ebdb53c`, "inicia em Fluxograma") | **A D4 partiu de uma premissa errada.** Ver a seção 13, DV-1 |
+| "Unidade" no Editor | Já removida (`#196`, `UNIDADE_GLOBAL` em `modo-do-editor.ts`) | Só é conferida (CA-17.2) |
+| `/recuperar-senha`, `/verificarCodigo`, `/novaSenha` | Existem (`app.routes.ts:36-58`) | Correção visual, não tela nova |
+| `formatarReais()` | Existe em `libs/shared/models/src/lib/modelos-regras.ts:163`, **mas não é exportado** | A Alfa exporta no PR 1 (seção 10.1), porque a Beta não edita `libs/shared` |
+| `<app-filter-bar>` e `status.ts` | Já criados pela Alfa no workspace, ainda sem commit | O contrato abaixo congela e completa o que já existe |
+
+## 10. Contratos congelados (PR 1 da Alfa)
+
+Depois do merge do PR 1, mudar qualquer assinatura desta seção exige nova rodada com as duas equipes. Acrescentar código ao mapa de status **não** exige.
+
+### 10.1 `libs/shared/models/src/lib/status.ts` (exportado em `index.ts`)
+
+```ts
+export type VarianteStatus = 'primary' | 'success' | 'warning' | 'danger' | 'neutral' | 'info';
+export const ROTULO_STATUS_DESCONHECIDO = 'Outro';
+
+export function rotuloDoStatus(status: string | null | undefined): string;
+export function varianteDoStatus(status: string | null | undefined): VarianteStatus;
+```
+
+**Regras:**
+
+1. Uma tabela única guarda código, rótulo e variante. Nenhuma tela repete esse mapa nem escreve "Férias" ou "Suspenso" à mão para traduzir um código.
+2. A busca usa o código depois de `trim().toUpperCase()`.
+3. `null`, `undefined`, `''` e códigos fora da tabela devolvem `'Outro'` e `'neutral'`. O código cru nunca é devolvido.
+4. As funções são puras, sem Angular, para servirem também à API no futuro.
+5. Acrescentar `export { formatarReais }` (hoje privado em `modelos-regras.ts`), sem mudar a implementação, porque o Beta-1 usa a função em `limits.component.ts`.
+
+**Tabela mínima obrigatória.** Ela cobre os códigos que as telas das duas equipes vão passar ao badge:
+
+| Código | Rótulo | Variante | Origem |
+|---|---|---|---|
+| `PENDENTE` | Pendente | `warning` | `StatusSolicitacao`, `ApprovalStepStatus` |
+| `EM_AJUSTE` | Em ajuste | `info` | `StatusSolicitacao` |
+| `APROVADA` | Aprovada | `success` | `StatusSolicitacao` |
+| `REJEITADA` | Rejeitada | `danger` | `StatusSolicitacao`, `ApprovalStepStatus` |
+| `ATIVO` | Ativo | `success` | `EmployeeStatusType`, `SaasTenantStatus` |
+| `FERIAS` | Férias | `info` | `EmployeeStatusType` |
+| `INATIVO` | Inativo | `neutral` | `EmployeeStatusType` |
+| `SUSPENSO` | Suspenso | `danger` | `SaasTenantStatus` |
+| `TRIAL` | Em teste | `info` | `SaasTenantStatus` |
+| `ACTIVE` | Ativa | `success` | `LimitRuleStatus` (regras e fluxos) |
+| `DRAFT` | Rascunho | `neutral` | `LimitRuleStatus` |
+| `COMPLETED` | Concluída | `success` | `LimitRuleStatus` |
+| `INACTIVE` | Inativa | `neutral` | `LimitRuleStatus` |
+
+O que o `status.ts` atual ainda não tem: os quatro códigos de `LimitRuleStatus`, o `TRIAL`, o `trim().toUpperCase()` e a aceitação de `null`/`undefined`.
+
+**Os estados das etapas da trilha** (`CONCLUIDA`, `EM_ANALISE`, `AJUSTE`) **não** entram nesta tabela. Eles já têm rótulo em `montarProgresso()` (`#198`), e o Stepper usa esse rótulo (seção 10.4).
+
+### 10.2 `<app-status-badge>` (`shared/components/status-badge/`)
+
+| Tipo | Nome | Tipo TS | Padrão |
+|---|---|---|---|
+| input | `status` | `string \| null \| undefined` | `undefined` |
+| input | `label` | `string \| undefined` | `undefined` |
+| input | `variant` | `VarianteStatus` | `'neutral'` |
+| input | `icon` | `string \| undefined` | `undefined` |
+
+**Regras:**
+
+1. **Precedência.**
+   - Se `status` tem um valor diferente de `null`/`undefined`, o rótulo vem de `rotuloDoStatus(status)` e a variante de `varianteDoStatus(status)`. Nesse caso, `label` e `variant` são ignorados.
+   - Sem `status`, valem `label` e `variant`, como hoje.
+   - Sem `status` e sem `label`, o badge mostra `'Outro'` e fica `neutral`.
+2. **Compatibilidade.** Os usos atuais (`my-limits.component.html:142` e `right-drawer.component.html:38`) continuam iguais, sem mudança.
+3. **`statusToBadgeVariant(status)`** continua exportado e delega a `varianteDoStatus`. `DrawerBadgeVariant` passa a ser um alias de `VarianteStatus`.
+4. **Estilos** ficam em `status-badge.component.scss`, sem `styles: [...]`. A fonte é a maior entre `var(--font-size-xs)` e `var(--text-2xs)`.
+5. **DOM:** `<span data-testid="status-badge" data-variante="<variante>">`.
+6. **Pílulas antigas.** O badge substitui as pílulas locais:
+   - `requests.component.scss` (:245 e :451);
+   - `approvals.component.scss` (:573);
+   - `dashboard.component.scss` (:657);
+   - `.settings-pill` em `_settings-form.scss` (:484).
+   As regras CSS dessas pílulas são **apagadas** no mesmo PR que troca o template.
+
+### 10.3 `<app-filter-bar>` (`shared/components/filter-bar/`)
+
+| Tipo | Nome | Tipo TS | Padrão |
+|---|---|---|---|
+| input | `temFiltroAtivo` | `boolean` | `false` |
+| input | `rotuloLimpar` | `string` | `'Limpar filtros'` |
+| input | `ariaLabel` | `string` | `'Pesquisa e filtros'` |
+| output | `limpar` | `void` | |
+| conteúdo | `[filtro-busca]` (campo de busca, opcional), conteúdo padrão (selects, chips, datas) e `[filtro-acoes]` (botões extras da tela, opcional) | | |
+
+**Regras:**
+
+1. **Só layout e a ação de limpar.** O componente não conhece os filtros, não guarda estado e não chama serviço. Cada tela:
+   - calcula `temFiltroAtivo` com um `computed()`;
+   - no `(limpar)`, volta todos os filtros ao valor inicial;
+   - recarrega a lista, se a lista depender da API.
+2. **Botão "Limpar".** `data-testid="filter-bar-limpar"`, só existe no DOM quando `temFiltroAtivo()` é `true`, e emite `limpar` uma vez por clique.
+3. **Contêiner.** `data-testid="filter-bar"` com `role="group"` e `aria-label` vindo da entrada `ariaLabel`. O ícone usa `aria-hidden="true"`.
+4. **Altura.** Os controles projetados e o botão "Limpar" usam altura mínima de `2.5rem` (40 px). Para isso, o `filter-bar.component.scss` define uma variável local `--filter-bar-altura: 2.5rem` e a aplica a `input`, `select` e `button` projetados. Os ícones ficam centralizados verticalmente.
+5. **Estilo dos controles projetados.**
+   - **Decisão A7:** com encapsulamento emulado, o SCSS do componente não alcança o conteúdo projetado.
+     - Opções: `::ng-deep`; regra global em `styles.scss`; `ViewEncapsulation.None` com prefixo BEM `.filter-bar`.
+     - Escolha: **`ViewEncapsulation.None`**. Todos os seletores começam por `.filter-bar` (nada de seletor solto).
+     - Consequência: nenhuma regra vaza para outras telas, e a tela não precisa repetir CSS de altura e largura.
+   - Os controles projetados recebem `min-inline-size: 0`, `max-inline-size: 100%` e `box-sizing: border-box`.
+6. **Quebra.**
+   - Na linha: `flex-wrap: wrap` com `gap: var(--space-2)`.
+   - Com `max-width: 480px`:
+     - `[filtro-busca]`, cada controle do conteúdo padrão e o botão "Limpar" ocupam 100% da largura;
+     - os `[filtro-acoes]` ficam numa linha própria.
+   - Em 360×780, nada passa da borda direita (CA-13.3).
+7. **Cores** só de tokens. O botão "Limpar" usa `--color-primary-dark` sobre `--color-surface`.
+
+### 10.4 Stepper da trilha: evolução do `<app-progresso-aprovacao>`
+
+**Decisão A8:** o pedido descreve um Stepper novo no detalhe da solicitação.
+
+- **Opções:** criar `features/requests/.../stepper`; evoluir o `ProgressoAprovacaoComponent` compartilhado.
+- **Escolha:** **evoluir o componente compartilhado**, que já é o mesmo nas telas do solicitante e do aprovador (`#198`) e já usa `@container`.
+- **Consequência:** o Stepper aparece igual em `/solicitacoes` e em `/aprovacoes`, sem uma segunda fonte de estados. O dono é a Alfa (`shared/`).
+
+**Contrato:** as entradas atuais não mudam, e a entrada continua sendo o resultado de `montarProgresso(fluxo, status)`.
+
+**Regras:**
+
+1. **Ordem dos passos:** "Envio do pedido" (a Submissão, sem número), depois Aprovação 1, 2 e 3 (N1, N2, N3), na ordem de `fluxo.etapas`.
+2. **Conteúdo de cada passo** (`data-testid="progresso-etapa"`):
+   - título;
+   - papel com `rotuloDoPapel()`, nunca o código `APROVADOR_N2`;
+   - selo `progresso-estado`;
+   - atributo `data-estado="<EstadoDaEtapa>"` (`concluida | atual | ajuste | rejeitada | pendente`).
+   A etapa atual também tem `aria-current="step"`.
+3. **Selos:**
+
+   | Estado | Rótulo | Ênfase |
+   |---|---|---|
+   | `concluida` | Concluído | Sucesso |
+   | `atual` | Em análise (etapa atual) | **Destaque:** borda em `--color-primary` e fundo `--color-primary-subtle` |
+   | `ajuste` | Aguardando ajuste | **Destaque:** cor de aviso |
+   | `rejeitada` | Rejeitado | Perigo |
+   | `pendente` | Pendente | Neutro |
+
+   Os rótulos vêm de `montarProgresso()`, que é a única fonte.
+4. **Layout:**
+   - **horizontal** quando o contêiner tem 640 px ou mais (`@container (min-width: 640px)`), com uma linha conectora entre os passos;
+   - **empilhado** abaixo disso, com o conector vertical.
+   - O detalhe da solicitação em 1440 px precisa dar ao componente pelo menos 640 px de largura. Se o drawer for mais estreito, a Alfa alarga o painel de detalhe (`right-drawer`, `max-width: 90vw`) ou move o Stepper para a largura total do painel.
+5. **Andamento:** o texto "Aprovação X de Y" é `progresso.resumo`, vindo de `montarProgresso()`. Nunca use `etapaAtualNumero`/`totalEtapas` (`#198`).
+
+### 10.5 "Tentar novamente" (RNF08)
+
+Não há componente novo. Cada tela da Beta (delegações, limites, catálogo de regras e as subpáginas de configurações) segue estas regras:
+
+- tem um estado de erro com `data-testid="estado-erro"`;
+- tem um botão `data-testid="tentar-novamente"` com o texto "Tentar novamente";
+- o `(click)` do botão chama **o mesmo método** que fez a carga inicial (por exemplo, `carregar()`). É proibido usar `location.reload()`, `window.location` ou navegação para a própria rota.
+
+Se a tela usar `<app-alert>`, o botão vai dentro do corpo do alerta.
+
+## 11. Divisão por equipe e PRs
+
+| PR | Equipe | Conteúdo | Depende de |
+|---|---|---|---|
+| A1 | Alfa (`codex/implementador`) | Seção 10 (status, badge, filter-bar, exportar `formatarReais`) + specs unitários | — |
+| A2 | Alfa | Alfa-1: moeda no dashboard/gráfico, "trilha de auditoria protegida", `/recuperar-senha`, `/verificarCodigo`, `/novaSenha` | — |
+| A3 | Alfa | Alfa-2: filter-bar e badge em requests/approvals/dashboard, Stepper (10.4), tokens, redução de `requests.component.scss` | A1 |
+| B1 | Beta (`codex/testador`) | Beta-1: rótulos, status (provisório, ver nota), moeda, "até", SHA-256, cabeçalho único de settings | — (o "até" depende do A1) |
+| B2 | Beta | Partes independentes do Beta-2: catálogo, cabeçalho do editor, `.scss` de delegations/risks, "Tentar novamente", redução de `limits.component.scss` | — |
+| B3 | Beta | filter-bar e badge em limits/audit/delegations/risks/settings, troca de `.settings-pill` e dos avisos de `rules-catalog` por `<app-alert>` | A1 |
+
+**Nota B1.** Até o merge do A1, os status acentuados de `organization` e `clients` podem sair de uma função local provisória. No B3, essa função é **apagada** e trocada por `<app-status-badge [status]>`, e o CA-12.5 confere isso.
+
+**Fronteira.** Um PR da Beta não toca `shared/` nem `libs/shared`, e um PR da Alfa não toca as pastas da Beta. Quem precisar de mudança do outro lado pede ao dono pelo barramento.
+
+## 12. Critérios de aceite
+
+**Legenda:**
+
+- **U:** spec Jest (`npx nx test web` ou `npx nx test models`);
+- **E:** Playwright (`apps/web-e2e/src/refactor-ui/`);
+- **G:** busca estática que o revisor reproduz com `rg`. Todas as buscas excluem `*.spec.ts`.
+
+Enquanto não houver saída real de Jest/Playwright (local ou CI), o status é **NÃO VERIFICADO**.
+
+### CA-10: tokens e estilos
+
+- **CA-10.1 (G).** `rg -i '#(4f46e5|6366f1|4338ca|3730a3|eef2ff|c7d2fe)\b' apps/web/src/app` não devolve nada. `styles.scss` continua com `--color-primary: #644ef3`.
+- **CA-10.2 (G).** Nos `.scss` e nos templates alterados por um PR, nenhum `font-size` fica abaixo de 11 px. São proibidos `0.5rem` a `0.68rem`, `8px` a `10px` e `var(--text-2xs, <fallback>)` com fallback abaixo de `0.6875rem`. O piso é `var(--text-2xs)`.
+- **CA-10.3 (G).** Nos arquivos alterados, nenhuma cor literal (hex, `rgb`, `hsl`) fora de `styles.scss`. As exceções são `transparent`, `currentColor` e `inherit`.
+- **CA-10.4 (G).** Em cada arquivo tocado pelo PR, a contagem de `style="`, `[style.`, `[ngStyle]` e `styles: [` vai a zero. O total em `apps/web/src/app` cai de PR para PR, a partir da linha de base de 110. A única exceção são posições calculadas em tempo de execução (`[style.left.px]` de tour/tooltip), e cada uma é listada no PR com o motivo.
+
+### CA-11: linguagem, moeda e rótulos
+
+- **CA-11.1 (G + E).**
+  - "SHA-256" só aparece em `features/landing/` e em `features/audit/` (no bloco de verificação técnica de hash).
+  - No e2e, `page.getByText('SHA-256')` tem contagem 0 em `/dashboard`, `/solicitacoes`, `/solicitacoes/nova`, `/aprovacoes`, `/alcadas`, `/alcadas/minhas-alcadas`, `/alcadas/regras`, `/configuracoes/perfil`, `/configuracoes/empresa` e `/tutoriais`, e também em `/login`.
+  - Onde havia "SHA-256", o texto diz "trilha de auditoria protegida".
+- **CA-11.2 (G + U).**
+  - Nenhum `R$` montado à mão (`'R$ ' +`, `` `R$ ${`` ou `R$ {{`) em `features/dashboard/`, `request-bar-chart.component.ts`, `features/settings/pages/organization/` e `features/tutorials/`.
+  - O método `formatCurrency()` local de `organization.component.ts` não existe mais.
+  - Os valores usam o pipe `currency:'BRL'` (`'1.0-0'` nos cartões do dashboard) ou o helper compartilhado.
+  - Um spec confere que `1234.5` aparece como `R$ 1.234,50` (ou `R$ 1.235` no formato compacto), com o espaço que o locale `pt-BR` produz.
+- **CA-11.3 (G + U).** `organization.component.html` não tem `{{ emp.role }}` nem `{{ x.role }}` cru, e mostra `rotuloDoPapel(...)`. No spec, um funcionário com `role = 'APROVADOR_N2'` não deixa o texto `APROVADOR_N2` no DOM.
+- **CA-11.4 (U).** Na lista de funcionários, `FERIAS` aparece como "Férias", `ATIVO` como "Ativo" e `INATIVO` como "Inativo". Em `clients`, `SUSPENSO` aparece como "Suspenso". Nenhum código cru em caixa alta (`/\b(ATIVO|FERIAS|INATIVO|SUSPENSO|TRIAL)\b/`) fica no `textContent` dessas tabelas.
+- **CA-11.5 (U).** Em `limits.component.ts`, a faixa que era `<= <valor>` aparece como `até R$ 5.000,00`, gerada por `formatarReais()` importado de `@alcadas-core/models`. O texto `<=` não aparece na tela.
+
+### CA-12: contrato de status
+
+- **CA-12.1 (U, `libs/shared`).** Para cada linha da tabela da seção 10.1, `rotuloDoStatus` e `varianteDoStatus` devolvem o rótulo e a variante da linha. O teste é parametrizado com `it.each` e tem uma entrada por código.
+- **CA-12.2 (U).** `rotuloDoStatus('XYZ')`, `rotuloDoStatus('')`, `rotuloDoStatus(null)` e `rotuloDoStatus(undefined)` devolvem `'Outro'`, e `varianteDoStatus` devolve `'neutral'` para os mesmos valores. `rotuloDoStatus(' ferias ')` devolve `'Férias'`.
+- **CA-12.3 (U, badge).**
+  - `status='FERIAS'` mostra "Férias" com `data-variante="info"`.
+  - `status='XYZ'` mostra "Outro" com `data-variante="neutral"`.
+  - `label='Ativa'` com `variant='success'` e sem `status` mostra "Ativa" com `success`, o que mantém a compatibilidade.
+  - O `.ts` do componente não tem `styles: [`.
+- **CA-12.4 (U).** `statusToBadgeVariant('PENDENTE' | 'APROVADA' | 'REJEITADA' | 'EM_AJUSTE')` continua devolvendo `warning | success | danger | info`, o que mantém verde o spec existente.
+- **CA-12.5 (G).**
+  - As classes das pílulas antigas listadas na seção 10.2 (regra 6) não existem mais nos `.scss` nem nos `.html`.
+  - Em `features/` e `shared/`, nenhum mapa local de código para rótulo de status. A busca por `'Férias'|'Suspenso'` fora de `libs/shared` não devolve nada.
+
+### CA-13: barra de filtros
+
+- **CA-13.1 (U, filter-bar).**
+  - Com `temFiltroAtivo=false`, `filter-bar-limpar` não existe no DOM.
+  - Com `true`, o botão existe, e um clique emite `limpar` exatamente uma vez.
+  - O conteúdo projetado em `[filtro-busca]` e no conteúdo padrão é renderizado.
+  - O contêiner tem `role="group"`.
+- **CA-13.2 (E).**
+  - Em `/solicitacoes`, `/aprovacoes`, `/dashboard`, `/alcadas/minhas-alcadas`, `/auditoria`, `/delegacoes`, `/riscos` e `/configuracoes/funcionarios`, o teste:
+    1. anota a quantidade de linhas/itens na abertura (N₀);
+    2. aplica um filtro que reduz a lista;
+    3. clica em `filter-bar-limpar`.
+  - A quantidade volta a ser N₀ (`expect.poll`), e o botão some.
+- **CA-13.3 (E).** Em 360×780, em cada rota do CA-13.2, `[data-testid="filter-bar"]` cumpre `scrollWidth <= clientWidth` e `getBoundingClientRect().right <= 360`, medidos com `expect.poll` por causa da animação.
+- **CA-13.4 (E).** Em 1440×950, todos os `input`, `select` e `button` visíveis dentro de `filter-bar` têm `offsetHeight` entre 40 e 44 px e o mesmo `getBoundingClientRect().top` (± 1 px) quando estão na mesma linha.
+
+### CA-14: Stepper da trilha
+
+- **CA-14.1 (U, progresso-aprovacao).**
+  - Um fluxo com Submissão e N1/N2/N3 (`CONCLUIDA`, `CONCLUIDA`, `EM_ANALISE`, `PENDENTE`) gera 4 `progresso-etapa`:
+    - `data-estado`: `concluida`, `concluida`, `atual`, `pendente`;
+    - a terceira tem `aria-current="step"`;
+    - o resumo diz "Aprovação 2 de 3".
+  - Com `AJUSTE` no N1, o selo diz "Aguardando ajuste" e `data-estado="ajuste"`.
+- **CA-14.2 (U).** Nenhum papel aparece como código: `APROVADOR_N1`, `APROVADOR_N2` e `APROVADOR_N3` não estão no `textContent`.
+- **CA-14.3 (E).** Em 1440×950, no detalhe de uma solicitação em `/solicitacoes`, os `progresso-etapa` têm o mesmo `top` (± 2 px) e `left` crescente, ou seja, ficam na horizontal. Em 360×780 têm `top` crescente e cabem no viewport (`right <= 360`). O mesmo vale para o painel de `/aprovacoes`.
+- **CA-14.4 (G).** Em `requests.component.*` e em `progresso-aprovacao.*`, o texto de andamento não é calculado a partir de `etapaAtualNumero` nem de `totalEtapas`.
+
+### CA-15: orçamento de SCSS
+
+- **CA-15.1 (G + build).** `requests.component.scss` < 46.080 B (45 kB) e `limits.component.scss` < 36.864 B (36 kB), medidos com `wc -c` no fim do PR A3 e do PR B2. Se a meta não for atingida, o PR explica o motivo, e o critério fica **PARCIAL**, não reprovado.
+- **CA-15.2 (G).** Nenhum `.scss` tocado por um PR fica maior do que na linha de base da seção 9.1, ou do que no `develop` para os arquivos que não estão nela. O PR traz a tabela `arquivo | antes (B) | depois (B)`.
+- **CA-15.3 (build).** `npx nx build web` passa sem erro de `anyComponentStyle`, que reprova a partir de 64 kB. Avisos acima de 36 kB são listados no PR.
+
+### CA-16: "Tentar novamente" (RNF08)
+
+- **CA-16.1 (U).** Em `delegations`, `limits` (editor e minhas alçadas), `rules-catalog` e nas subpáginas de `settings` que carregam dados (`perfil`, `empresa`, `departamentos`, `funcionarios`, `clientes`), o teste:
+  1. faz o serviço falhar uma vez;
+  2. confere que `estado-erro` e `tentar-novamente` aparecem;
+  3. faz o serviço responder com sucesso e clica em `tentar-novamente`.
+  O método de carga é chamado 2 vezes no total, `estado-erro` some e os dados aparecem.
+- **CA-16.2 (G).** Nesses componentes, nenhum `location.reload`, `window.location.href =` ou `router.navigate` para a própria rota dentro do handler de nova tentativa.
+- **CA-16.3 (U).** As mesmas telas cobrem os outros três estados do RNF08: carregando, vazio e sucesso.
+
+### CA-17: Editor de Fluxo
+
+- **CA-17.1 (U).** Com `localStorage` limpo, `lerModoDoEditor()` devolve `'advanced'` e o editor abre no "Fluxograma". Com `'simple'` gravado, abre no "Simples". Esse é o comportamento já commitado (`ebdb53c`), e a DV-1 explica a divergência com a D4. O spec limpa o `localStorage` no `beforeEach` e no `afterEach`.
+- **CA-17.2 (U + E).** O texto "Unidade" não aparece como rótulo de campo nem de filtro em `/alcadas/editor/:id` e `/alcadas/novo`. A barra mostra Departamento, Categoria, Status e Teto calculado.
+- **CA-17.3 (E).**
+  - Em 1440×950 e 360×780, o retângulo do título do fluxo e dos badges do cabeçalho (código `#ALC-…` e versão) não se cruza com o retângulo de nenhum rótulo da barra inferior. O teste usa interseção de `getBoundingClientRect()` igual a 0.
+  - O cabeçalho não tem `scrollWidth > clientWidth`.
+
+### CA-18: catálogo de modelos de regra (`/alcadas/regras`)
+
+- **CA-18.1 (U + E).** Não existem a aba ou o contador "Regras Cadastradas", o botão ou a opção "Do Zero"/"Criar Nova Regra", nem o texto "Em desenvolvimento".
+- **CA-18.2 (U).** Cada modelo pronto é um card selecionável:
+  - é um `button` ou tem `role="radio"`;
+  - tem `aria-pressed` ou `aria-checked`;
+  - fica selecionado com clique e com Enter;
+  - só um fica selecionado por vez.
+- **CA-18.3 (U).** Com um modelo de tipo SLA/Tempo, o formulário mostra campos de horas/prazo e **nenhum** campo com prefixo ou máscara `R$`. Com um modelo monetário, mostra o campo em R$. O tipo vem do dado do modelo (`template-gallery.ts` ou `modelos-regras.ts`), não do título.
+- **CA-18.4 (G + U).** Os avisos de `rules-catalog.component.html` (:160 e :170) passam a ser `<app-alert>` com a `severity` adequada. Não sobra `style=` nesse template.
+
+### CA-19: telas e rotas
+
+- **CA-19.1 (E).** Em `/recuperar-senha`, `/verificarCodigo` e `/novaSenha`, comparados com `/login`, em 1440×950 e 360×780:
+  - o cartão tem a mesma largura que o do login (± 2 px) e fica centralizado (`|left - (vw - right)| <= 2`);
+  - inputs e botões ocupam a largura útil do cartão;
+  - a mensagem de retorno (sucesso ou erro) fica dentro do cartão;
+  - não há rolagem horizontal.
+  Os specs `ca01-recuperar-senha.spec.ts` existentes continuam verdes.
+- **CA-19.2 (G + E).**
+  - As páginas `clients`, `organization`, `security` e `integrations` de `settings` usam uma única classe de cabeçalho, `.settings-page-header`, definida em `settings/shared/_settings-form.scss` com gradiente de tokens da marca (`--color-primary`, `--color-primary-dark`).
+  - Não sobra `linear-gradient` em `style=` nem nos `.scss` dessas quatro páginas.
+  - O `getComputedStyle(...).backgroundImage` do cabeçalho é igual nas quatro rotas.
+- **CA-19.3 (E).** Em `delegations` e `risks`, o `.ts` não tem `styles: [`, e existe `delegations.component.scss` / `risks.component.scss` com pelo menos um `@media`. Em 360×780, `document.documentElement.scrollWidth <= 360` nessas rotas.
+- **CA-19.4 (E, varredura).** Para cada rota da seção 14, em 1440×950 e 360×780:
+  - a página carrega sem erro no console;
+  - `document.documentElement.scrollWidth <= innerWidth`;
+  - nenhum elemento visível tem `font-size` computado abaixo de 11 px;
+  - um screenshot é salvo em `apps/web-e2e/test-output/refactor-ui/<rota>-<largura>.png` (diretório ignorado pelo git).
+  O relatório da QA lista o caminho de cada screenshot.
+
+## 13. Divergências e decisões abertas
+
+| # | Divergência | Situação | Ação |
+|---|---|---|---|
+| DV-1 | A D4 manteve o "Simples" por padrão (`#196`), mas o código commitado (`ebdb53c`) **já abre em "Avançado"/"Fluxograma"**, como o pedido quer. O CLAUDE.md ("quem nunca escolheu abre no Simples") está desatualizado. | A especificação congela o comportamento **atual** (CA-17.1). Ninguém reverte o `ebdb53c` nesta refatoração. | O dono do produto só confirma. Se ele preferir "Simples", isso vira uma issue à parte, que muda o CA-17.1 e o `modo-do-editor.ts`. |
+| DV-2 | A contagem de estilos inline do pedido (99) não bate com a medida (110). | A linha de base é 110 (seção 9.1). | Nenhuma. |
+| DV-3 | O CLAUDE.md diz `rules-catalog.component.scss` ≈ 58 kB e `requests.component.scss` ≈ 62 kB. A medida é 4,8 kB e 54,1 kB. | Vale a medida. | O arquiteto corrige o CLAUDE.md no fim do ciclo (seção 15). |
+| DV-4 | `formatarReais()` é privado em `libs/shared`, e a Beta não edita `libs/shared`. | A Alfa exporta a função no PR A1 (seção 10.1, regra 5). | O CA-11.5 só é verificável depois do A1. |
+
+## 14. Checklist de rotas (1440×950 e 360×780)
+
+As rotas vêm de `app.routes.ts` e de `settings.routes.ts`. A QA preenche esta tabela com o resultado do CA-19.4 e devolve **só** a tabela.
+
+| Rota | Tela | Desktop 1440 | Mobile 360 | Observação esperada / CA |
+|---|---|---|---|---|
+| `/` | Landing | [ ] | [ ] | Identidade preservada, sem índigo (CA-10.1) |
+| `/login` | Login | [ ] | [ ] | Sem "SHA-256" (CA-11.1) |
+| `/recuperar-senha`, `/verificarCodigo`, `/novaSenha` | Recuperação de senha | [ ] | [ ] | Mesmo esqueleto do login (CA-19.1) |
+| `/register` | Cadastro | [ ] | [ ] | Sem estilo inline (CA-10.4) |
+| `/dashboard` | Painel | [ ] | [ ] | Pipe de moeda (CA-11.2), filtros (CA-13) |
+| `/solicitacoes` | Lista e detalhe | [ ] | [ ] | Filtros, badge, Stepper (CA-13, 12, 14), scss < 45 kB (CA-15.1) |
+| `/solicitacoes/nova` | Criação | [ ] | [ ] | Sem "SHA-256" (CA-11.1) |
+| `/aprovacoes` | Aprovações | [ ] | [ ] | Badge, filtros, Stepper no painel (CA-12, 13, 14.3) |
+| `/alcadas` → `/alcadas/minhas-alcadas` | Minhas alçadas | [ ] | [ ] | Filtros (CA-13), "Tentar novamente" (CA-16) |
+| `/alcadas/regras` | Catálogo de modelos | [ ] | [ ] | CA-18 |
+| `/alcadas/editor/:id`, `/alcadas/novo` | Editor de Fluxo | [ ] | [ ] | Sem "Unidade", modo inicial, cabeçalho sem sobreposição (CA-17), limits.scss < 36 kB |
+| `/auditoria` | Auditoria | [ ] | [ ] | Filtros, sem índigo, SHA-256 só na verificação (CA-11.1) |
+| `/riscos` | Riscos | [ ] | [ ] | `.scss` próprio, 360 px (CA-19.3) |
+| `/delegacoes` | Delegações | [ ] | [ ] | `.scss` próprio, RNF08 (CA-16, 19.3) |
+| `/configuracoes/perfil` | Perfil | [ ] | [ ] | Sem "SHA-256", RNF08 |
+| `/configuracoes/minha-alcada` | Minha alçada | [ ] | [ ] | "até R$" (CA-11.5) |
+| `/configuracoes/seguranca` | Segurança | [ ] | [ ] | Cabeçalho único (CA-19.2) |
+| `/configuracoes/empresa`, `/departamentos`, `/funcionarios`, `/delegacoes`, `/politicas` | Organização | [ ] | [ ] | `rotuloDoPapel`, status acentuados, cabeçalho único (CA-11.3, 11.4, 19.2) |
+| `/configuracoes/clientes` | Clientes SaaS (`SUPER_USER`) | [ ] | [ ] | Status acentuados, cabeçalho único |
+| — (sem rota em `settings.routes.ts`) | Integrações | n/a | n/a | O `integrations.component` não tem rota hoje. O CA-19.2 é conferido por spec, não por screenshot |
+| `/tutoriais` | Tutoriais | [ ] | [ ] | Pipe de moeda (CA-11.2) |
+
+**Como verificar (equipe autora e QA):**
+
+```bash
+npx nx run-many -t lint --all 2>&1 | tail -n 40
+npx nx test web -- --coverage 2>&1 | grep -E "FAIL|Tests:|CA-1[0-9]\." | tail -n 40
+npx nx test models 2>&1 | tail -n 20
+npx nx build web 2>&1 | grep -iE "error|warning|anyComponentStyle" | tail -n 40
+npx firebase-tools emulators:exec --project demo-alcadas "npx nx e2e web-e2e -- --grep CA-1" 2>&1 | tail -n 60
+```
+
+`pytest` e `unittest` não testam este projeto. Sem a saída desses comandos, o veredito fica **pendente de CI**.
+
+## 15. Pendência do arquiteto no fim do ciclo
+
+Fazer só depois do merge dos PRs A3 e B3, para não disputar arquivo com ninguém:
+
+- corrigir no `CLAUDE.md` os tamanhos de SCSS (DV-3) e a frase sobre o modo inicial do editor (DV-1);
+- registrar nas armadilhas o contrato de `rotuloDoStatus`/`<app-status-badge [status]>` e de `<app-filter-bar>` (`limpar` + `temFiltroAtivo`, `ViewEncapsulation.None`).

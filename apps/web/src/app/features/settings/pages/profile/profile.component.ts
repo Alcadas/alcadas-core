@@ -1,5 +1,6 @@
 import { AfterViewInit, Component, ElementRef, ViewChild, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { StatusBadgeComponent } from '../../../../shared/components/status-badge/status-badge.component';
 import {
   FormBuilder,
   FormsModule,
@@ -16,7 +17,7 @@ export type ProfileTabType = 'details' | 'contacts' | 'authority' | 'history';
 @Component({
   selector: 'app-profile',
   standalone: true,
-  imports: [CommonModule, ReactiveFormsModule, FormsModule, RouterLink],
+  imports: [CommonModule, ReactiveFormsModule, FormsModule, RouterLink, StatusBadgeComponent],
   templateUrl: './profile.component.html',
   styleUrl: './profile.component.scss',
 })

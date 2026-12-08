@@ -124,7 +124,7 @@ export class CommandPaletteComponent {
       { id: 'nav-fluxos', label: 'Fluxos & Auditoria', icon: 'account_tree', route: '/alcadas/minhas-alcadas', keywords: 'alcadas esteiras fluxos auditoria', shortcut: 'Alt+F', altKey: 'f' },
       { id: 'nav-regras', label: 'Regras Reutilizáveis', icon: 'rule', route: '/alcadas/regras', keywords: 'catalogo regras teto sla quorum', shortcut: 'Alt+R', altKey: 'r' },
       { id: 'nav-riscos', label: 'Motor de Riscos', icon: 'security', route: '/riscos', keywords: 'fracionamento duplicidade fraude', shortcut: 'Alt+M', altKey: 'm' },
-      { id: 'nav-auditoria', label: 'Auditoria Geral (SHA-256)', icon: 'fact_check', route: '/auditoria', keywords: 'trilha hash integridade exportar', shortcut: 'Alt+H', altKey: 'h' },
+      { id: 'nav-auditoria', label: 'Auditoria Geral', icon: 'fact_check', route: '/auditoria', keywords: 'trilha hash integridade exportar', shortcut: 'Alt+H', altKey: 'h' },
       { id: 'nav-delegacoes', label: 'Delegações', icon: 'supervisor_account', route: '/delegacoes', keywords: 'substituto ferias delegar aprovacao', shortcut: 'Alt+G', altKey: 'g' },
       { id: 'nav-organizacao', label: 'Organização & Membros', icon: 'corporate_fare', route: '/configuracoes/organizacao', keywords: 'empresa departamentos centros custo membros', shortcut: 'Alt+O', altKey: 'o' },
       { id: 'nav-config', label: 'Perfil & Segurança', icon: 'settings', route: '/configuracoes/perfil', keywords: 'perfil senha conta seguranca', shortcut: 'Alt+U', altKey: 'u' },

@@ -1,4 +1,5 @@
 import { Component, computed, effect, inject, input, signal } from '@angular/core';
+import { FilterBarComponent } from '../../shared/components/filter-bar/filter-bar.component';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -29,6 +30,7 @@ export interface VerificacaoUiResultado {
   selector: 'app-audit',
   standalone: true,
   imports: [
+    FilterBarComponent,
     CommonModule,
     FormsModule,
     PageHeaderComponent,
@@ -52,6 +54,10 @@ export interface VerificacaoUiResultado {
       <!-- Coluna Esquerda: Lista de Solicitações -->
       <aside class="audit-list-pane" aria-label="Solicitações auditáveis">
         <div class="pane-header">
+          <app-filter-bar
+            [temFiltroAtivo]="!!searchQuery() || selectedFluxoFilter() !== 'TODOS'"
+            (limpar)="searchQuery.set(''); selectedFluxoFilter.set('TODOS')"
+          >
           <div class="search-box">
             <span class="material-symbols-rounded">search</span>
             <input
@@ -66,7 +72,7 @@ export interface VerificacaoUiResultado {
               aria-label="Filtrar por fluxo"
               [ngModel]="selectedFluxoFilter()"
               (ngModelChange)="selectedFluxoFilter.set($event)"
-              style="margin-top: 0.45rem; width: 100%; border: 1px solid #e2e8f0; border-radius: 8px; padding: 0.35rem 0.55rem; font-size: 0.78rem; background: #fff; color: #334155;"
+              class="audit-flow-select"
             >
               <option value="TODOS">Todos os fluxos</option>
               @for (fl of availableFluxos(); track fl.id) {
@@ -74,6 +80,7 @@ export interface VerificacaoUiResultado {
               }
             </select>
           }
+          </app-filter-bar>
           <span class="pane-count">{{ filteredRequests().length }} registro(s)</span>
         </div>
 
@@ -130,7 +137,7 @@ export interface VerificacaoUiResultado {
                     · <button
                         type="button"
                         (click)="openFlowInEditor(req.fluxoId)"
-                        style="background: none; border: none; padding: 0; color: #4f46e5; font-weight: 600; cursor: pointer; text-decoration: underline;"
+                        class="audit-flow-link"
                       >
                         {{ req.fluxoNome }}
                       </button>
@@ -229,261 +236,7 @@ export interface VerificacaoUiResultado {
       </main>
     </div>
   `,
-  styles: [
-    `
-      :host {
-        display: flex;
-        flex-direction: column;
-        height: 100%;
-        width: 100%;
-        min-width: 0;
-        overflow: hidden;
-        background: #f8fafc;
-      }
-      .audit-page {
-        flex: 1;
-        display: grid;
-        grid-template-columns: 320px 1fr;
-        min-height: 0;
-        overflow: hidden;
-      }
-      @media (max-width: 860px) {
-        .audit-page {
-          grid-template-columns: 1fr;
-          overflow-y: auto;
-        }
-      }
-      .audit-page.is-embedded {
-        flex: 1;
-        min-height: 620px;
-      }
-
-      .audit-list-pane {
-        border-right: 1px solid #e2e8f0;
-        background: #ffffff;
-        display: flex;
-        flex-direction: column;
-        min-height: 0;
-      }
-      .pane-header {
-        padding: 0.85rem;
-        border-bottom: 1px solid #e2e8f0;
-        display: flex;
-        flex-direction: column;
-        gap: 0.45rem;
-      }
-      .search-box {
-        display: flex;
-        align-items: center;
-        gap: 0.45rem;
-        border: 1px solid #cbd5e1;
-        border-radius: 8px;
-        padding: 0 0.65rem;
-        height: 36px;
-        input {
-          border: none;
-          outline: none;
-          width: 100%;
-          font-size: 0.84rem;
-        }
-      }
-      .pane-count {
-        font-size: 0.74rem;
-        color: #64748b;
-        font-weight: 600;
-      }
-      .req-list {
-        overflow-y: auto;
-        padding: 0.5rem;
-        display: flex;
-        flex-direction: column;
-        gap: 0.4rem;
-      }
-      .req-item {
-        text-align: left;
-        border: 1px solid #e2e8f0;
-        background: #ffffff;
-        border-radius: 10px;
-        padding: 0.65rem 0.75rem;
-        cursor: pointer;
-        display: flex;
-        flex-direction: column;
-        gap: 0.2rem;
-        &.selected {
-          border-color: #644ef3;
-          background: #eef2ff;
-        }
-      }
-      .req-item-top {
-        display: flex;
-        justify-content: space-between;
-        font-size: 0.78rem;
-      }
-      .req-status {
-        color: #4f46e5;
-        font-weight: 600;
-      }
-      .req-title {
-        font-size: 0.84rem;
-        color: #0f172a;
-        font-weight: 600;
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
-      }
-      .req-meta {
-        font-size: 0.75rem;
-        color: #64748b;
-      }
-      .audit-detail-pane {
-        padding: 1.25rem 1.5rem;
-        overflow-y: auto;
-        display: flex;
-        flex-direction: column;
-        gap: 1rem;
-      }
-      .detail-header {
-        background: #ffffff;
-        border: 1px solid #e2e8f0;
-        border-radius: 12px;
-        padding: 1rem 1.25rem;
-        display: flex;
-        justify-content: space-between;
-        align-items: flex-start;
-        gap: 1rem;
-        flex-wrap: wrap;
-        h2 {
-          margin: 0.2rem 0;
-          font-size: 1.08rem;
-          color: #0f172a;
-        }
-        p {
-          margin: 0;
-          font-size: 0.82rem;
-          color: #64748b;
-        }
-      }
-      .detail-code {
-        font-size: 0.75rem;
-        font-weight: 700;
-        color: #4f46e5;
-      }
-      .detail-actions {
-        display: flex;
-        gap: 0.5rem;
-        flex-wrap: wrap;
-      }
-      .btn-primary,
-      .btn-outline {
-        display: inline-flex;
-        align-items: center;
-        gap: 0.35rem;
-        height: 36px;
-        padding: 0 0.85rem;
-        border-radius: 8px;
-        font-size: 0.82rem;
-        font-weight: 600;
-        cursor: pointer;
-        border: 1px solid transparent;
-      }
-      .btn-primary {
-        background: #644ef3;
-        color: #ffffff;
-      }
-      .btn-outline {
-        background: #ffffff;
-        border-color: #cbd5e1;
-        color: #1e293b;
-      }
-      .verification-banner {
-        display: flex;
-        align-items: center;
-        gap: 0.55rem;
-        padding: 0.75rem 1rem;
-        border-radius: 10px;
-        font-size: 0.84rem;
-        &.is-ok {
-          background: #ecfdf5;
-          border: 1px solid #a7f3d0;
-          color: #065f46;
-        }
-        &.is-bad {
-          background: #fef2f2;
-          border: 1px solid #fecaca;
-          color: #991b1b;
-        }
-      }
-      .trail-timeline {
-        list-style: none;
-        margin: 0;
-        padding: 0;
-        display: flex;
-        flex-direction: column;
-        gap: 0.65rem;
-      }
-      .trail-card {
-        background: #ffffff;
-        border: 1px solid #e2e8f0;
-        border-radius: 10px;
-        padding: 0.8rem 1rem;
-        display: flex;
-        flex-direction: column;
-        gap: 0.45rem;
-      }
-      .trail-card-top {
-        display: flex;
-        align-items: center;
-        gap: 0.5rem;
-        flex-wrap: wrap;
-        font-size: 0.84rem;
-      }
-      .seq-badge {
-        background: #eef2ff;
-        color: #4f46e5;
-        font-weight: 700;
-        padding: 0.1rem 0.45rem;
-        border-radius: 999px;
-        font-size: 0.75rem;
-      }
-      .role-badge {
-        background: #f1f5f9;
-        color: #334155;
-        padding: 0.1rem 0.5rem;
-        border-radius: 999px;
-        font-size: 0.74rem;
-      }
-      .trail-date {
-        margin-left: auto;
-        font-size: 0.75rem;
-        color: #64748b;
-      }
-      .trail-hashes {
-        display: flex;
-        flex-direction: column;
-        gap: 0.2rem;
-        font-size: 0.74rem;
-        color: #475569;
-        code {
-          font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-          word-break: break-all;
-        }
-      }
-      .pane-state,
-      .empty-detail {
-        padding: 2rem 1.25rem;
-        text-align: center;
-        color: #64748b;
-        font-size: 0.85rem;
-      }
-      .pane-state.error {
-        color: #b91c1c;
-      }
-      .empty-icon {
-        font-size: 44px;
-        color: #10b981;
-      }
-    `,
-  ],
+  styleUrl: './audit.component.scss',
 })
 export class AuditComponent {
   readonly embedded = input<boolean>(false);

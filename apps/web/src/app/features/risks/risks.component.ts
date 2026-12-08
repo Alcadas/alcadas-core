@@ -1,4 +1,5 @@
 import { CommonModule, CurrencyPipe } from '@angular/common';
+import { FilterBarComponent } from '../../shared/components/filter-bar/filter-bar.component';
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { PageHeaderComponent } from '../../shared/components/page-header/page-header.component';
@@ -10,12 +11,14 @@ export type RiskFilterType = 'TODOS' | 'FRACIONAMENTO' | 'DUPLICIDADE';
 @Component({
   selector: 'app-risks',
   standalone: true,
-  imports: [CommonModule, CurrencyPipe, PageHeaderComponent],
+  imports: [CommonModule, CurrencyPipe, PageHeaderComponent, FilterBarComponent],
   template: `
     <app-page-header
       breadcrumbRoot="Governança"
       breadcrumbCurrent="Motor de Riscos"
-      searchPlaceholder="Buscar regras de risco ou alertas..."
+      searchPlaceholder="Buscar alertas de risco..."
+      [searchQuery]="busca()"
+      (searchQueryChange)="busca.set($event)"
       contextIcon="security"
       contextTitle="Motor de Riscos & Anti-Fraude"
       contextSubtitle="Detecção de fracionamento de despesas (30 dias) e duplicidade de lançamentos (7 dias)"
@@ -66,7 +69,12 @@ export type RiskFilterType = 'TODOS' | 'FRACIONAMENTO' | 'DUPLICIDADE';
             </div>
           </div>
 
-          <div class="filter-pills" role="group" aria-label="Filtrar alertas de risco">
+          <app-filter-bar
+            rotulo="Filtrar alertas de risco"
+            [temFiltroAtivo]="filtro() !== 'TODOS' || !!busca()"
+            (limpar)="filtro.set('TODOS'); busca.set('')"
+          >
+          <div class="filter-pills">
             <button
               type="button"
               class="filter-btn"
@@ -92,12 +100,13 @@ export type RiskFilterType = 'TODOS' | 'FRACIONAMENTO' | 'DUPLICIDADE';
               Duplicidade ({{ totalDuplicidade() }})
             </button>
           </div>
+          </app-filter-bar>
         </div>
 
         @if (alertasFiltrados().length === 0) {
           <div class="state-card">
             <span class="material-symbols-rounded state-icon ok-icon">verified_user</span>
-            <h3>Monitoramento Ativo de Conformidade</h3>
+            <h3>Nenhum alerta encontrado</h3>
             <p>
               Nenhum alerta encontrado para o filtro selecionado. O motor monitora automaticamente
               fracionamento em janela móvel de 30 dias (RF05) e duplicidade em 7 dias (RF06).
@@ -149,7 +158,7 @@ export type RiskFilterType = 'TODOS' | 'FRACIONAMENTO' | 'DUPLICIDADE';
                     data-testid="btn-risk-trilha"
                     (click)="abrirTrilha(item)"
                   >
-                    Ver trilha SHA-256
+                    Ver trilha de auditoria protegida
                   </button>
                   <button
                     type="button"
@@ -167,75 +176,7 @@ export type RiskFilterType = 'TODOS' | 'FRACIONAMENTO' | 'DUPLICIDADE';
       }
     </div>
   `,
-  styles: [`
-    :host { display: flex; flex-direction: column; height: 100%; width: 100%; min-width: 0; overflow: hidden; }
-    .status-banner { display: flex; align-items: center; justify-content: flex-end; }
-    .status-pill {
-      display: inline-flex; align-items: center; gap: 0.45rem;
-      padding: 0.35rem 0.85rem; border-radius: 999px; font-size: 0.8rem; font-weight: 600;
-    }
-    .status-success { background: #ecfdf5; color: #047857; }
-    .status-danger { background: #fef2f2; color: #b91c1c; }
-    .status-dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
-
-    .page-content { flex: 1; padding: 1.5rem 2rem; overflow-y: auto; display: flex; flex-direction: column; gap: 1.25rem; }
-
-    .summary-bar { display: flex; flex-direction: column; gap: 1rem; }
-    .summary-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 1rem; }
-    .metric-card {
-      background: #ffffff; border: 1px solid #eef2f6; border-radius: 12px; padding: 1rem 1.25rem;
-      display: flex; flex-direction: column; gap: 0.25rem;
-    }
-    .metric-label { font-size: 0.78rem; color: #64748b; font-weight: 500; }
-    .metric-value { font-size: 1.5rem; color: #0f172a; }
-    .metric-split .metric-value { color: #b91c1c; }
-    .metric-dup .metric-value { color: #b45309; }
-
-    .filter-pills { display: flex; flex-wrap: wrap; gap: 0.5rem; }
-    .filter-btn {
-      background: #ffffff; border: 1px solid #e2e8f0; color: #475569; border-radius: 999px;
-      padding: 0.4rem 0.9rem; font-size: 0.82rem; font-weight: 600; cursor: pointer;
-    }
-    .filter-btn.active { background: #4f46e5; border-color: #4f46e5; color: #ffffff; }
-
-    .alerts-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 1rem; }
-    .risk-card {
-      background: #ffffff; border: 1px solid #e2e8f0;
-      border-radius: 12px; padding: 1.15rem 1.25rem; display: flex; flex-direction: column; gap: 0.65rem;
-    }
-    .risk-card-header { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
-    .risk-badges { display: flex; align-items: center; gap: 0.4rem; flex-wrap: wrap; }
-    .code-badge { font-size: 0.75rem; font-weight: 700; color: #475569; background: #f1f5f9; padding: 0.2rem 0.5rem; border-radius: 6px; }
-    .badge { font-size: 0.72rem; font-weight: 700; padding: 0.2rem 0.55rem; border-radius: 999px; }
-    .badge-split { background: #fef2f2; color: #b91c1c; }
-    .badge-dup { background: #fffbeb; color: #b45309; }
-    .badge-warn { background: #eff6ff; color: #1d4ed8; }
-    .risk-amount { font-size: 1rem; color: #0f172a; }
-    .risk-title { margin: 0; font-size: 0.95rem; color: #0f172a; font-weight: 600; }
-    .risk-message { margin: 0; font-size: 0.82rem; color: #475569; line-height: 1.45; }
-    .risk-meta { display: flex; flex-wrap: wrap; gap: 0.75rem; font-size: 0.78rem; color: #64748b; }
-    .risk-actions { display: flex; justify-content: flex-end; gap: 0.5rem; flex-wrap: wrap; margin-top: 0.25rem; }
-    .btn-inspect, .btn-retry {
-      background: #4f46e5; color: #ffffff; border: none; border-radius: 8px;
-      padding: 0.45rem 0.85rem; font-size: 0.8rem; font-weight: 600; cursor: pointer;
-    }
-    .btn-inspect-secondary {
-      background: #ffffff; color: #475569; border: 1px solid #cbd5e1; border-radius: 8px;
-      padding: 0.45rem 0.85rem; font-size: 0.8rem; font-weight: 600; cursor: pointer;
-    }
-
-    .state-card {
-      background: #ffffff; border: 1px solid #eef2f6; border-radius: 16px; padding: 3rem 2rem;
-      text-align: center; max-width: 600px; margin: 2rem auto; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.02);
-    }
-    .state-icon { font-size: 48px; color: #64748b; margin-bottom: 1rem; display: inline-block; }
-    .ok-icon { color: #10b981; }
-    .state-error .state-icon { color: #dc2626; }
-    .spin { animation: spin 1s linear infinite; }
-    @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
-    h3 { margin: 0 0 0.5rem; color: #0f172a; font-size: 1.15rem; font-weight: 700; }
-    p { margin: 0 0 1rem; color: #64748b; font-size: 0.85rem; }
-  `],
+  styleUrl: './risks.component.scss',
 })
 export class RisksComponent implements OnInit {
   private readonly requestsService = inject(RequestsService);
@@ -244,6 +185,7 @@ export class RisksComponent implements OnInit {
   readonly loadState = this.requestsService.loadState;
   readonly loadError = this.requestsService.loadError;
   readonly filtro = signal<RiskFilterType>('TODOS');
+  readonly busca = signal('');
 
   readonly solicitacoesComRisco = computed<RequestItem[]>(() =>
     this.requestsService
@@ -261,7 +203,10 @@ export class RisksComponent implements OnInit {
 
   readonly alertasFiltrados = computed<RequestItem[]>(() => {
     const tipo = this.filtro();
-    const lista = this.solicitacoesComRisco();
+    const termo = this.busca().trim().toLocaleLowerCase('pt-BR');
+    const lista = this.solicitacoesComRisco().filter((item) =>
+      [item.codigo, item.titulo].some((valor) => valor.toLocaleLowerCase('pt-BR').includes(termo)),
+    );
     if (tipo === 'FRACIONAMENTO') {
       return lista.filter((r) => Boolean(r.splitSuspected));
     }

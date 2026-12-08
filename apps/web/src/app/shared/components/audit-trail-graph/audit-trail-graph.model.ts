@@ -158,7 +158,7 @@ function descricaoDoEvento(elo: EloAuditoriaDto): string {
     return `Acumulado na janela móvel de 30 dias atingiu ${moeda.format(soma30)}.`;
   }
   if (elo.tipoEvento === 'CRIACAO_SOLICITACAO' && valor !== null) {
-    return `Pedido submetido no valor de ${moeda.format(valor)} com elo gênese SHA-256.`;
+    return `Pedido submetido no valor de ${moeda.format(valor)} com o primeiro registro na trilha de auditoria protegida.`;
   }
   if (elo.tipoEvento === 'APROVACAO') {
     if (p['aguardandoSegundoAprovador'] === true) {

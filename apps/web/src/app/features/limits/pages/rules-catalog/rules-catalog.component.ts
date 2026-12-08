@@ -14,6 +14,7 @@ import {
 } from '../../../../shared/components/page-header/page-header.component';
 import { NodeType, RuleTemplateItem } from '../../limits.models';
 import { LimitsService } from '../../services/limits.service';
+import { AlertComponent } from '../../../../shared/components/alert/alert.component';
 
 export type ReusableRuleKind = 'CONDITION_VALUE' | 'APPROVER' | 'SLA_TIMER';
 export type CatalogFilterType = 'ALL' | ReusableRuleKind;
@@ -21,7 +22,7 @@ export type CatalogFilterType = 'ALL' | ReusableRuleKind;
 @Component({
   selector: 'app-rules-catalog',
   standalone: true,
-  imports: [CommonModule, FormsModule, PageHeaderComponent],
+  imports: [CommonModule, FormsModule, PageHeaderComponent, AlertComponent],
   templateUrl: './rules-catalog.component.html',
   styleUrl: './rules-catalog.component.scss',
 })
@@ -49,6 +50,11 @@ export class RulesCatalogComponent {
   readonly formError = signal<string | null>(null);
 
   readonly allRules = this.limitsService.ruleTemplatesState;
+  readonly modeloSelecionado = signal<string | null>(null);
+  readonly modelosProntos = computed(() => this.allRules().filter(
+    (regra) => regra.category !== 'CUSTOM' &&
+      (regra.type === 'CONDITION_VALUE' || regra.type === 'APPROVER' || regra.type === 'SLA_TIMER'),
+  ));
 
   readonly filteredRules = computed(() => {
     const q = this.searchQuery().trim().toLowerCase();
@@ -141,6 +147,18 @@ export class RulesCatalogComponent {
     return this.limitsService.countFlowsUsingRule(rule.title, rule.id);
   }
 
+  usarModelo(modelo: RuleTemplateItem): void {
+    const tipo = modelo.type;
+    if (tipo !== 'CONDITION_VALUE' && tipo !== 'APPROVER' && tipo !== 'SLA_TIMER') return;
+    this.openCreateModal(tipo);
+    this.modeloSelecionado.set(modelo.title);
+    this.formDescription.set(modelo.description);
+    this.formValueMax.set(modelo.defaultConfig.valueMax ?? 25000);
+    this.formApproverRole.set(modelo.defaultConfig.approverRole ?? 'DIRETOR');
+    this.formQuorum.set(modelo.defaultConfig.quorum === 'DUPLO' ? 'DUPLO' : 'UNICO');
+    this.formSlaHours.set(modelo.defaultConfig.slaHours ?? 24);
+  }
+
   openCreateModal(kind: ReusableRuleKind = 'CONDITION_VALUE'): void {
     this.editingOriginalTitle.set(null);
     this.formKind.set(kind);
@@ -172,6 +190,7 @@ export class RulesCatalogComponent {
   }
 
   closeModal(): void {
+    this.modeloSelecionado.set(null);
     this.isModalOpen.set(false);
     this.formError.set(null);
   }

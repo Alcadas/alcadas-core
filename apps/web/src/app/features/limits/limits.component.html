@@ -29,11 +29,12 @@
           />
         </div>
       } @else {
-        <h1 class="flow-readonly-title" style="margin: 0; font-size: 1rem; font-weight: 700; color: #0f172a;">
+        <h1 class="flow-readonly-title">
           {{ currentRuleTitle() }}
         </h1>
       }
       <span class="flow-code-chip">#{{ currentRuleId() || 'FLX-104' }}</span>
+      <span class="version-chip">{{ flowVersion() }}</span>
     </div>
 
     <div class="flow-actions-wrap">
@@ -130,7 +131,7 @@
       </div>
     </div>
   } @else {
-    <div class="flow-compact-summary" style="display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; padding-top: 0.35rem; font-size: 0.78rem; color: #475569;">
+    <div class="flow-compact-summary">
       <span class="flow-code-chip">{{ flowDepartmentLabel() }}</span>
       <span class="flow-code-chip">{{ flowCategoryLabel() }}</span>
       <span class="flow-code-chip">{{ flowStatus() === 'ATIVO' ? '● Ativo' : flowStatus() === 'HOMOLOGACAO' ? '● Homologação' : '● Rascunho' }}</span>
@@ -150,6 +151,15 @@
     </div>
   }
 </div>
+
+@if (limitsService.loadError?.(); as erro) {
+  <div class="estado-erro" role="alert">
+    <p>{{ erro }}</p>
+    <button type="button" class="tentar-novamente" (click)="limitsService.loadFromBackend()">
+      Tentar novamente
+    </button>
+  </div>
+}
 
 <!-- Tela de Carregamento da Esteira do Fluxo -->
 @if (isLoading()) {
@@ -236,7 +246,7 @@
             @for (lane of flowStageLanes(); track lane.id) {
               <section class="monitor-lane" [attr.data-testid]="'flow-lane-' + lane.id">
                 <header class="lane-header">
-                  <span class="lane-dot" [style.background]="lane.dotColor"></span>
+                  <span class="lane-dot" [attr.data-lane]="lane.id"></span>
                   <strong>{{ lane.title }}</strong>
                   <span class="lane-count">{{ lane.items.length }}</span>
                 </header>
@@ -445,11 +455,10 @@
         </section>
 
         @if (currentRuleId()) {
-          <div style="display: flex; justify-content: flex-end; margin-top: 0.75rem;">
+          <div class="flow-remove">
             <button
               type="button"
-              class="btn-header-outline"
-              style="color: #dc2626; border-color: #fecaca;"
+              class="btn-header-outline btn-remove-flow"
               (click)="deleteWorkflow()"
             >
               <span class="material-symbols-rounded">delete</span>
@@ -521,7 +530,7 @@
           </div>
         </aside>
 
-        <!-- Coluna Direita: Pipeline Estático Estilo GitHub Actions + Trilha SHA-256 Relacional -->
+        <!-- Coluna Direita: Pipeline e trilha de auditoria protegida -->
         <section class="actions-detail-pane">
           <app-workflow-actions-pipeline
             [nodes]="workflowNodes()"
@@ -536,12 +545,12 @@
             <div class="actions-trail-card" data-testid="flow-audit-trail-section">
               <div class="actions-trail-header">
                 <div>
-                  <h3>Trilha de Auditoria SHA-256 · {{ req.codigo }}</h3>
+                  <h3>Trilha de auditoria protegida · {{ req.codigo }}</h3>
                   <p>
                     @if (highlightedAuditSeqs().length > 0) {
                       Exibindo vínculo com a etapa selecionada ({{ highlightedAuditSeqs().length }} elo) — clique na etapa novamente para limpar
                     } @else {
-                      Clique em qualquer etapa acima para destacar os elos SHA-256 correspondentes
+                      Clique em qualquer etapa acima para destacar os elos da trilha correspondentes
                     }
                   </p>
                 </div>

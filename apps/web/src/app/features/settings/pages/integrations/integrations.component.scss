@@ -1,0 +1,30 @@
+@use '../../shared/settings-form';
+
+.connector-right {
+  flex-direction: row !important;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem !important;
+  flex-wrap: wrap;
+}
+
+.sync-info {
+  font-size: 0.8125rem;
+  color: #64748b;
+}
+
+.create-key-inline {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+}
+
+.api-prefix {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.8125rem;
+  padding: 0.35rem 0.65rem;
+  border-radius: 8px;
+  background: #f1f5f9;
+  color: #0f172a;
+  border: 1px solid #e2e8f0;
+}

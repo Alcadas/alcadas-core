@@ -48,7 +48,8 @@ describe('LoginComponent', () => {
     fixture.detectChanges();
 
     expect(authService.login).not.toHaveBeenCalled();
-    expect(fixture.nativeElement.querySelector('[role="alert"]')?.textContent).toContain('Informe e-mail e senha');
+    const alerta = fixture.nativeElement.querySelector('.alert-error[role="alert"]');
+    expect(alerta?.textContent).toContain('Informe e-mail e senha');
   });
 
   it('entra e vai para o dashboard', () => {
@@ -73,7 +74,8 @@ describe('LoginComponent', () => {
     fixture.detectChanges();
 
     expect(navegar).not.toHaveBeenCalled();
-    expect(fixture.nativeElement.querySelector('[role="alert"]')?.textContent).toContain('E-mail ou senha incorretos.');
+    const alerta = fixture.nativeElement.querySelector('.alert-error[role="alert"]');
+    expect(alerta?.textContent).toContain('E-mail ou senha incorretos.');
   });
 
   it('exibe o botão de desenvolvedor quando não está em produção', () => {

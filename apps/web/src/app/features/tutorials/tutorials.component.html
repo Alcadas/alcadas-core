@@ -166,7 +166,7 @@
               <span class="material-symbols-rounded">lock</span>
             </div>
             <div class="item-details">
-              <h4>Assinatura Digital SHA-256</h4>
+              <h4>Assinatura digital e trilha de auditoria protegida</h4>
               <p>Ao aprovar, você insere sua senha de aprovação. O sistema gera um hash criptográfico imutável gravado no histórico para compliance.</p>
             </div>
           </div>
@@ -229,7 +229,7 @@
               Compreenda as regras de escalonamento por faixas de valor e teste com o simulador interativo abaixo.
             </p>
           </div>
-          <div style="display: flex; gap: 0.5rem; align-items: center">
+          <div class="tutorial-step-heading">
             <button
               type="button"
               class="btn-trigger-tour"
@@ -265,7 +265,7 @@
             <div class="slider-group">
               <div class="slider-labels">
                 <span>Valor Simulado:</span>
-                <strong class="sim-val-display">R$ {{ simValue() | number:'1.0-0' }}</strong>
+                <strong class="sim-val-display">{{ simValue() | currency:'BRL':'symbol':'1.0-0' }}</strong>
               </div>
               <input
                 type="range"
@@ -287,14 +287,14 @@
           <!-- Resultado da Esteira Simulada -->
           <div class="sim-path-result">
             <div class="path-description">
-              <span class="material-symbols-rounded" [style.color]="simulatedPath().color">route</span>
+              <span class="material-symbols-rounded sim-path-icon" [attr.data-variant]="simulatedPath().variant">route</span>
               <span>{{ simulatedPath().description }}</span>
             </div>
 
             <div class="pipeline-track">
               @for (level of simulatedPath().levels; track level; let idx = $index; let last = $last) {
                 <div class="track-node">
-                  <div class="node-badge" [style.background-color]="simulatedPath().color">
+                  <div class="node-badge" [attr.data-variant]="simulatedPath().variant">
                     {{ idx + 1 }}
                   </div>
                   <span class="node-label">{{ level }}</span>

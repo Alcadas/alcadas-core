@@ -1,6 +1,5 @@
-$color-primary: #644EF3;
-$color-light: #BDB4FC;
-$color-dark: #4d39d9;
+$color-primary: var(--color-primary);
+$color-dark: var(--color-primary-dark);
 $color-text: var(--color-text);
 $color-muted: var(--color-text-muted);
 
@@ -29,10 +28,10 @@ $color-muted: var(--color-text-muted);
   background: rgba(255, 255, 255, 0.94);
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
-  border: 1px solid rgba($color-primary, 0.18);
+  border: 1px solid color-mix(in srgb, var(--color-primary) 18%, transparent);
   border-radius: var(--radius-2xl);
   padding: var(--space-6);
-  box-shadow: 0 24px 50px -12px rgba($color-primary, 0.18);
+  box-shadow: 0 24px 50px -12px color-mix(in srgb, var(--color-primary) 18%, transparent);
   animation: cardEntrance 0.65s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
@@ -151,7 +150,7 @@ $color-muted: var(--color-text-muted);
     &:focus {
       border-color: $color-primary;
       transform: translateY(-1px);
-      box-shadow: 0 6px 18px -4px rgba($color-primary, 0.16), 0 0 0 3.5px rgba($color-primary, 0.18);
+      box-shadow: 0 6px 18px -4px color-mix(in srgb, var(--color-primary) 16%, transparent), 0 0 0 3.5px color-mix(in srgb, var(--color-primary) 18%, transparent);
     }
   }
 
@@ -176,12 +175,12 @@ $color-muted: var(--color-text-muted);
   padding: 0.85rem;
   border: none;
   border-radius: 10px;
-  background: linear-gradient(135deg, $color-primary 0%, #553fe6 100%);
+  background: linear-gradient(135deg, $color-primary 0%, var(--color-primary-hover) 100%);
   color: #fff;
   font-size: 0.95rem;
   font-weight: 600;
   cursor: pointer;
-  box-shadow: 0 10px 22px -5px rgba($color-primary, 0.45);
+  box-shadow: 0 10px 22px -5px color-mix(in srgb, var(--color-primary) 45%, transparent);
   transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
 
   &::after {
@@ -199,7 +198,7 @@ $color-muted: var(--color-text-muted);
   &:hover:not(:disabled) {
     background: linear-gradient(135deg, $color-dark 0%, $color-primary 100%);
     transform: translateY(-2px);
-    box-shadow: 0 14px 28px -5px rgba($color-primary, 0.55);
+    box-shadow: 0 14px 28px -5px color-mix(in srgb, var(--color-primary) 55%, transparent);
 
     &::after {
       left: 140%;
@@ -209,7 +208,7 @@ $color-muted: var(--color-text-muted);
 
   &:active:not(:disabled) {
     transform: translateY(0) scale(0.985);
-    box-shadow: 0 6px 14px -3px rgba($color-primary, 0.4);
+    box-shadow: 0 6px 14px -3px color-mix(in srgb, var(--color-primary) 40%, transparent);
   }
 
   &:disabled {
@@ -257,9 +256,9 @@ $color-muted: var(--color-text-muted);
   gap: 0.6rem;
   width: 100%;
   padding: 0.75rem 1rem;
-  border: 1.5px dashed rgba($color-primary, 0.45);
+  border: 1.5px dashed color-mix(in srgb, var(--color-primary) 45%, transparent);
   border-radius: 10px;
-  background: rgba($color-primary, 0.05);
+  background: color-mix(in srgb, var(--color-primary) 5%, transparent);
   color: $color-dark;
   font-size: 0.875rem;
   font-weight: 600;
@@ -273,13 +272,13 @@ $color-muted: var(--color-text-muted);
     border-radius: 6px;
     background: $color-primary;
     color: #ffffff;
-    font-size: 0.68rem;
+    font-size: var(--text-2xs);
     font-weight: 700;
     letter-spacing: 0.05em;
   }
 
   &:hover:not(:disabled) {
-    background: rgba($color-primary, 0.11);
+    background: color-mix(in srgb, var(--color-primary) 11%, transparent);
     border-color: $color-primary;
     transform: translateY(-1px);
   }

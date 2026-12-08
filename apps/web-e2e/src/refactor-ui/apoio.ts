@@ -13,7 +13,62 @@ export const VIEWPORTS = [
   { nome: 'mobile', width: 375, height: 812 },
 ] as const;
 
+/** Viewports da Parte II da especificação (CA-13 a CA-19, seção 14). */
+export const VIEWPORTS_REFATORACAO = [
+  { nome: 'desktop', width: 1440, height: 950 },
+  { nome: 'mobile', width: 360, height: 780 },
+] as const;
+
 export const DEV = { email: 'dev@alcadas.com', senha: 'dev123456' };
+
+const AUTH_ADMIN = 'http://localhost:9099/identitytoolkit.googleapis.com/v1/projects/demo-alcadas';
+
+/**
+ * Cria (ou regrava) um usuário no Auth Emulator com o papel pedido. O CI não roda a seed:
+ * só o dev@alcadas.com existe, então quem entra com outro papel cria o próprio usuário.
+ */
+export async function garantirUsuario(
+  request: APIRequestContext,
+  role: string,
+): Promise<{ email: string; senha: string }> {
+  const uid = `e2e-rui-${role.toLowerCase()}`;
+  const usuario = { email: `${uid}@e2e.test`, senha: 'e2e-123456' };
+  const dono = { Authorization: 'Bearer owner' };
+  // Na segunda execução o usuário já existe e o emulador responde 400; as claims são regravadas.
+  await request.post(`${AUTH_ADMIN}/accounts`, {
+    headers: dono,
+    data: { localId: uid, email: usuario.email, password: usuario.senha },
+  });
+  const claims = await request.post(`${AUTH_ADMIN}/accounts:update`, {
+    headers: dono,
+    data: {
+      localId: uid,
+      displayName: `E2E ${role}`,
+      customAttributes: JSON.stringify({ tenantId: 'startop', role, roles: [role], name: `E2E ${role}` }),
+    },
+  });
+  expect(claims.status()).toBe(200);
+  return usuario;
+}
+
+/** Espera a tela sair do "Carregando…" antes de medir. */
+export async function aguardarCarga(page: Page): Promise<void> {
+  await expect(page.getByText('Carregando…')).toHaveCount(0, { timeout: 15_000 });
+}
+
+export function semRolagemHorizontal(page: Page): Promise<boolean> {
+  return page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
+}
+
+/** Interseção (área em px²) entre duas caixas de getBoundingClientRect/boundingBox. */
+export function intersecao(
+  a: { x: number; y: number; width: number; height: number },
+  b: { x: number; y: number; width: number; height: number },
+): number {
+  const largura = Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x);
+  const altura = Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y);
+  return Math.max(0, largura) * Math.max(0, altura);
+}
 /** Ana Clara Souza: papel SOLICITANTE, approvalLimit 0, ou seja, sem alçada (seed do settings.service). */
 export const SEM_ALCADA = { email: 'ana.souza@startop.com.br', senha: '123456' };
 
@@ -21,7 +76,8 @@ export async function entrar(page: Page, usuario: { email: string; senha: string
   await page.goto('/login');
   await page.locator('#email').fill(usuario.email);
   await page.locator('#password').fill(usuario.senha);
-  await page.getByRole('button', { name: 'Entrar na plataforma' }).click();
+  // O botão se chama "Entrar" e existe "Entrar como Desenvolvedor" ao lado (#170).
+  await page.getByRole('button', { name: 'Entrar', exact: true }).click();
   await expect(page).not.toHaveURL(/\/login/);
   // Fecha o boas-vindas do primeiro acesso (#109), se aparecer, para não cobrir a tela.
   const boasVindas = page.getByRole('dialog', { name: /Bem-vindo ao Alçadas/ });
@@ -57,7 +113,7 @@ export async function criarCentroCusto(request: APIRequestContext): Promise<stri
 
 export async function criarSolicitacao(
   request: APIRequestContext,
-  opcoes: { valor?: number; centroCustoId?: string; fornecedor?: string } = {},
+  opcoes: { valor?: number; centroCustoId?: string; fornecedor?: string; solicitanteUid?: string } = {},
 ): Promise<{ id: string; codigo: string; centroCustoId: string }> {
   const sufixo = Date.now();
   const valor = opcoes.valor ?? 400;
@@ -65,7 +121,8 @@ export async function criarSolicitacao(
 
   const codigo = `RUI-${sufixo}-${Math.floor(Math.random() * 1000)}`;
   const criada = await request.post(`${API}/solicitacoes`, {
-    headers: auth('SOLICITANTE'),
+    // solicitanteUid 'dev-master' faz o pedido ser do dev@alcadas.com (o uid do acesso de desenvolvedor).
+    headers: { Authorization: `Bearer ${token('SOLICITANTE', opcoes.solicitanteUid)}` },
     data: {
       centroCustoId,
       valor,

@@ -15,8 +15,8 @@
   ></button>
 
   <!-- Sliding panel -->
-  <aside
-    class="drawer-panel" data-testid="drawer"
+  <!-- runtime: A largura é configurada por quem abre o painel. -->
+  <aside class="drawer-panel" data-testid="drawer"
     [class.is-open]="isOpen()"
     [style.width]="width()"
     role="dialog"

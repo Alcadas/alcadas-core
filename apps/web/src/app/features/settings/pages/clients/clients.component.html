@@ -1,10 +1,18 @@
 <div class="settings-page-wrapper">
+  @if (settingsService.erroCarregarTenants?.(); as erro) {
+    <div class="estado-erro" role="alert">
+      <p>{{ erro }}</p>
+      <button type="button" class="btn-settings tentar-novamente"
+        (click)="settingsService.carregarOuSincronizarTenantsComBackend()">
+        Tentar novamente
+      </button>
+    </div>
+  }
   <!-- 1. Cabeçalho SaaS de Gestão de Empresas & Clientes -->
   <header class="settings-identity-header">
     <div class="identity-left">
       <div
-        class="identity-avatar-box"
-        style="background: linear-gradient(135deg, #644ef3 0%, #3730a3 100%)"
+        class="identity-avatar-box settings-page-header"
         aria-hidden="true"
       >
         <span class="material-symbols-rounded">apartment</span>
@@ -164,7 +172,7 @@
         </div>
       </div>
 
-      <div class="onboarding-block-title" style="margin-top: 1.25rem">
+      <div class="onboarding-extra onboarding-block-title">
         <span class="material-symbols-rounded">badge</span>
         <span>2. Conta de Acesso do Cliente (Diretor / Administrador da Empresa)</span>
       </div>
@@ -229,7 +237,7 @@
       </div>
 
       @if (formError()) {
-        <span class="field-error" style="margin-top: 0.75rem">{{ formError() }}</span>
+        <span class="onboarding-error field-error">{{ formError() }}</span>
       }
 
       <div class="editor-card-foot">
@@ -245,7 +253,8 @@
   }
 
   <!-- 4. Barra de Busca de Empresas e Clientes -->
-  <div class="employees-toolbar" style="margin-top: 1.25rem">
+  <app-filter-bar class="clients-toolbar employees-toolbar"
+    [temFiltroAtivo]="!!searchQuery()" (limpar)="searchQuery.set('')">
     <div class="search-emp-box">
       <span class="material-symbols-rounded">search</span>
       <input
@@ -255,7 +264,7 @@
         (ngModelChange)="searchQuery.set($event)"
       />
     </div>
-  </div>
+  </app-filter-bar>
 
   <!-- 5. Tabela Central de Empresas & Clientes Titulares -->
   <div class="saas-table-card">
@@ -282,7 +291,7 @@
               <th>Cliente Titular / Responsável</th>
               <th>Quadro</th>
               <th>Plano & Status</th>
-              <th style="text-align: right">Ações</th>
+              <th class="client-actions">Ações</th>
             </tr>
           </thead>
           <tbody>
@@ -331,17 +340,11 @@
                 </td>
                 <td>
                   <div class="status-cell">
-                    <span class="settings-pill primary">{{ tenant.plan }}</span>
-                    <span
-                      class="settings-pill"
-                      [class.success]="tenant.status === 'ATIVO'"
-                      [class.warning]="tenant.status === 'SUSPENSO'"
-                    >
-                      {{ tenant.status }}
-                    </span>
+                    <app-status-badge variant="primary" [label]="tenant.plan" />
+                    <app-status-badge [status]="tenant.status" />
                   </div>
                 </td>
-                <td style="text-align: right">
+                <td class="client-actions">
                   <div class="row-actions-group">
                     <button
                       type="button"
