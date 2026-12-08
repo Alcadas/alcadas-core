@@ -605,12 +605,39 @@ html, body {
   justify-content: center;
   padding: 2rem 1.25rem;
   box-sizing: border-box;
+  overflow: hidden;
   background:
-    radial-gradient(circle at 15% 20%, #60a5fa 0%, transparent 45%),
-    radial-gradient(circle at 18% 85%, #6366f1 0%, transparent 50%),
-    radial-gradient(circle at 82% 25%, #dbeafe 0%, transparent 52%),
-    radial-gradient(circle at 75% 80%, #c7d2fe 0%, transparent 55%),
-    linear-gradient(135deg, #644ef3 0%, #818cf8 45%, #dbeafe 100%);
+    radial-gradient(circle at 15% 20%, rgba(96, 165, 250, 0.85) 0%, transparent 45%),
+    radial-gradient(circle at 18% 85%, rgba(99, 102, 241, 0.85) 0%, transparent 50%),
+    radial-gradient(circle at 82% 25%, rgba(219, 234, 254, 0.9) 0%, transparent 52%),
+    radial-gradient(circle at 75% 80%, rgba(199, 210, 254, 0.9) 0%, transparent 55%),
+    linear-gradient(135deg, #4f46e5 0%, #644ef3 42%, #dbeafe 100%);
+
+  &::before {
+    content: '';
+    position: absolute;
+    inset: -20%;
+    background-image: radial-gradient(rgba(255, 255, 255, 0.22) 1px, transparent 1px);
+    background-size: 26px 26px;
+    pointer-events: none;
+    animation: authGlowDrift 18s ease-in-out infinite alternate;
+  }
+}
+
+@keyframes authGlowDrift {
+  0% { transform: translate3d(0, 0, 0); }
+  100% { transform: translate3d(-18px, -14px, 0); }
+}
+
+@keyframes authCardEnter {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
 }
 
 .auth-back-home {
@@ -660,17 +687,41 @@ html, body {
 }
 
 .auth-centered-card {
+  position: relative;
+  z-index: 1;
   width: 420px;
   max-width: calc(100vw - 2rem);
   min-height: 495px;
-  background: #ffffff;
-  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.96);
+  backdrop-filter: blur(14px);
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  border-radius: 20px;
   padding: 2.25rem 2rem;
-  box-shadow: 0 24px 60px -12px rgba(15, 23, 42, 0.18);
+  box-shadow: 0 28px 64px -12px rgba(15, 23, 42, 0.24);
   display: flex;
   flex-direction: column;
   gap: 1.15rem;
   box-sizing: border-box;
+  animation: authCardEnter 0.42s cubic-bezier(0.16, 1, 0.3, 1) both;
+
+  .auth-security-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.35rem;
+    align-self: center;
+    padding: 0.22rem 0.65rem;
+    border-radius: 999px;
+    background: #f5f3ff;
+    color: #5b21b6;
+    font-size: 0.68rem;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+
+    .material-symbols-rounded {
+      font-size: 14px;
+    }
+  }
 
   @media (max-width: 480px) {
     width: 100%;
@@ -1537,5 +1588,236 @@ html, body {
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+}
+
+/* ========================================================================= */
+/* APPROVAL CENTER DRAWER (ESTILO DA IMAGEM DE REFERÊNCIA)                   */
+/* ========================================================================= */
+.ac-section-label {
+  display: block;
+  font-size: 0.68rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: #64748b;
+  margin: 0 0 0.45rem;
+}
+
+.ac-summary-card {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 14px;
+  overflow: hidden;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.03);
+
+  .ac-summary-cell {
+    padding: 0.85rem 1rem;
+    border-bottom: 1px solid #f1f5f9;
+    border-right: 1px solid #f1f5f9;
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+    min-width: 0;
+
+    &:nth-child(2n) {
+      border-right: none;
+    }
+
+    &:nth-last-child(-n + 2) {
+      border-bottom: none;
+    }
+  }
+
+  .ac-cell-label {
+    font-size: 0.65rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: #94a3b8;
+  }
+
+  .ac-cell-value {
+    font-size: 0.92rem;
+    font-weight: 700;
+    color: #0f172a;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+
+    &.is-amount {
+      font-size: 1.05rem;
+      font-weight: 800;
+    }
+  }
+}
+
+.ac-requester-card {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-left: 3px solid #f59e0b;
+  border-radius: 14px;
+  padding: 1rem 1.1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.03);
+
+  &.is-approved {
+    border-left-color: #10b981;
+  }
+
+  &.is-rejected {
+    border-left-color: #ef4444;
+  }
+
+  .ac-requester-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 0.75rem;
+  }
+
+  .ac-reason-box {
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    padding: 0.7rem 0.85rem;
+
+    .ac-reason-label {
+      display: block;
+      font-size: 0.64rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: #94a3b8;
+      margin-bottom: 0.25rem;
+    }
+
+    p {
+      margin: 0;
+      font-size: 0.82rem;
+      color: #334155;
+      line-height: 1.45;
+    }
+  }
+}
+
+.ac-brief-card {
+  background: #f5f3ff;
+  border: 1px solid #ddd6fe;
+  border-radius: 14px;
+  padding: 0.95rem 1.1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+
+  .ac-brief-title {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    font-size: 0.86rem;
+    font-weight: 700;
+    color: #4c1d95;
+
+    .material-symbols-rounded {
+      font-size: 18px;
+      color: #644ef3;
+    }
+  }
+
+  .ac-brief-list {
+    margin: 0;
+    padding-left: 1.15rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+
+    li {
+      font-size: 0.8rem;
+      color: #4c1d95;
+      line-height: 1.4;
+    }
+  }
+}
+
+/* ========================================================================= */
+/* ANIMAÇÕES GLOBAIS DA APLICAÇÃO (MODAIS, DRAWERS, CARDS E TABELAS)        */
+/* ========================================================================= */
+@keyframes uiFadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes uiModalPop {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes uiFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.dash-kpi-card,
+.dashboard-welcome-card,
+.pending-signature-banner,
+.recent-orders-card,
+.category-overview-card,
+.crud-shell,
+.kanban-card,
+.limit-card,
+.risk-card,
+.table-container-card,
+.usage-card,
+.chart-main-column,
+.ac-summary-card,
+.ac-requester-card,
+.ac-brief-card {
+  animation: uiFadeUp 0.28s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.dialog-panel,
+.modal-card-edit,
+.modal-card,
+.palette-dialog {
+  animation: uiModalPop 0.22s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.palette-backdrop,
+.dialog-overlay,
+.modal-overlay {
+  animation: uiFadeIn 0.16s ease both;
+}
+
+button:not(:disabled) {
+  transition: transform 0.12s ease, background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+
+  &:active {
+    transform: scale(0.985);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
   }
 }

@@ -311,7 +311,6 @@
               } @else {
                 @for (req of colItems; track req.id) {
                   @let prio = getPriorityMeta(req.prioridade);
-                  @let progress = getWorkflowProgress(req);
                   <article
                     class="kanban-card"
                     [ngClass]="prio.className"
@@ -323,30 +322,6 @@
                     (click)="openDetailDrawer(req)"
                     (keydown.enter)="openDetailDrawer(req)"
                   >
-                    <!-- Linha Superior: Prioridade, Código e Ações Rápidas -->
-                    <div class="kcard-top-row">
-                      <span class="kcard-priority-pill" [ngClass]="prio.className">
-                        <span class="prio-dot"></span>
-                        <span>{{ prio.label }}</span>
-                      </span>
-
-                      <div class="kcard-top-right">
-                        <span class="kcard-code">{{ req.codigo }}</span>
-                        @if (canEditRequest(req)) {
-                          <button
-                            type="button"
-                            class="kcard-icon-btn"
-                            title="Editar solicitação"
-                            aria-label="Editar solicitação {{ req.codigo }}"
-                            (click)="openEditModal(req, $event)"
-                          >
-                            <span class="material-symbols-rounded">edit</span>
-                          </button>
-                        }
-                      </div>
-                    </div>
-
-                    <!-- Categoria & Título -->
                     <div class="kcard-body">
                       <span class="kcard-category" [style.color]="req.categoriaColor">
                         <span class="material-symbols-rounded cat-ico">{{ req.categoriaIcon }}</span>
@@ -354,43 +329,10 @@
                       </span>
 
                       <h3 class="kcard-title" [title]="req.titulo">{{ req.titulo }}</h3>
-                      <p class="kcard-desc">{{ req.descricao }}</p>
                     </div>
 
-                    <!-- Valor & Progresso da Esteira -->
-                    <div class="kcard-metrics">
-                      <div class="kcard-value-row">
-                        <strong class="kcard-value">{{ req.valor | currency:'BRL':'symbol':'1.2-2' }}</strong>
-                        <span class="kcard-cc" [title]="req.centroCustoNome">{{ req.centroCustoNome }}</span>
-                      </div>
-
-                      <div class="kcard-progress-block">
-                        <div class="progress-labels">
-                          <span class="wf-name" [title]="req.fluxoDestinado.nome">{{ req.fluxoDestinado.nome }}</span>
-                          <span class="wf-pct">{{ req.fluxoDestinado.etapaAtualNumero }}/{{ req.fluxoDestinado.totalEtapas }}</span>
-                        </div>
-                        <div class="progress-track">
-                          <div
-                            class="progress-fill"
-                            [style.width.%]="progress"
-                            [style.background-color]="col.dotColor"
-                          ></div>
-                        </div>
-                      </div>
-                    </div>
-
-                    <!-- Rodapé do Card: Anexos, Data e Solicitante -->
                     <footer class="kcard-footer">
-                      <div class="kcard-meta-icons">
-                        <span class="meta-item" title="Anexos comprobatórios">
-                          <span class="material-symbols-rounded">attach_file</span>
-                          <span>{{ req.anexos.length || 0 }}</span>
-                        </span>
-                        <span class="meta-item" title="Data de criação">
-                          <span class="material-symbols-rounded">calendar_today</span>
-                          <span>{{ req.dataCriacao | date:'dd/MM' }}</span>
-                        </span>
-                      </div>
+                      <strong class="kcard-value">{{ req.valor | currency:'BRL':'symbol':'1.2-2' }}</strong>
 
                       <div class="kcard-requester" [title]="req.solicitante.nome">
                         <span class="requester-avatar">{{ getInitials(req.solicitante.nome) }}</span>
@@ -737,53 +679,72 @@
           alertasDeRegra(req).length > 0 &&
           (req.status !== 'EM_AJUSTE' || motivoDoAjuste()?.autor !== null || req.splitSuspected || req.suspiciousDuplicate)
         ) {
-          <div class="governance-alert-card rule-alert-card" role="alert" data-testid="alerta-regra">
-            <span class="material-symbols-rounded alert-icon" aria-hidden="true">warning</span>
-            <div class="alert-body">
-              <div class="alert-header-row">
-                <strong class="alert-title">Alerta de regra violada</strong>
-                @if (req.splitSuspected) {
-                  <span class="alert-rule-chip">Fracionamento (30d)</span>
-                }
-                @if (req.suspiciousDuplicate) {
-                  <span class="alert-rule-chip">Duplicidade (7d)</span>
-                }
-              </div>
-              @for (alerta of alertasDeRegra(req); track alerta) {
-                <p class="alert-desc">{{ alerta }}</p>
+          <div class="ac-brief-card" role="alert" data-testid="alerta-regra">
+            <div class="ac-brief-title">
+              <span class="material-symbols-rounded" aria-hidden="true">warning</span>
+              <span>Alerta de regra violada</span>
+              @if (req.splitSuspected) {
+                <span class="alert-rule-chip">Fracionamento (30d)</span>
               }
-              @if (req.splitSuspected && req.somaJanela30Dias) {
-                <span class="alert-author">
-                  Acumulado 30d: {{ req.somaJanela30Dias | currency:'BRL':'symbol':'1.2-2' }}
-                </span>
+              @if (req.suspiciousDuplicate) {
+                <span class="alert-rule-chip">Duplicidade (7d)</span>
               }
             </div>
+            <ul class="ac-brief-list">
+              @for (alerta of alertasDeRegra(req); track alerta) {
+                <li>{{ alerta }}</li>
+              }
+              @if (req.splitSuspected && req.somaJanela30Dias) {
+                <li>Acumulado 30d: {{ req.somaJanela30Dias | currency:'BRL':'symbol':'1.2-2' }}</li>
+              }
+            </ul>
           </div>
         }
 
-        <!-- Card de Prioridade: Nome, Valor, Solicitante e Data -->
-        <div class="detail-summary-card">
-          <div class="drawer-priority-header">
-            <div class="priority-title-block">
-              <span class="summary-value-label">Nome da Solicitação</span>
-              <h3 class="drawer-req-title">{{ req.titulo }}</h3>
+        <!-- Resumo 2x2 estilo Approval Summary -->
+        <div>
+          <span class="ac-section-label">Resumo da solicitação</span>
+          <div class="ac-summary-card">
+            <div class="ac-summary-cell">
+              <span class="ac-cell-label">Valor</span>
+              <strong class="ac-cell-value is-amount">{{ req.valor | currency:'BRL':'symbol':'1.2-2' }}</strong>
             </div>
-            <span class="status-pill" [ngClass]="getStatusBadgeClass(req.status)">
-              <span class="status-dot"></span>
-              <span>{{ req.statusLabel }}</span>
-            </span>
+            <div class="ac-summary-cell">
+              <span class="ac-cell-label">Dia da Solicitação</span>
+              <strong class="ac-cell-value">{{ req.dataCriacao | date:'dd/MM/yyyy · HH:mm' }}</strong>
+            </div>
+            <div class="ac-summary-cell">
+              <span class="ac-cell-label">Centro de Custo</span>
+              <strong class="ac-cell-value" [title]="req.centroCustoNome">{{ req.centroCustoNome }}</strong>
+            </div>
+            <div class="ac-summary-cell">
+              <span class="ac-cell-label">Categoria</span>
+              <strong class="ac-cell-value">{{ req.categoriaLabel }}</strong>
+            </div>
+            @if (req.departamento) {
+              <div class="ac-summary-cell">
+                <span class="ac-cell-label">Departamento</span>
+                <strong class="ac-cell-value">{{ req.departamento }}</strong>
+              </div>
+            }
+            @if (req.fornecedor) {
+              <div class="ac-summary-cell">
+                <span class="ac-cell-label">Fornecedor</span>
+                <strong class="ac-cell-value">{{ req.fornecedor }}</strong>
+              </div>
+            }
           </div>
+        </div>
 
-          <div class="summary-priority-grid">
-            <div class="priority-stat-box">
-              <span class="meta-label">Valor</span>
-              <strong class="summary-value-amount">
-                {{ req.valor | currency:'BRL':'symbol':'1.2-2' }}
-              </strong>
-            </div>
-
-            <div class="priority-stat-box requester-stat-box">
-              <span class="meta-label">Solicitante</span>
+        <!-- Card do Solicitante + Justificativa estilo Approval Center -->
+        <div>
+          <span class="ac-section-label">Solicitante &amp; Justificativa</span>
+          <div
+            class="ac-requester-card"
+            [class.is-approved]="req.status === 'APROVADA'"
+            [class.is-rejected]="req.status === 'REJEITADA'"
+          >
+            <div class="ac-requester-head">
               <div class="requester-identity-row">
                 <span class="requester-avatar-badge" aria-hidden="true">{{ getInitials(req.solicitante.nome) }}</span>
                 <div class="requester-identity-text">
@@ -793,36 +754,16 @@
                   }
                 </div>
               </div>
+              <span class="status-pill" [ngClass]="getStatusBadgeClass(req.status)">
+                <span class="status-dot"></span>
+                <span>{{ req.statusLabel }}</span>
+              </span>
             </div>
 
-            <div class="priority-stat-box">
-              <span class="meta-label">Dia da Solicitação</span>
-              <strong class="priority-val-strong">{{ req.dataCriacao | date:'dd/MM/yyyy' }}</strong>
-              <span class="priority-sub">{{ req.dataCriacao | date:'HH:mm' }}</span>
+            <div class="ac-reason-box">
+              <span class="ac-reason-label">Por que o pedido é necessário</span>
+              <p>{{ req.descricao }}</p>
             </div>
-          </div>
-
-          <div class="summary-meta-grid">
-            <div class="meta-item">
-              <span class="meta-label">Centro de Custo</span>
-              <span class="meta-val">{{ req.centroCustoNome }}</span>
-            </div>
-            @if (req.departamento) {
-              <div class="meta-item">
-                <span class="meta-label">Departamento</span>
-                <span class="meta-val">{{ req.departamento }}</span>
-              </div>
-            }
-            <div class="meta-item">
-              <span class="meta-label">Categoria</span>
-              <span class="meta-val">{{ req.categoriaLabel }}</span>
-            </div>
-            @if (req.fornecedor) {
-              <div class="meta-item">
-                <span class="meta-label">Fornecedor</span>
-                <span class="meta-val">{{ req.fornecedor }}</span>
-              </div>
-            }
           </div>
         </div>
 
@@ -936,17 +877,6 @@
               [showHeader]="false"
             />
           }
-        </div>
-
-        <!-- Justificativa da Solicitação -->
-        <div class="detail-section">
-          <h4 class="detail-section-title">
-            <span class="material-symbols-rounded">notes</span>
-            <span>Por que o pedido é necessário</span>
-          </h4>
-          <div class="justification-text-card">
-            <p>{{ req.descricao }}</p>
-          </div>
         </div>
 
         <!-- Documentos Comprobatórios Anexados -->
