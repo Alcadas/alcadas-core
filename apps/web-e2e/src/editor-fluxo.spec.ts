@@ -15,7 +15,7 @@ async function entrar(page: Page): Promise<void> {
 
 async function abrirEditor(page: Page): Promise<void> {
   await page.goto('/alcadas/editor/ALC-102');
-  await expect(page.locator('[data-testid="flow-meta-grid"]')).toBeVisible();
+  await expect(page.locator('[data-testid="flow-actions-audit-view"]')).toBeVisible();
 }
 
 for (const largura of [1366, 360]) {
@@ -25,6 +25,8 @@ for (const largura of [1366, 360]) {
     await page.setViewportSize({ width: largura, height: 800 });
     await entrar(page);
     await abrirEditor(page);
+    await page.locator('[data-testid="btn-mode-simple"]').click();
+    await expect(page.locator('[data-testid="flow-meta-grid"]')).toBeVisible();
 
     const grade = page.locator('[data-testid="flow-meta-grid"]');
     await expect(grade.locator('.meta-field-label')).toHaveText([
@@ -48,7 +50,7 @@ for (const largura of [1366, 360]) {
 test('CA-01.1: o editor reabre no último modo escolhido', async ({ page }) => {
   await entrar(page);
   await abrirEditor(page);
-  await expect(page.locator('[data-testid="flow-vertical-column"]')).toBeVisible();
+  await expect(page.locator('[data-testid="flow-actions-audit-view"]')).toBeVisible();
 
   await page.locator('[data-testid="btn-mode-simple"]').click();
   await expect(page.locator('[data-testid="flow-simple-editor"]')).toBeVisible();
@@ -59,5 +61,5 @@ test('CA-01.1: o editor reabre no último modo escolhido', async ({ page }) => {
 
   await page.locator('[data-testid="btn-mode-advanced"]').click();
   await page.reload();
-  await expect(page.locator('[data-testid="flow-vertical-column"]')).toBeVisible();
+  await expect(page.locator('[data-testid="flow-actions-audit-view"]')).toBeVisible();
 });
