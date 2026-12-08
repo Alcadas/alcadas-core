@@ -1,4 +1,4 @@
-<main class="auth-centered-page">
+<main class="auth-centered-page" data-testid="auth-shell">
   <a routerLink="/login" class="auth-back-home">
     <span class="material-symbols-rounded">chevron_left</span>
     <span>Voltar ao login</span>
@@ -9,19 +9,19 @@
     <span>ALÇADAS</span>
   </a>
 
-  <section class="auth-centered-card">
+  <section class="auth-centered-card" data-testid="auth-card">
     <span class="auth-security-badge">
       <span class="material-symbols-rounded" aria-hidden="true">lock_reset</span>
       <span>Recuperação Verificada em 2 Etapas</span>
     </span>
-    <header class="auth-card-head">
+    <header class="auth-card-head" data-testid="auth-title">
       <h1 class="auth-title">Recuperar senha</h1>
       <p class="auth-subtitle">
         Informe o e-mail da sua conta. Enviaremos um código de 6 dígitos para você criar uma nova senha.
       </p>
     </header>
 
-    <form [formGroup]="form" (ngSubmit)="enviar()" novalidate class="auth-form-stack">
+    <form [formGroup]="form" (ngSubmit)="enviar()" novalidate class="auth-form-stack" data-testid="auth-form">
       <div class="auth-field">
         <label for="email">E-mail</label>
         <div class="auth-input-box">
@@ -45,7 +45,7 @@
       <button class="btn-auth-primary" type="submit">Enviar código</button>
     </form>
 
-    <p class="auth-footer-note">
+    <p class="auth-footer-note" data-testid="auth-actions">
       Lembrou a senha? <a routerLink="/login">Voltar ao login</a>
     </p>
   </section>

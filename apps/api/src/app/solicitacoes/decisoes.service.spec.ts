@@ -140,7 +140,19 @@ describe('DecisoesService — decisões via máquina de estados', () => {
     );
   });
 
+  it.each(['', '   '])('rejeita pedido de revisão com motivo "%s" antes de alterar o pedido', async (motivo) => {
+    await criarSolicitacao('sol-revisao-sem-motivo', 3200);
+    await expect(service.solicitarAjuste(gerente, 'sol-revisao-sem-motivo', { versao: 1, motivo }))
+      .rejects.toBeInstanceOf(BadRequestException);
+    const atual = await firestore.getTenantDocument<{ status: string; versao: number }>(
+      TENANT_A, 'requests', 'sol-revisao-sem-motivo',
+    );
+    expect(atual).toMatchObject({ status: 'PENDENTE', versao: 1 });
+  });
+
   it.each([
+    ['', false],
+    ['   ', false],
     ['Sem verba', false],
     ['Fora do orçamento', true],
   ])('CA-03.2: rejeitar com motivo "%s" → aceito=%s', async (motivo, aceito) => {

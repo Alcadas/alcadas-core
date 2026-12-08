@@ -71,7 +71,7 @@ async function criarSolicitacao(
 async function abrirDetalhes(page: Page, marcador: string, id: string) {
   await page.goto('/solicitacoes');
   await expect(page.getByText('Carregando…')).toHaveCount(0);
-  await page.locator('tr.request-table-row', { hasText: marcador }).click();
+  await page.getByTestId('table-row').filter({ hasText: marcador }).click();
   const modal = page.getByRole('dialog', { name: new RegExp(id, 'i') });
   await expect(modal).toBeVisible();
   return modal;

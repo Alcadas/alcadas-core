@@ -85,6 +85,7 @@ export interface RequestItem {
   aprovacoesEtapaAtual?: string[] | null;
   slaHoras?: number | null;
   slaExpiraEm?: string | null;
+  decididoPorId?: string;
   aprovadorEsperadoPapel?: string | null;
   aprovadorEsperadoNivel?: string | null;
   aprovadoPorNome?: string | null;
@@ -150,6 +151,9 @@ export interface CreateRequestFormPayload {
   fluxoNome?: string;
   anexos?: Array<{ nome: string; tamanho: string; tipo: string }>;
 }
+
+/** Motivo mínimo para rejeitar ou pedir revisão (CA-03.2). */
+export const MOTIVO_MINIMO_DA_DECISAO = 10;
 
 export type DecisionAction = 'aprovar' | 'rejeitar' | 'ajuste';
 

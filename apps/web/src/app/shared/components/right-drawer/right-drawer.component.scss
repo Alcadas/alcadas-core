@@ -8,7 +8,7 @@
   z-index: 50;
   pointer-events: none;
   visibility: hidden;
-  transition: visibility 0.25s ease;
+  transition: visibility var(--motion-duration-base) var(--motion-easing);
 
   &.is-fixed {
     position: fixed;
@@ -34,7 +34,7 @@
   height: 100%;
   opacity: 0;
   cursor: pointer;
-  transition: opacity 0.25s ease;
+  transition: opacity var(--motion-duration-base) var(--motion-easing);
   pointer-events: none;
 
   &.is-visible {
@@ -49,12 +49,12 @@
   right: 0;
   bottom: 0;
   max-width: 90vw;
-  background: #ffffff;
+  background: var(--color-surface);
   display: flex;
   flex-direction: column;
   box-shadow: -8px 0 32px rgba(15, 23, 42, 0.12), -1px 0 0 #e2e8f0;
   transform: translateX(100%);
-  transition: transform 0.28s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: transform var(--motion-duration-base) var(--motion-easing);
   pointer-events: auto;
   overflow: hidden;
 
@@ -66,9 +66,9 @@
 .drawer-header {
   height: 60px;
   min-height: 60px;
-  padding: 0 1.25rem;
-  border-bottom: 1px solid #eef2f6;
-  background: #ffffff;
+  padding: 0 var(--space-4);
+  border-bottom: 1px solid var(--color-border);
+  background: var(--color-surface);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -115,7 +115,7 @@
   margin: 0;
   font-size: 0.975rem;
   font-weight: 700;
-  color: #0f172a;
+  color: var(--color-text);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -125,48 +125,12 @@
 .drawer-subtitle {
   margin: 0.1rem 0 0;
   font-size: 0.725rem;
-  color: #64748b;
+  color: var(--color-text-muted);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-.drawer-badge {
-  display: inline-flex;
-  align-items: center;
-  padding: 0.15rem 0.45rem;
-  border-radius: 4px;
-  font-size: 0.675rem;
-  font-weight: 600;
-  line-height: 1.2;
-  text-transform: uppercase;
-  letter-spacing: 0.03em;
-
-  &.badge-primary {
-    background: #ede9fe;
-    color: #644ef3;
-  }
-
-  &.badge-success {
-    background: #dcfce7;
-    color: #15803d;
-  }
-
-  &.badge-warning {
-    background: #fef3c7;
-    color: #b45309;
-  }
-
-  &.badge-danger {
-    background: #fee2e2;
-    color: #b91c1c;
-  }
-
-  &.badge-neutral {
-    background: #f1f5f9;
-    color: #475569;
-  }
-}
 
 .header-actions-area {
   display: flex;
@@ -181,12 +145,12 @@
   border-radius: 8px;
   border: 1px solid transparent;
   background: transparent;
-  color: #64748b;
+  color: var(--color-text-muted);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition: all var(--motion-duration-fast) var(--motion-easing);
 
   .material-symbols-rounded {
     font-size: 18px;
@@ -194,17 +158,17 @@
 
   &:hover {
     background: #f1f5f9;
-    color: #0f172a;
+    color: var(--color-text);
     border-color: #e2e8f0;
   }
 }
 
 .drawer-body {
   flex: 1;
-  padding: 1.25rem;
+  padding: var(--space-4);
   overflow-y: auto;
   overflow-x: hidden;
-  background: #ffffff;
+  background: var(--color-surface);
 
   &::-webkit-scrollbar {
     width: 6px;
@@ -225,16 +189,16 @@
 }
 
 .drawer-footer {
-  padding: 0.875rem 1.25rem;
-  border-top: 1px solid #eef2f6;
-  background: #ffffff;
+  padding: var(--space-3) var(--space-4);
+  border-top: 1px solid var(--color-border);
+  background: var(--color-surface);
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 0.65rem;
+  gap: var(--space-2);
   flex-shrink: 0;
 
-  &:empty {
+  &[hidden], &:empty {
     display: none;
   }
 }

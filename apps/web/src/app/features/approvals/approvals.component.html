@@ -17,24 +17,23 @@
 <!-- ========================================================================= -->
 <div
   class="requests-body-container"
-  (click)="closeActionsMenu()"
-  (keydown.escape)="closeActionsMenu()"
   tabindex="-1"
 >
   <!-- Conteúdo Rolável da Página -->
   <main class="page-scrollable-content">
 
     <!-- Toolbar Unificada colada na tabela: Abas, Busca, Filtros Expansíveis e Ações -->
-    <section class="crud-shell" [class.is-kanban-mode]="viewMode() === 'kanban'">
+    <section class="crud-shell">
       <div class="crud-tabs-bar" role="tablist" aria-label="Filtrar aprovações por status">
         @for (tab of headerTabs(); track tab.id) {
           <button
             type="button"
             role="tab"
+            [attr.data-testid]="'aba-' + tab.id"
             class="crud-tab-btn"
             [class.is-active]="currentTab() === tab.id"
             [attr.aria-selected]="currentTab() === tab.id"
-            (click)="setTab($any(tab.id))"
+            (click)="setTab(tab.id)"
           >
             @if (tab.icon) {
               <span class="material-symbols-rounded pill-icon">{{ tab.icon }}</span>
@@ -60,31 +59,6 @@
         </div>
 
         <div class="crud-toolbar-actions">
-          <div class="view-switcher-tabs" role="tablist" aria-label="Modo de visualização das aprovações">
-            <button
-              type="button"
-              role="tab"
-              class="view-tab-btn"
-              [class.is-active]="viewMode() === 'kanban'"
-              [attr.aria-selected]="viewMode() === 'kanban'"
-              (click)="setViewMode('kanban')"
-            >
-              <span class="material-symbols-rounded">view_kanban</span>
-              <span>Kanban</span>
-            </button>
-            <button
-              type="button"
-              role="tab"
-              class="view-tab-btn"
-              [class.is-active]="viewMode() === 'list'"
-              [attr.aria-selected]="viewMode() === 'list'"
-              (click)="setViewMode('list')"
-            >
-              <span class="material-symbols-rounded">view_list</span>
-              <span>Lista</span>
-            </button>
-          </div>
-
           <span class="counter-indicator">
             <strong>{{ filteredRequests().length }}</strong> solicitações
           </span>
@@ -104,25 +78,18 @@
             }
           </button>
 
-          <button
-            type="button"
-            class="btn-header-outline"
-            (click)="triggerToast('Exportação Iniciada', 'Exportando dados de deliberação em formato CSV...', 'info')"
-          >
-            <span class="material-symbols-rounded">file_download</span>
-            <span>Exportar</span>
-          </button>
-
-          <button
-            type="button"
-            class="btn-header-primary"
-            [disabled]="selectedIds().size === 0"
-            (click)="openBatchSignModal()"
-            title="Assinar e aprovar todas as solicitações selecionadas"
-          >
-            <span class="material-symbols-rounded">done_all</span>
-            <span>Aprovar em Lote ({{ selectedIds().size }})</span>
-          </button>
+          @if (selectableRequests().length || selectedItems().length) {
+            <button
+              type="button"
+              class="btn-header-primary"
+              [disabled]="selectedItems().length === 0"
+              (click)="openBatchSignModal()"
+              title="Assinar e aprovar todas as solicitações selecionadas"
+            >
+              <span class="material-symbols-rounded">done_all</span>
+              <span>Aprovar em Lote ({{ selectedItems().length }})</span>
+            </button>
+          }
         </div>
       </div>
 
@@ -214,9 +181,7 @@
           class="btn-header-outline"
           data-testid="approvals-filter-sla-critical"
           [attr.aria-pressed]="onlySlaCritical()"
-          [style.borderColor]="onlySlaCritical() ? '#dc2626' : null"
-          [style.color]="onlySlaCritical() ? '#b91c1c' : null"
-          [style.backgroundColor]="onlySlaCritical() ? '#fef2f2' : null"
+          [class.is-active]="onlySlaCritical()"
           (click)="toggleSlaCriticalFilter()"
           title="Filtrar pedidos pendentes com SLA vencido ou vencendo em menos de 4 horas"
         >
@@ -239,11 +204,11 @@
     </section>
 
     <!-- Barra de Ação em Lote Flutuante quando há selecionados -->
-    @if (selectedIds().size > 0) {
+    @if (selectedItems().length > 0) {
       <div class="batch-action-banner">
         <div class="batch-left">
           <span class="material-symbols-rounded batch-icon">check_circle</span>
-          <span><strong>{{ selectedIds().size }}</strong> solicitações selecionadas</span>
+          <span><strong>{{ selectedItems().length }}</strong> solicitações selecionadas</span>
           <span class="batch-divider">•</span>
           <span>Valor total: <strong>{{ selectedTotalValue() | currency:'BRL':'symbol':'1.2-2' }}</strong></span>
         </div>
@@ -259,296 +224,133 @@
       </div>
     }
 
-    <!-- ========================================================================= -->
-    <!-- LISTA AGRUPADA POR ESTADO (ESTILO NAGOYA / PRODUCT BACKLOG)               -->
-    <!-- ========================================================================= -->
-    @if (filteredRequests().length === 0) {
+    @if (requestsService.loadState() === 'carregando') {
       <section class="table-container-card empty-standalone">
-        <div class="empty-state-box">
-          <span class="material-symbols-rounded empty-icon">search_off</span>
-          <h3 class="empty-title">Nenhuma solicitação encontrada</h3>
-          <p class="empty-desc">Tente alterar os filtros selecionados ou digite outros termos de pesquisa.</p>
-          <button
-            type="button"
-            class="btn-header-outline"
-            (click)="setTab('todas'); setSearchQuery(''); setDepartmentFilter('TODOS'); setCategoryFilter('TODAS'); setCostCenterFilter('TODOS')"
-          >
-            Limpar Filtros
-          </button>
+        <div class="empty-state-box" role="status">
+          <span class="spinner-small" aria-hidden="true"></span>
+          <h3 class="empty-title">Carregando…</h3>
+          <p class="empty-desc">Buscando as solicitações da sua organização.</p>
+          @if (requestsService.demorando()) {
+            <p class="empty-desc empty-desc-aviso">A API está iniciando. Isso pode levar até 1 minuto.</p>
+          }
         </div>
       </section>
-    } @else if (viewMode() === 'kanban') {
-      <!-- ========================================================================= -->
-      <!-- VISÃO PRINCIPAL DE DELIBERAÇÃO: KANBAN ARRASTÁVEL                         -->
-      <!-- ========================================================================= -->
-      <section class="kanban-board" aria-label="Quadro Kanban de Aprovações">
-        @for (group of statusGroups; track group.status) {
-          @let colItems = groupedRequests()[group.status];
-          <div
-            class="kanban-column"
-            [class.is-drag-over]="dragOverColumn() === group.status"
-            [attr.data-status]="group.status"
-            (dragover)="onDragOverColumn($event, group.status)"
-            (dragleave)="onDragLeaveColumn($event, group.status)"
-            (drop)="onDropOnColumn($event, group.status)"
-          >
-            <header class="kanban-col-header">
-              <div class="col-title-group">
-                <span class="col-dot" [style.background-color]="group.dotColor"></span>
-                <h2 class="col-title">{{ group.title }}</h2>
-                <span
-                  class="col-count-pill"
-                  [style.background-color]="group.headerBg"
-                  [style.color]="group.titleColor"
-                >
-                  {{ colItems.length }}
-                </span>
-              </div>
-            </header>
-
-            <div class="kanban-col-cards">
-              @if (draggedRequestId() && group.status !== 'PENDENTE') {
-                <div class="kanban-drop-banner">
-                  <span class="material-symbols-rounded" aria-hidden="true">move_to_inbox</span>
-                  <span>
-                    {{
-                      group.status === 'APROVADA'
-                        ? 'Soltar para Aprovar e Assinar'
-                        : group.status === 'EM_AJUSTE'
-                          ? 'Soltar para Solicitar Ajuste'
-                          : 'Soltar para Recusar'
-                    }}
-                  </span>
-                </div>
-              }
-              @if (colItems.length === 0) {
-                <div class="kanban-empty-dropzone">
-                  <span class="material-symbols-rounded">
-                    {{ group.status === 'PENDENTE' ? 'inbox' : 'drag_indicator' }}
-                  </span>
-                  <span>
-                    {{
-                      group.status === 'PENDENTE'
-                        ? 'Nenhum pedido aguardando deliberação'
-                        : 'Arraste um pedido de "Para Deliberar" para cá'
-                    }}
-                  </span>
-                </div>
-              } @else {
-                @for (req of colItems; track req.id) {
-                  @let prio = getPriorityMeta(req.prioridade);
-                  @let progress = getWorkflowProgress(req);
-                  <article
-                    class="kanban-card"
-                    [ngClass]="prio.className"
-                    [class.is-dragging]="draggedRequestId() === req.id"
-                    [class.is-static]="req.status !== 'PENDENTE'"
-                    [attr.draggable]="req.status === 'PENDENTE'"
-                    tabindex="0"
-                    (dragstart)="onDragStart($event, req)"
-                    (dragend)="onDragEnd()"
-                    (click)="openDetailDrawer(req)"
-                    (keydown.enter)="openDetailDrawer(req)"
-                  >
-                    <div class="kcard-top-row">
-                      <span class="kcard-priority-pill" [ngClass]="prio.className">
-                        <span class="prio-dot"></span>
-                        <span>{{ prio.label }}</span>
-                      </span>
-
-                      <div class="kcard-top-right">
-                        <span class="kcard-code">{{ req.codigo }}</span>
-                      </div>
-                    </div>
-
-                    <div class="kcard-body">
-                      <span class="kcard-category" [style.color]="req.categoriaColor">
-                        <span class="material-symbols-rounded cat-ico">{{ req.categoriaIcon }}</span>
-                        <span>{{ req.categoriaLabel }}</span>
-                      </span>
-
-                      <h3 class="kcard-title" [title]="req.titulo">{{ req.titulo }}</h3>
-                    </div>
-
-                    <div class="kcard-metrics">
-                      <div class="kcard-value-row">
-                        <strong class="kcard-value">{{ req.valor | currency:'BRL':'symbol':'1.2-2' }}</strong>
-                        <span class="kcard-cc" [title]="req.centroCustoNome">{{ req.centroCustoNome }}</span>
-                      </div>
-
-                      <div class="kcard-progress-block">
-                        <div class="progress-labels">
-                          <span class="wf-name" [title]="req.fluxoDestinado.nome">{{ req.fluxoDestinado.nome }}</span>
-                          <span class="wf-pct">{{ req.fluxoDestinado.etapaAtualNumero }}/{{ req.fluxoDestinado.totalEtapas }}</span>
-                        </div>
-                        <div class="progress-track">
-                          <div
-                            class="progress-fill"
-                            [style.width.%]="progress"
-                            [style.background-color]="group.dotColor"
-                          ></div>
-                        </div>
-                      </div>
-                    </div>
-
-                    <footer class="kcard-footer">
-                      <div class="kcard-requester" [title]="req.solicitante.nome">
-                        <span class="requester-avatar">{{ getInitials(req.solicitante.nome) }}</span>
-                        <span class="requester-short">{{ req.solicitante.nome }}</span>
-                      </div>
-
-                      @if (getSignerName(req); as signer) {
-                        <span class="kcard-signed-pill" [title]="'Assinado por ' + signer">
-                          <span class="material-symbols-rounded">verified</span>
-                          <span>Assinado por {{ signer }}</span>
-                        </span>
-                      }
-                    </footer>
-                  </article>
-                }
-              }
-            </div>
-          </div>
-        }
+    } @else if (requestsService.loadState() === 'erro') {
+      <section class="table-container-card empty-standalone">
+        <div class="empty-state-box" role="alert">
+          <span class="material-symbols-rounded empty-icon">cloud_off</span>
+          <h3 class="empty-title">Não foi possível carregar as solicitações</h3>
+          <p class="empty-desc">{{ requestsService.loadError() }}</p>
+          <button type="button" class="btn-header-outline" (click)="reload()">Tentar novamente</button>
+        </div>
       </section>
     } @else {
-      <section class="grouped-list-container" aria-label="Lista de aprovações agrupadas por estado">
-        @for (group of statusGroups; track group.status) {
-          @let groupItems = groupedRequests()[group.status];
-          @let isCollapsed = isGroupCollapsed(group.status);
-          <div class="status-group-section">
-            <!-- Barra de Cabeçalho do Grupo (estilo pill colorida + seta retrátil) -->
+      @if (selectableRequests().length) {
+        <label class="table-select-all">
+          <input type="checkbox" [checked]="isAllSelected()" (change)="toggleSelectAll()" />
+          Selecionar pendências desta página
+        </label>
+      }
+      <app-table
+        [columns]="columns()"
+        [rows]="paginatedRequests()"
+        [trackBy]="trackRequest"
+        [selectedId]="selectedRequest()?.id ?? null"
+        [emptyMessage]="currentTab() === 'pendentes' ? 'Nenhuma pendência encontrada.' : 'Nenhuma decisão encontrada.'"
+        (rowClick)="openDetailDrawer($event)"
+      >
+        <ng-template appTableCell="select" let-req>
+          @if (podeDeliberar(req)) {
+            <input type="checkbox" [checked]="selectedIds().has(req.id)" (change)="toggleSelect(req.id)"
+              [attr.aria-label]="'Selecionar solicitação ' + req.codigo" />
+          }
+        </ng-template>
+        <ng-template appTableCell="request" let-req>
+          <div class="approval-table-main">
+            <strong>{{ req.titulo }}</strong>
+            <small>{{ req.codigo }} · {{ req.categoriaLabel }}</small>
+          </div>
+        </ng-template>
+        <ng-template appTableCell="requester" let-req>
+          <div class="approval-table-main">
+            <span>{{ req.solicitante.nome }}</span>
+            <small>{{ req.departamento }}</small>
+          </div>
+        </ng-template>
+        <ng-template appTableCell="value" let-req>{{ req.valor | currency:'BRL' }}</ng-template>
+        <ng-template appTableCell="status" let-req>{{ req.statusLabel }}</ng-template>
+        <ng-template appTableCell="progress" let-req>{{ resumoDoAndamento(req) }}</ng-template>
+        <ng-template appTableCell="date" let-req>{{ req.dataCriacao | date:'dd/MM/yyyy' }}</ng-template>
+      </app-table>
+      @if (filteredRequests().length) {
+        <!-- Rodapé de Paginação -->
+        <footer class="pagination-footer">
+          <div class="pagination-info">
+            <span>Página <strong>{{ currentPage() }}</strong> de <strong>{{ totalPages() }}</strong> ({{ filteredRequests().length }} no total)</span>
+            <div class="page-size-selector">
+              <label for="pageSizeSelect">Itens:</label>
+              <select
+                id="pageSizeSelect"
+                class="page-size-select"
+                [ngModel]="pageSize()"
+                (ngModelChange)="setPageSize($event)"
+              >
+                <option [value]="5">5 por página</option>
+                <option [value]="10">10 por página</option>
+                <option [value]="20">20 por página</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="pagination-nav">
             <button
               type="button"
-              class="group-header-row"
-              [attr.aria-expanded]="!isCollapsed"
-              (click)="toggleGroup(group.status)"
+              class="page-btn"
+              [disabled]="currentPage() === 1"
+              (click)="setPage(1)"
+              title="Primeira página"
+              aria-label="Primeira página"
             >
-              <span class="material-symbols-rounded group-chevron">
-                {{ isCollapsed ? 'chevron_right' : 'expand_more' }}
-              </span>
-
-              <div class="group-header-bar" [style.background-color]="group.headerBg">
-                <span class="group-pill">
-                  <span class="group-dot" [style.background-color]="group.dotColor"></span>
-                  <span class="group-title" [style.color]="group.titleColor">{{ group.title }}</span>
-                  <span class="group-count">{{ groupItems.length }}</span>
-                </span>
-              </div>
+              <span class="material-symbols-rounded">first_page</span>
             </button>
 
-            @if (!isCollapsed) {
-              @if (groupItems.length === 0) {
-                <div class="group-empty-row">
-                  <span>Nenhuma solicitação neste estado.</span>
-                </div>
-              } @else {
-                <div class="group-table-wrap">
-                  <table class="group-table">
-                    <thead>
-                      <tr>
-                        <th class="col-check"></th>
-                        <th class="col-name">Solicitação</th>
-                        <th class="col-requester">Solicitante & Depto</th>
-                        <th class="col-value">Valor</th>
-                        <th class="col-date">Data</th>
-                        <th class="col-priority">Prioridade</th>
-                        <th class="col-actions">Ações</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      @for (req of groupItems; track req.id) {
-                        @let flag = getPriorityFlagInfo(req.prioridade);
-                        <tr
-                          class="group-row"
-                          tabindex="0"
-                          [class.is-selected]="selectedIds().has(req.id)"
-                          (click)="openDetailDrawer(req)"
-                          (keydown.enter)="openDetailDrawer(req)"
-                        >
-                          <td class="td-check" (click)="$event.stopPropagation()">
-                            <input
-                              type="checkbox"
-                              class="custom-checkbox"
-                              [checked]="selectedIds().has(req.id)"
-                              (change)="toggleSelect(req.id)"
-                              aria-label="Selecionar solicitação {{ req.codigo }}"
-                            />
-                          </td>
+            <button
+              type="button"
+              class="page-btn"
+              [disabled]="currentPage() === 1"
+              (click)="setPage(currentPage() - 1)"
+              title="Página anterior"
+              aria-label="Página anterior"
+            >
+              <span class="material-symbols-rounded">chevron_left</span>
+            </button>
 
-                          <td class="td-name">
-                            <div class="name-cell-main">
-                              <span class="req-title-text" [title]="req.titulo">{{ req.titulo }}</span>
-                              <div class="name-sub-meta">
-                                <span class="req-code-inline">{{ req.codigo }}</span>
-                                <span class="dot-sep">·</span>
-                                <span class="req-category-inline" [style.color]="req.categoriaColor">
-                                  {{ req.categoriaLabel }}
-                                </span>
-                                <span class="dot-sep">·</span>
-                                <span class="req-workflow-inline">{{ req.fluxoDestinado.nome }}</span>
-                                @if (getSignerName(req); as signer) {
-                                  <span class="dot-sep">·</span>
-                                  <span class="signed-by-inline">
-                                    <span class="material-symbols-rounded">verified</span>
-                                    Assinado por {{ signer }}
-                                  </span>
-                                }
-                              </div>
-                            </div>
-                          </td>
+            <span class="page-num">{{ currentPage() }}</span>
 
-                          <td class="td-requester-col">
-                            <div class="requester-cell">
-                              <span class="requester-name">{{ req.solicitante.nome }}</span>
-                              <span class="requester-role">{{ req.departamento }} · {{ req.centroCustoNome }}</span>
-                            </div>
-                          </td>
+            <button
+              type="button"
+              class="page-btn"
+              [disabled]="currentPage() === totalPages()"
+              (click)="setPage(currentPage() + 1)"
+              title="Próxima página"
+              aria-label="Próxima página"
+            >
+              <span class="material-symbols-rounded">chevron_right</span>
+            </button>
 
-                          <td class="td-value-col">
-                            <strong class="value-highlight">{{ req.valor | currency:'BRL':'symbol':'1.2-2' }}</strong>
-                          </td>
-
-                          <td class="td-date-col">
-                            <span class="date-text">{{ req.dataCriacao | date:'dd/MM/yyyy' }}</span>
-                          </td>
-
-                          <td class="td-priority-col">
-                            <span class="priority-flag-cell" [ngClass]="flag.className">
-                              <span class="material-symbols-rounded flag-icon">flag</span>
-                              <span>{{ flag.label }}</span>
-                            </span>
-                          </td>
-
-                          <td class="td-actions-col" (click)="$event.stopPropagation()">
-                            <div class="action-select-wrapper">
-                              <select
-                                #actionSelect
-                                class="action-select-input"
-                                [attr.aria-label]="'Ações de deliberação para ' + req.codigo"
-                                (change)="onActionSelect(req, actionSelect)"
-                              >
-                                <option value="" disabled selected>Ações...</option>
-                                @if (req.status === 'PENDENTE') {
-                                  <option value="aprovar">Aprovar Compra</option>
-                                  <option value="revisar">Solicitar Ajuste</option>
-                                  <option value="rejeitar">Recusar / Rejeitar</option>
-                                }
-                                <option value="trilha">Ver Trilha &amp; Detalhes</option>
-                              </select>
-                              <span class="material-symbols-rounded select-chevron" aria-hidden="true">expand_more</span>
-                            </div>
-                          </td>
-                        </tr>
-                      }
-                    </tbody>
-                  </table>
-                </div>
-              }
-            }
+            <button
+              type="button"
+              class="page-btn"
+              [disabled]="currentPage() === totalPages()"
+              (click)="setPage(totalPages())"
+              title="Última página"
+              aria-label="Última página"
+            >
+              <span class="material-symbols-rounded">last_page</span>
+            </button>
           </div>
-        }
-      </section>
+        </footer>
+      }
     }
   </main>
 
@@ -565,7 +367,7 @@
     (closed)="closeDetailDrawer()"
   >
     @if (selectedRequest(); as req) {
-      <div class="detail-container">
+      <div class="detail-container" data-testid="detalhe-solicitacao">
         @if (alertasDeRegra(req).length > 0) {
           <div class="governance-alert-card rule-alert-card" role="alert" data-testid="alerta-regra">
             <span class="material-symbols-rounded alert-icon" aria-hidden="true">warning</span>
@@ -596,7 +398,7 @@
           <div class="drawer-priority-header">
             <div class="priority-title-block">
               <span class="summary-value-label">Nome da Solicitação</span>
-              <h3 class="drawer-req-title">{{ req.titulo }}</h3>
+              <h3 class="drawer-req-title" data-testid="detalhe-titulo">{{ req.titulo }}</h3>
             </div>
             <span class="status-pill" [ngClass]="getStatusBadgeClass(req.status)">
               <span class="status-dot"></span>
@@ -605,14 +407,7 @@
           </div>
 
           <div class="summary-priority-grid">
-            <div class="priority-stat-box">
-              <span class="meta-label">Valor</span>
-              <strong class="summary-value-amount">
-                {{ req.valor | currency:'BRL':'symbol':'1.2-2' }}
-              </strong>
-            </div>
-
-            <div class="priority-stat-box requester-stat-box">
+            <div class="priority-stat-box requester-stat-box" data-testid="detalhe-solicitante">
               <span class="meta-label">Solicitante</span>
               <div class="requester-identity-row">
                 <span class="requester-avatar-badge" aria-hidden="true">{{ getInitials(req.solicitante.nome) }}</span>
@@ -625,6 +420,13 @@
               </div>
             </div>
 
+            <div class="priority-stat-box" data-testid="detalhe-valor">
+              <span class="meta-label">Valor</span>
+              <strong class="summary-value-amount">
+                {{ req.valor | currency:'BRL':'symbol':'1.2-2' }}
+              </strong>
+            </div>
+
             <div class="priority-stat-box">
               <span class="meta-label">Dia da Solicitação</span>
               <strong class="priority-val-strong">{{ req.dataCriacao | date:'dd/MM/yyyy' }}</strong>
@@ -633,6 +435,10 @@
           </div>
 
           <div class="summary-meta-grid">
+            <div class="meta-item" data-testid="detalhe-categoria">
+              <span class="meta-label">Categoria</span>
+              <span class="meta-val">{{ req.categoriaLabel }}</span>
+            </div>
             <div class="meta-item">
               <span class="meta-label">Centro de Custo</span>
               <span class="meta-val">{{ req.centroCustoNome }}</span>
@@ -643,10 +449,6 @@
                 <span class="meta-val font-semibold">{{ req.departamento }}</span>
               </div>
             }
-            <div class="meta-item">
-              <span class="meta-label">Categoria</span>
-              <span class="meta-val">{{ req.categoriaLabel }}</span>
-            </div>
             @if (req.fornecedor) {
               <div class="meta-item">
                 <span class="meta-label">Fornecedor</span>
@@ -657,12 +459,12 @@
         </div>
 
         <!-- Card Dedicado: Fluxo, Procedimento e Etapa Atual -->
-        <div class="drawer-workflow-status-card">
+        <div class="drawer-workflow-status-card" data-testid="detalhe-fluxo">
           <div class="wf-card-header">
             <div class="wf-title-wrap">
               <span class="material-symbols-rounded wf-icon">account_tree</span>
               <div>
-                <span class="wf-eyebrow">{{ req.status === 'APROVADA' || req.status === 'REJEITADA' ? 'Fluxo Encerrado' : 'Fluxo em Andamento' }}</span>
+                <span class="wf-eyebrow">Fluxo submetido</span>
                 <strong class="wf-name">
                   {{ req.fluxoDestinado.nome }}
                   @if (req.fluxoId) {
@@ -706,6 +508,12 @@
               <strong class="wf-detail-value" data-testid="resumo-andamento">{{ resumoDoAndamento(req) }}</strong>
             </div>
           </div>
+          <app-progresso-aprovacao
+            [fluxo]="req.fluxoDestinado"
+            [fluxoId]="req.fluxoId"
+            [status]="req.status"
+            [desde]="req.dataAtualizacao"
+          />
         </div>
 
         <!-- Justificativa da Demanda -->
@@ -765,31 +573,46 @@
         }
 
         <!-- Trilha imutável em grafo (estilo Commit History) -->
-        <div class="drawer-section" style="margin-top: 0.75rem;">
+        <div class="drawer-section drawer-history" data-testid="detalhe-historico">
+          <h3 class="section-heading">Histórico do pedido</h3>
+          <app-timeline-execucao [etapas]="executionSteps()" [compacto]="true" />
           @if (detailTrailState() === 'carregando') {
-            <p class="text-muted" role="status" style="font-size: 0.82rem; color: #64748b;">
+            <p class="drawer-history-status" role="status">
               Carregando histórico do pedido…
             </p>
           } @else if (detailTrailState() === 'erro') {
-            <div role="alert" style="display: flex; align-items: center; justify-content: space-between; gap: 0.5rem;">
-              <span style="font-size: 0.82rem; color: #b91c1c;">Não foi possível carregar a trilha.</span>
+            <div class="drawer-history-error" role="alert">
+              <span>Não foi possível carregar a trilha.</span>
               <button type="button" class="btn-outline" (click)="loadDetailTrail(req.id)">Tentar novamente</button>
             </div>
           } @else {
             <app-audit-trail-graph
               [elos]="detailTrailBlocks()"
-              title="Histórico do pedido"
+              [showHeader]="false"
               mode="compact"
             />
           }
         </div>
 
+        @if (canAccessAudit()) {
+          <a
+            class="drawer-audit-link"
+            data-testid="detalhe-link-auditoria"
+            routerLink="/auditoria"
+            [queryParams]="{ solicitacaoId: req.id }"
+          >
+            <span class="material-symbols-rounded" aria-hidden="true">history</span>
+            Ver trilha de auditoria
+          </a>
+        }
+
         <!-- Ações no Rodapé do Drawer se Pendente -->
-        @if (req.status === 'PENDENTE') {
+        @if (podeDeliberar(req)) {
           <div class="drawer-action-footer">
             <button
               type="button"
               class="btn-drawer-reject"
+              data-testid="acao-rejeitar"
               (click)="closeDetailDrawer(); openRejectModal(req)"
               title="Recusar solicitação"
             >
@@ -799,6 +622,7 @@
             <button
               type="button"
               class="btn-drawer-adjust"
+              data-testid="acao-ajuste"
               (click)="closeDetailDrawer(); openAdjustmentModal(req)"
               title="Pedir ajuste ao solicitante"
             >
@@ -808,6 +632,7 @@
             <button
               type="button"
               class="btn-drawer-sign"
+              data-testid="acao-aprovar"
               (click)="closeDetailDrawer(); openSignModal(req)"
               title="Aprovar e assinar digitalmente a compra"
             >
@@ -830,62 +655,6 @@
   (confirmed)="onSignatureConfirmed($event)"
   (closed)="closeSignModal()"
 />
-
-<!-- ========================================================================= -->
-<!-- MODAL DE VALIDAÇÃO TÉCNICA                                                -->
-<!-- ========================================================================= -->
-@if (validatingRequest(); as vReq) {
-  <div class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="modal-validate-title">
-    <button
-      type="button"
-      class="modal-backdrop"
-      (click)="closeValidateModal()"
-      tabindex="-1"
-      aria-label="Fechar modal de validação"
-    ></button>
-
-    <div class="modal-card-small">
-      <div class="modal-small-header">
-        <div class="title-row">
-          <span class="material-symbols-rounded icon-validate">task_alt</span>
-          <h3 id="modal-validate-title">Registrar Validação Técnica</h3>
-        </div>
-        <button type="button" class="btn-close-sm" (click)="closeValidateModal()" aria-label="Fechar">
-          <span class="material-symbols-rounded">close</span>
-        </button>
-      </div>
-
-      <div class="modal-small-body">
-        <p class="modal-intro">
-          Ateste a conferência documental e conformidade orçamentária para a solicitação
-          <strong>{{ vReq.codigo }}</strong> ({{ vReq.departamento }}).
-        </p>
-
-        <div class="form-group">
-          <label for="validationNoteInput" class="form-label">Parecer Técnico / Notas de Conformidade:</label>
-          <textarea
-            id="validationNoteInput"
-            class="form-textarea"
-            rows="3"
-            [ngModel]="validationNote()"
-            (ngModelChange)="validationNote.set($event)"
-            placeholder="Descreva o parecer técnico..."
-          ></textarea>
-        </div>
-      </div>
-
-      <div class="modal-small-footer">
-        <button type="button" class="btn-sm-cancel" (click)="closeValidateModal()">
-          Cancelar
-        </button>
-        <button type="button" class="btn-sm-confirm-validate" (click)="confirmValidation()">
-          <span class="material-symbols-rounded">check</span>
-          <span>Gravar Validação</span>
-        </button>
-      </div>
-    </div>
-  </div>
-}
 
 <!-- ========================================================================= -->
 <!-- MODAL DE SOLICITAÇÃO DE AJUSTE / REVISÃO                                   -->
@@ -921,12 +690,21 @@
           <label for="adjustmentReasonInput" class="form-label">Motivo da Devolução / Itens a Corrigir: <span class="required">*</span></label>
           <textarea
             id="adjustmentReasonInput"
+            data-testid="decisao-justificativa"
+            [attr.aria-invalid]="showAdjustmentError() ? 'true' : null"
+            [attr.aria-describedby]="showAdjustmentError() ? 'adjustmentReasonInput-erro' : null"
+            (blur)="adjustmentReasonTouched.set(true)"
             class="form-textarea"
             rows="4"
             [ngModel]="adjustmentReason()"
             (ngModelChange)="adjustmentReason.set($event)"
             placeholder="Ex: Favor anexar 3 orçamentos comparativos de marcas diferentes e detalhar o cronograma de entrega..."
           ></textarea>
+          @if (showAdjustmentError()) {
+            <p class="decision-error" id="adjustmentReasonInput-erro" data-testid="decisao-erro">
+              Informe uma justificativa com pelo menos {{ motivoMinimo }} caracteres.
+            </p>
+          }
         </div>
       </div>
 
@@ -937,11 +715,12 @@
         <button
           type="button"
           class="btn-sm-confirm-adjust"
-          [disabled]="!adjustmentReason().trim()"
-          (click)="confirmAdjustment()"
+          data-testid="decisao-confirmar"
+          [disabled]="adjustmentReason().trim().length < motivoMinimo"
+          (click)="confirmAdjustment()" [title]="'Mínimo de ' + motivoMinimo + ' caracteres'"
         >
           <span class="material-symbols-rounded">send</span>
-          <span>Devolver para Ajuste</span>
+          <span>Confirmar Ajuste</span>
         </button>
       </div>
     </div>
@@ -982,12 +761,21 @@
           <label for="rejectionReasonInput" class="form-label">Justificativa Formal de Recusa: <span class="required">*</span></label>
           <textarea
             id="rejectionReasonInput"
+            data-testid="decisao-justificativa"
+            [attr.aria-invalid]="showRejectionError() ? 'true' : null"
+            [attr.aria-describedby]="showRejectionError() ? 'rejectionReasonInput-erro' : null"
+            (blur)="rejectionReasonTouched.set(true)"
             class="form-textarea"
             rows="4"
             [ngModel]="rejectionReason()"
             (ngModelChange)="rejectionReason.set($event)"
             placeholder="Ex: Limite orçamentário anual do departamento já atingido. Reavaliação no próximo semestre..."
           ></textarea>
+          @if (showRejectionError()) {
+            <p class="decision-error" id="rejectionReasonInput-erro" data-testid="decisao-erro">
+              Informe uma justificativa com pelo menos {{ motivoMinimo }} caracteres.
+            </p>
+          }
         </div>
       </div>
 
@@ -998,8 +786,9 @@
         <button
           type="button"
           class="btn-sm-confirm-reject"
-          [disabled]="!rejectionReason().trim()"
-          (click)="confirmRejection()"
+          data-testid="decisao-confirmar"
+          [disabled]="rejectionReason().trim().length < motivoMinimo"
+          (click)="confirmRejection()" [title]="'Mínimo de ' + motivoMinimo + ' caracteres'"
         >
           <span class="material-symbols-rounded">cancel</span>
           <span>Confirmar Recusa</span>

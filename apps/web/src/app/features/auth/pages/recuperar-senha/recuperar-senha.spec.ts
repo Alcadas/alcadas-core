@@ -32,6 +32,14 @@ describe('RecuperarSenha', () => {
     recuperacao = { solicitarCodigo: jest.fn() };
   });
 
+  it('usa o mesmo contêiner de autenticação e mantém as ações junto ao formulário', () => {
+    const element: HTMLElement = criar().nativeElement;
+    const card = element.querySelector('[data-testid="auth-shell"] [data-testid="auth-card"]');
+    expect(card).not.toBeNull();
+    expect(Array.from(card?.children ?? []).map((child) => child.getAttribute('data-testid')).filter(Boolean))
+      .toEqual(['auth-title', 'auth-form', 'auth-actions']);
+  });
+
   it('não pede código com e-mail vazio ou inválido', () => {
     const fixture = criar();
 

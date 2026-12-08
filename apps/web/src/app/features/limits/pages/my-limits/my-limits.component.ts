@@ -19,6 +19,9 @@ import { RequestsService } from '../../../requests/services/requests.service';
 import { AuditComponent } from '../../../audit/audit.component';
 import { SettingsService } from '../../../settings/services/settings.service';
 
+import { TableCellDirective, TableColumn, TableComponent } from '../../../../shared/components/table/table.component';
+import { StatusBadgeComponent } from '../../../../shared/components/status-badge/status-badge.component';
+
 export interface FlowLiveMetrics {
   total: number;
   pendentes: number;
@@ -30,7 +33,7 @@ export interface FlowLiveMetrics {
 @Component({
   selector: 'app-my-limits',
   standalone: true,
-  imports: [CommonModule, FormsModule, PageHeaderComponent, FlowQuestionnaireComponent, AuditComponent],
+  imports: [CommonModule, FormsModule, PageHeaderComponent, FlowQuestionnaireComponent, AuditComponent, TableComponent, TableCellDirective, StatusBadgeComponent],
   templateUrl: './my-limits.component.html',
   styleUrl: './my-limits.component.scss',
 })
@@ -53,6 +56,25 @@ export class MyLimitsComponent {
     if (!permitidas || permitidas.length === 0) return true;
     return permitidas.includes('trilha') || permitidas.includes('meus_fluxos');
   });
+
+  readonly showFlowTable = signal(false);
+  private readonly dateFormatter = new Intl.DateTimeFormat('pt-BR');
+  readonly ruleId = (rule: LimitRuleItem): string => rule.id;
+  readonly columns: TableColumn<LimitRuleItem>[] = [
+    { key: 'title', header: 'Nome', cell: (rule) => rule.title },
+    { key: 'category', header: 'Categoria', cell: (rule) => this.categoryLabel(rule.category) },
+    { key: 'tiers', header: 'Faixas', align: 'end', cell: (rule) => String(rule.faixas?.length ?? 0) },
+    { key: 'steps', header: 'Etapas', align: 'end', cell: (rule) => String(rule.nodes?.length ?? rule.steps.length) },
+    { key: 'status', header: 'Status' },
+    { key: 'date', header: 'Atualizado em', cell: (rule) => this.updatedDate(rule) },
+    { key: 'actions', header: 'Ações' },
+  ];
+
+  private updatedDate(rule: LimitRuleItem): string {
+    return rule.updatedAt && Number.isFinite(Date.parse(rule.updatedAt))
+      ? this.dateFormatter.format(new Date(rule.updatedAt))
+      : '—';
+  }
 
   readonly moduleView = signal<'flows' | 'audit'>('flows');
 

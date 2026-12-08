@@ -1,4 +1,4 @@
-<main class="auth-centered-page">
+<main class="auth-centered-page" data-testid="auth-shell">
   <a routerLink="/" class="auth-back-home">
     <span class="material-symbols-rounded">chevron_left</span>
     <span>Página inicial</span>
@@ -9,12 +9,12 @@
     <span>ALÇADAS</span>
   </a>
 
-  <section class="auth-centered-card">
+  <section class="auth-centered-card" data-testid="auth-card">
     <span class="auth-security-badge">
       <span class="material-symbols-rounded" aria-hidden="true">verified_user</span>
       <span>Acesso Seguro · Auditoria SHA-256</span>
     </span>
-    <header class="auth-card-head">
+    <header class="auth-card-head" data-testid="auth-title">
       <h1 class="auth-title">Bem-vindo de volta!</h1>
       <p class="auth-subtitle">Informe seus dados para acessar sua conta.</p>
     </header>
@@ -28,7 +28,7 @@
       </div>
     }
 
-    <form [formGroup]="loginForm" (ngSubmit)="onSubmit()" novalidate class="login-form">
+    <form [formGroup]="loginForm" (ngSubmit)="onSubmit()" novalidate class="login-form" data-testid="auth-form">
       <div class="auth-field">
         <label for="email">E-mail</label>
         <div class="auth-input-box">
@@ -102,7 +102,7 @@
       }
     </form>
 
-    <p class="auth-footer-note">
+    <p class="auth-footer-note" data-testid="auth-actions">
       Acesso restrito e auditado • <a routerLink="/recuperar-senha">Recuperar acesso</a>
     </p>
   </section>

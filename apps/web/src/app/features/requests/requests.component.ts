@@ -7,7 +7,7 @@ import { AuthService } from '../../core/auth/auth.service';
 import { podeDecidir } from '../../core/auth/roles';
 import { SettingsService } from '../settings/services/settings.service';
 import { mensagemDeErroDaApi } from '../../core/http/api-error';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { TourService } from '../../core/services/tour.service';
 import { RightDrawerComponent } from '../../shared/components/right-drawer/right-drawer.component';
 import { PageHeaderComponent, PageHeaderTab } from '../../shared/components/page-header/page-header.component';
@@ -18,11 +18,14 @@ import {
   podePedirNovamente,
 } from './pedir-novamente';
 import { alertasDeRegra, etapasDaTrilha, fluxoDaAlcada } from './requests.mapper';
+import { TimelineExecucaoComponent } from '../../shared/components/timeline-execucao/timeline-execucao.component';
+import { etapasDaSolicitacao } from './request-execution';
 import {
   ApprovalStep,
   CostCenterOption,
   DecisionAction,
   LoadState,
+  MOTIVO_MINIMO_DA_DECISAO,
   RequestItem,
   RequestPriority,
   RequestStatus,
@@ -31,7 +34,9 @@ import {
 import { RequestsService } from './services/requests.service';
 import { LimitsService } from '../limits/services/limits.service';
 import { valorPorExtenso } from './valor-por-extenso';
+import { ProgressoAprovacaoComponent } from '../../shared/components/progresso-aprovacao/progresso-aprovacao.component';
 import { montarProgresso } from '../../shared/components/progresso-aprovacao/progresso-aprovacao';
+import { TableCellDirective, TableColumn, TableComponent } from '../../shared/components/table/table.component';
 import { AuditTrailGraphComponent } from '../../shared/components/audit-trail-graph/audit-trail-graph.component';
 
 export type RequestTab = 'todas' | 'pendentes' | 'aprovadas' | 'ajustes' | 'rejeitadas';
@@ -77,8 +82,7 @@ export const KANBAN_COLUMNS: KanbanColumnConfig[] = [
   },
 ];
 
-/** Motivo mínimo para rejeitar ou pedir ajuste (CA-03.2). */
-export const MOTIVO_MINIMO_DA_DECISAO = 10;
+export { MOTIVO_MINIMO_DA_DECISAO } from './requests.models';
 
 const STATUS_POR_ABA: Record<Exclude<RequestTab, 'todas'>, RequestStatus> = {
   pendentes: 'PENDENTE',
@@ -98,10 +102,15 @@ const MENSAGEM_DE_SUCESSO: Record<DecisionAction, string> = {
   standalone: true,
   imports: [
     CommonModule,
+    RouterLink,
+    TableComponent,
+    TableCellDirective,
     FormsModule,
     RightDrawerComponent,
     PageHeaderComponent,
+    TimelineExecucaoComponent,
     AuditTrailGraphComponent,
+    ProgressoAprovacaoComponent,
   ],
   templateUrl: './requests.component.html',
   styleUrl: './requests.component.scss',
@@ -116,6 +125,7 @@ export class RequestsComponent implements OnInit, OnDestroy {
   private readonly tourService = inject(TourService);
   private readonly limitsService = inject(LimitsService, { optional: true });
 
+  private trailSubscription?: Subscription;
   private pollingSub: Subscription | null = null;
   private queryParamsSub: Subscription | null = null;
   private visibilityListener: (() => void) | null = null;
@@ -175,6 +185,20 @@ export class RequestsComponent implements OnInit, OnDestroy {
   }
 
   // Filtros e navegação
+  readonly trackRequest = (request: RequestItem) => request.id;
+  readonly tableColumns: TableColumn<RequestItem>[] = [
+    { key: 'checkbox', header: 'Selecionar' },
+    { key: 'code', header: 'Código' },
+    { key: 'title', header: 'Finalidade e categoria' },
+    { key: 'requester', header: 'Solicitante' },
+    { key: 'cost-center', header: 'Centro de custo' },
+    { key: 'value', header: 'Valor', align: 'end' },
+    { key: 'workflow', header: 'Fluxo e etapa atual' },
+    { key: 'status', header: 'Status' },
+    { key: 'date', header: 'Data' },
+    { key: 'actions', header: 'Ações' },
+  ];
+
   readonly viewMode = signal<RequestViewMode>(lerModoVisualizacaoSolicitacoes());
   readonly kanbanColumns = KANBAN_COLUMNS;
   readonly currentTab = signal<RequestTab>('todas');
@@ -392,6 +416,10 @@ export class RequestsComponent implements OnInit, OnDestroy {
 
   // Detalhe: trilha (US-07) e decisão do aprovador (US-03)
   readonly trailRawBlocks = signal<EloAuditoriaDto[]>([]);
+  readonly executionSteps = computed(() => {
+    const request = this.selectedRequest();
+    return request ? etapasDaSolicitacao(request) : [];
+  });
   readonly trailSteps = signal<ApprovalStep[]>([]);
   readonly trailState = signal<LoadState>('carregando');
   readonly decisionMotivo = signal<string>('');
@@ -753,10 +781,9 @@ export class RequestsComponent implements OnInit, OnDestroy {
   }
 
   getWorkflowProgress(req: RequestItem): number {
+    const { aprovacaoAtual, totalAprovacoes } = montarProgresso(req.fluxoDestinado, req.status);
     if (req.status === 'APROVADA') return 100;
-    const total = Math.max(1, req.fluxoDestinado?.totalEtapas || 1);
-    const atual = Math.min(total, req.fluxoDestinado?.etapaAtualNumero || 1);
-    return Math.round((atual / total) * 100);
+    return totalAprovacoes ? Math.round((aprovacaoAtual / totalAprovacoes) * 100) : 0;
   }
 
   ngOnInit(): void {
@@ -808,7 +835,7 @@ export class RequestsComponent implements OnInit, OnDestroy {
           break;
         case 'AVANCO_ETAPA':
           this.showToast(
-            `Solicitação ${event.request.codigo} avançou para a etapa ${event.request.fluxoDestinado?.etapaAtualNumero ?? ''} de aprovação.`,
+            `Solicitação ${event.request.codigo} avançou no fluxo. ${this.resumoDoAndamento(event.request)}.`,
             'info',
           );
           break;
@@ -829,6 +856,7 @@ export class RequestsComponent implements OnInit, OnDestroy {
 
   ngOnDestroy(): void {
     clearTimeout(this.codigoCopiadoTimer);
+    this.trailSubscription?.unsubscribe();
     this.requestsService.stopPolling();
     this.pollingSub?.unsubscribe();
     this.pollingSub = null;
@@ -1036,6 +1064,7 @@ export class RequestsComponent implements OnInit, OnDestroy {
   }
 
   closeDetailDrawer(): void {
+    this.trailSubscription?.unsubscribe();
     this.isDetailDrawerOpen.set(false);
     this.selectedRequest.set(null);
     this.codigoCopiado.set(null);
@@ -1089,8 +1118,11 @@ export class RequestsComponent implements OnInit, OnDestroy {
   }
 
   loadTrail(id: string): void {
+    this.trailSubscription?.unsubscribe();
+    this.trailSteps.set([]);
+    this.trailRawBlocks.set([]);
     this.trailState.set('carregando');
-    this.requestsService.loadRawTrail(id).subscribe({
+    this.trailSubscription = this.requestsService.loadRawTrail(id).subscribe({
       next: (elos) => {
         this.trailRawBlocks.set(elos);
         this.trailSteps.set(etapasDaTrilha(elos));
@@ -1241,12 +1273,6 @@ export class RequestsComponent implements OnInit, OnDestroy {
     if (!req?.fluxoId) return false;
     if (req.fluxoId.startsWith('tier-') || req.fluxoId === 'wf-padrao') return false;
     return this.settingsService.canCurrentUserAccessUrl('/alcadas/minhas-alcadas');
-  }
-
-  goToAuditTrail(req: RequestItem): void {
-    void this.router.navigate(['/auditoria'], {
-      queryParams: { solicitacaoId: req.id },
-    });
   }
 
   goToWorkflowEditor(req: RequestItem): void {
