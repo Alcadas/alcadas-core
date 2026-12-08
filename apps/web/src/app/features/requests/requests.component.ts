@@ -31,7 +31,6 @@ import {
 import { RequestsService } from './services/requests.service';
 import { LimitsService } from '../limits/services/limits.service';
 import { valorPorExtenso } from './valor-por-extenso';
-import { ProgressoAprovacaoComponent } from '../../shared/components/progresso-aprovacao/progresso-aprovacao.component';
 import { montarProgresso } from '../../shared/components/progresso-aprovacao/progresso-aprovacao';
 import { AuditTrailGraphComponent } from '../../shared/components/audit-trail-graph/audit-trail-graph.component';
 
@@ -102,7 +101,6 @@ const MENSAGEM_DE_SUCESSO: Record<DecisionAction, string> = {
     FormsModule,
     RightDrawerComponent,
     PageHeaderComponent,
-    ProgressoAprovacaoComponent,
     AuditTrailGraphComponent,
   ],
   templateUrl: './requests.component.html',
@@ -198,6 +196,19 @@ export class RequestsComponent implements OnInit, OnDestroy {
   });
   readonly sortBy = signal<RequestSort>('recentes');
   readonly showKpis = signal<boolean>(true);
+  readonly filtersExpanded = signal<boolean>(false);
+
+  readonly activeFiltersCount = computed(
+    () =>
+      (this.selectedCategory() !== 'TODAS' ? 1 : 0) +
+      (this.selectedCostCenter() !== 'TODOS' ? 1 : 0) +
+      (this.selectedFluxoId() !== 'TODOS' ? 1 : 0) +
+      (this.sortBy() !== 'recentes' ? 1 : 0),
+  );
+
+  toggleFilters(): void {
+    this.filtersExpanded.update((v) => !v);
+  }
 
   // Drag & Drop no Kanban
   readonly draggedRequestId = signal<string | null>(null);
@@ -787,7 +798,7 @@ export class RequestsComponent implements OnInit, OnDestroy {
 
       switch (event.type) {
         case 'APROVADA':
-          this.showToast(`Sua solicitação ${event.request.codigo} foi aprovada! 🎉`, 'success');
+          this.showToast(`Sua solicitação ${event.request.codigo} foi aprovada!`, 'success');
           break;
         case 'REJEITADA':
           this.showToast(`Sua solicitação ${event.request.codigo} foi recusada pelo aprovador.`, 'warning');

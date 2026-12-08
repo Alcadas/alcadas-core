@@ -104,6 +104,8 @@ export class CommandPaletteComponent {
         icon: 'account_tree',
         route: '/alcadas/minhas-alcadas',
         keywords: 'fluxo alcada criar categoria regra teto',
+        shortcut: 'Alt+L',
+        altKey: 'l',
       });
     }
 
@@ -196,6 +198,11 @@ export class CommandPaletteComponent {
         return;
       }
       const key = event.key.toLowerCase();
+      if (key === '/') {
+        event.preventDefault();
+        this.palette.toggle();
+        return;
+      }
       const match = this.allItems().find((i) => i.altKey === key);
       if (match) {
         event.preventDefault();

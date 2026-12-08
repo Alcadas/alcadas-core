@@ -24,9 +24,109 @@
   <!-- Conteúdo Rolável da Página -->
   <main class="page-scrollable-content">
 
-    <!-- Toolbar Secundária: Filtros por Categoria, Centro de Custo, Departamento e Ordenação -->
-    <section class="toolbar-section">
-      <div class="filter-dropdowns">
+    <!-- Toolbar Unificada colada na tabela: Abas, Busca, Filtros Expansíveis e Ações -->
+    <section class="crud-shell" [class.is-kanban-mode]="viewMode() === 'kanban'">
+      <div class="crud-tabs-bar" role="tablist" aria-label="Filtrar aprovações por status">
+        @for (tab of headerTabs(); track tab.id) {
+          <button
+            type="button"
+            role="tab"
+            class="crud-tab-btn"
+            [class.is-active]="currentTab() === tab.id"
+            [attr.aria-selected]="currentTab() === tab.id"
+            (click)="setTab($any(tab.id))"
+          >
+            @if (tab.icon) {
+              <span class="material-symbols-rounded pill-icon">{{ tab.icon }}</span>
+            }
+            <span>{{ tab.label }}</span>
+            @if (tab.badge !== undefined && tab.badge !== null) {
+              <span class="pill-count">{{ tab.badge }}</span>
+            }
+          </button>
+        }
+      </div>
+
+      <div class="crud-toolbar-bar">
+        <div class="crud-search-box">
+          <span class="material-symbols-rounded" aria-hidden="true">search</span>
+          <input
+            type="text"
+            class="crud-search-input"
+            placeholder="Buscar por título, solicitante ou centro de custo..."
+            [ngModel]="searchQuery()"
+            (ngModelChange)="setSearchQuery($event)"
+          />
+        </div>
+
+        <div class="crud-toolbar-actions">
+          <div class="view-switcher-tabs" role="tablist" aria-label="Modo de visualização das aprovações">
+            <button
+              type="button"
+              role="tab"
+              class="view-tab-btn"
+              [class.is-active]="viewMode() === 'kanban'"
+              [attr.aria-selected]="viewMode() === 'kanban'"
+              (click)="setViewMode('kanban')"
+            >
+              <span class="material-symbols-rounded">view_kanban</span>
+              <span>Kanban</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              class="view-tab-btn"
+              [class.is-active]="viewMode() === 'list'"
+              [attr.aria-selected]="viewMode() === 'list'"
+              (click)="setViewMode('list')"
+            >
+              <span class="material-symbols-rounded">view_list</span>
+              <span>Lista</span>
+            </button>
+          </div>
+
+          <span class="counter-indicator">
+            <strong>{{ filteredRequests().length }}</strong> solicitações
+          </span>
+
+          <button
+            type="button"
+            class="btn-filters-toggle"
+            [class.is-expanded]="filtersExpanded()"
+            [attr.aria-expanded]="filtersExpanded()"
+            data-testid="approvals-btn-toggle-filters"
+            (click)="toggleFilters()"
+          >
+            <span class="material-symbols-rounded" aria-hidden="true">tune</span>
+            <span>Filtros</span>
+            @if (activeFiltersCount() > 0) {
+              <span class="filter-badge-count">{{ activeFiltersCount() }}</span>
+            }
+          </button>
+
+          <button
+            type="button"
+            class="btn-header-outline"
+            (click)="triggerToast('Exportação Iniciada', 'Exportando dados de deliberação em formato CSV...', 'info')"
+          >
+            <span class="material-symbols-rounded">file_download</span>
+            <span>Exportar</span>
+          </button>
+
+          <button
+            type="button"
+            class="btn-header-primary"
+            [disabled]="selectedIds().size === 0"
+            (click)="openBatchSignModal()"
+            title="Assinar e aprovar todas as solicitações selecionadas"
+          >
+            <span class="material-symbols-rounded">done_all</span>
+            <span>Aprovar em Lote ({{ selectedIds().size }})</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="crud-filters-drawer" [hidden]="!filtersExpanded()" data-testid="approvals-filters-drawer">
         <!-- Filtro Departamento -->
         <div class="select-wrapper">
           <label for="deptSelectFilter" class="select-label">Departamento:</label>
@@ -136,57 +236,6 @@
           </button>
         }
       </div>
-
-      <div class="table-actions-strip">
-        <div class="view-switcher-tabs" role="tablist" aria-label="Modo de visualização das aprovações">
-          <button
-            type="button"
-            role="tab"
-            class="view-tab-btn"
-            [class.is-active]="viewMode() === 'kanban'"
-            [attr.aria-selected]="viewMode() === 'kanban'"
-            (click)="setViewMode('kanban')"
-          >
-            <span class="material-symbols-rounded">view_kanban</span>
-            <span>Kanban</span>
-          </button>
-          <button
-            type="button"
-            role="tab"
-            class="view-tab-btn"
-            [class.is-active]="viewMode() === 'list'"
-            [attr.aria-selected]="viewMode() === 'list'"
-            (click)="setViewMode('list')"
-          >
-            <span class="material-symbols-rounded">view_list</span>
-            <span>Lista</span>
-          </button>
-        </div>
-
-        <div class="counter-indicator">
-          <span><strong>{{ filteredRequests().length }}</strong> solicitações</span>
-        </div>
-
-        <button
-          type="button"
-          class="btn-header-outline"
-          (click)="triggerToast('Exportação Iniciada', 'Exportando dados de deliberação em formato CSV...', 'info')"
-        >
-          <span class="material-symbols-rounded">file_download</span>
-          <span>Exportar</span>
-        </button>
-
-        <button
-          type="button"
-          class="btn-header-primary"
-          [disabled]="selectedIds().size === 0"
-          (click)="openBatchSignModal()"
-          title="Assinar e aprovar todas as solicitações selecionadas"
-        >
-          <span class="material-symbols-rounded">done_all</span>
-          <span>Aprovar em Lote ({{ selectedIds().size }})</span>
-        </button>
-      </div>
     </section>
 
     <!-- Barra de Ação em Lote Flutuante quando há selecionados -->
@@ -258,10 +307,32 @@
             </header>
 
             <div class="kanban-col-cards">
+              @if (draggedRequestId() && group.status !== 'PENDENTE') {
+                <div class="kanban-drop-banner">
+                  <span class="material-symbols-rounded" aria-hidden="true">move_to_inbox</span>
+                  <span>
+                    {{
+                      group.status === 'APROVADA'
+                        ? 'Soltar para Aprovar e Assinar'
+                        : group.status === 'EM_AJUSTE'
+                          ? 'Soltar para Solicitar Ajuste'
+                          : 'Soltar para Recusar'
+                    }}
+                  </span>
+                </div>
+              }
               @if (colItems.length === 0) {
                 <div class="kanban-empty-dropzone">
-                  <span class="material-symbols-rounded">drag_indicator</span>
-                  <span>Arraste uma solicitação para cá</span>
+                  <span class="material-symbols-rounded">
+                    {{ group.status === 'PENDENTE' ? 'inbox' : 'drag_indicator' }}
+                  </span>
+                  <span>
+                    {{
+                      group.status === 'PENDENTE'
+                        ? 'Nenhum pedido aguardando deliberação'
+                        : 'Arraste um pedido de "Para Deliberar" para cá'
+                    }}
+                  </span>
                 </div>
               } @else {
                 @for (req of colItems; track req.id) {
@@ -271,7 +342,8 @@
                     class="kanban-card"
                     [ngClass]="prio.className"
                     [class.is-dragging]="draggedRequestId() === req.id"
-                    draggable="true"
+                    [class.is-static]="req.status !== 'PENDENTE'"
+                    [attr.draggable]="req.status === 'PENDENTE'"
                     tabindex="0"
                     (dragstart)="onDragStart($event, req)"
                     (dragend)="onDragEnd()"
@@ -296,7 +368,6 @@
                       </span>
 
                       <h3 class="kcard-title" [title]="req.titulo">{{ req.titulo }}</h3>
-                      <p class="kcard-desc">{{ req.descricao }}</p>
                     </div>
 
                     <div class="kcard-metrics">
@@ -332,25 +403,6 @@
                           <span>Assinado por {{ signer }}</span>
                         </span>
                       }
-
-                      <div class="action-select-wrapper">
-                        <select
-                          #actionSelect
-                          class="action-select-input"
-                          [attr.aria-label]="'Ações de deliberação para ' + req.codigo"
-                          (click)="$event.stopPropagation()"
-                          (change)="onActionSelect(req, actionSelect)"
-                        >
-                          <option value="" disabled selected>Ações...</option>
-                          @if (req.status === 'PENDENTE') {
-                            <option value="aprovar">✓ Aprovar Compra</option>
-                            <option value="revisar">✎ Solicitar Ajuste</option>
-                            <option value="rejeitar">✕ Recusar / Rejeitar</option>
-                          }
-                          <option value="trilha">👁 Ver Trilha</option>
-                        </select>
-                        <span class="material-symbols-rounded select-chevron" aria-hidden="true">expand_more</span>
-                      </div>
                     </footer>
                   </article>
                 }
@@ -478,11 +530,11 @@
                               >
                                 <option value="" disabled selected>Ações...</option>
                                 @if (req.status === 'PENDENTE') {
-                                  <option value="aprovar">✓ Aprovar Compra</option>
-                                  <option value="revisar">✎ Solicitar Ajuste</option>
-                                  <option value="rejeitar">✕ Recusar / Rejeitar</option>
+                                  <option value="aprovar">Aprovar Compra</option>
+                                  <option value="revisar">Solicitar Ajuste</option>
+                                  <option value="rejeitar">Recusar / Rejeitar</option>
                                 }
-                                <option value="trilha">👁 Ver Trilha & Detalhes</option>
+                                <option value="trilha">Ver Trilha &amp; Detalhes</option>
                               </select>
                               <span class="material-symbols-rounded select-chevron" aria-hidden="true">expand_more</span>
                             </div>
@@ -560,10 +612,17 @@
               </strong>
             </div>
 
-            <div class="priority-stat-box">
+            <div class="priority-stat-box requester-stat-box">
               <span class="meta-label">Solicitante</span>
-              <strong class="priority-val-strong">{{ req.solicitante.nome }}</strong>
-              <span class="priority-sub">{{ req.solicitante.cargo }}</span>
+              <div class="requester-identity-row">
+                <span class="requester-avatar-badge" aria-hidden="true">{{ getInitials(req.solicitante.nome) }}</span>
+                <div class="requester-identity-text">
+                  <strong class="priority-val-strong">{{ req.solicitante.nome }}</strong>
+                  @if (req.departamento || (req.solicitante.cargo && req.solicitante.cargo !== 'Solicitante')) {
+                    <span class="priority-sub">{{ req.departamento || req.solicitante.cargo }}</span>
+                  }
+                </div>
+              </div>
             </div>
 
             <div class="priority-stat-box">
@@ -648,15 +707,6 @@
             </div>
           </div>
         </div>
-
-        <!-- Andamento das aprovações (#198): o mesmo componente da tela do solicitante -->
-        <app-progresso-aprovacao
-          [fluxo]="req.fluxoDestinado"
-          [fluxoId]="req.fluxoId"
-          [fluxoNome]="req.fluxoNome"
-          [status]="req.status"
-          [desde]="req.dataAtualizacao"
-        />
 
         <!-- Justificativa da Demanda -->
         <div class="detail-section">

@@ -3,9 +3,9 @@
   inset: 0;
   z-index: 1050;
   display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 1.5rem;
+  align-items: stretch;
+  justify-content: flex-end;
+  padding: 0;
   animation: fadeIn 0.2s cubic-bezier(0.16, 1, 0.3, 1);
 }
 

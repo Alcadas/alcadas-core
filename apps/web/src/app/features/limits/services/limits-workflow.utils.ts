@@ -283,7 +283,7 @@ export function avaliarSolicitacaoNoFluxo(
   if (violouTeto) {
     const tetoFormatado = formatCurrencyBRL(tetoMaximo!);
     const valorFormatado = formatCurrencyBRL(valor);
-    const alertaRisco = `⚠️ Teto de Alçada Excedido: O valor solicitado de ${valorFormatado} excede o limite máximo permitido de ${tetoFormatado} configurado na regra "${regraNome}" do fluxo "${fluxoNome}". Ajuste o valor ou divida a solicitação para prosseguir.`;
+    const alertaRisco = `Teto de Alçada Excedido: O valor solicitado de ${valorFormatado} excede o limite máximo permitido de ${tetoFormatado} configurado na regra "${regraNome}" do fluxo "${fluxoNome}". Ajuste o valor ou divida a solicitação para prosseguir.`;
 
     return {
       aprovado: false,

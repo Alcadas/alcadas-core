@@ -32,7 +32,9 @@ $bg-page: #f8fafc;
 
 .page-scrollable-content {
   flex: 1;
+  min-width: 0;
   overflow-y: auto;
+  overflow-x: hidden;
   padding: 1.15rem 1.5rem 2.5rem;
   display: flex;
   flex-direction: column;
@@ -314,38 +316,48 @@ $bg-page: #f8fafc;
   border: 1px solid $border;
   border-radius: 9px;
   overflow: hidden;
+  width: 100%;
+  min-width: 0;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.02);
+}
+
+.crud-shell + .table-container-card {
+  margin-top: -1rem;
+  border-top: none;
+  border-radius: 0 0 10px 10px;
 }
 
 .table-responsive-wrapper {
   width: 100%;
+  max-width: 100%;
   overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
   scrollbar-width: thin;
 }
 
 .requests-table {
   width: 100%;
-  min-width: 1140px;
+  min-width: 0;
   border-collapse: collapse;
   text-align: left;
-  font-size: 0.775rem;
+  font-size: 0.76rem;
 
   thead th {
-    padding: 0.75rem 0.9rem;
+    padding: 0.6rem 0.65rem;
     background: #f8fafc;
     border-bottom: 1px solid $border;
-    font-size: 0.675rem;
+    font-size: 0.66rem;
     font-weight: 700;
     text-transform: uppercase;
     color: $muted;
     letter-spacing: 0.03em;
     white-space: nowrap;
 
-    &.th-checkbox { width: 44px; text-align: center; }
-    &.th-code { width: 130px; }
-    &.th-title { min-width: 230px; }
-    &.th-requester { width: 160px; }
-    &.th-cost-center { width: 160px; }
+    &.th-checkbox { width: 38px; text-align: center; }
+    &.th-code { width: 96px; }
+    &.th-title { max-width: 200px; }
+    &.th-requester { width: 130px; }
+    &.th-cost-center { width: 130px; }
     &.th-value { width: 125px; text-align: right; }
     &.th-workflow { width: 210px; }
     &.th-status { width: 130px; }

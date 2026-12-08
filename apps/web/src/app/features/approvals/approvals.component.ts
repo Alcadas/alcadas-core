@@ -18,7 +18,6 @@ import { RequestItem, RequestPriority, RequestStatus } from '../requests/request
 import { alertasDeRegra } from '../requests/requests.mapper';
 import { AuthService } from '../../core/auth/auth.service';
 import { SettingsService } from '../settings/services/settings.service';
-import { ProgressoAprovacaoComponent } from '../../shared/components/progresso-aprovacao/progresso-aprovacao.component';
 import { montarProgresso } from '../../shared/components/progresso-aprovacao/progresso-aprovacao';
 
 function lerModoVisualizacaoAprovacoes(): 'kanban' | 'list' {
@@ -79,7 +78,6 @@ export const APPROVAL_STATUS_GROUPS: ApprovalStatusGroupConfig[] = [
     CommonModule,
     FormsModule,
     PageHeaderComponent,
-    ProgressoAprovacaoComponent,
     AuditTrailGraphComponent,
     RightDrawerComponent,
     DigitalSignatureModalComponent,
@@ -127,6 +125,21 @@ export class ApprovalsComponent implements OnInit, OnDestroy {
   });
 
   readonly onlySlaCritical = signal<boolean>(false);
+  readonly filtersExpanded = signal<boolean>(false);
+
+  readonly activeFiltersCount = computed(
+    () =>
+      (this.selectedDepartment() !== 'TODOS' ? 1 : 0) +
+      (this.selectedCategory() !== 'TODAS' ? 1 : 0) +
+      (this.selectedCostCenter() !== 'TODOS' ? 1 : 0) +
+      (this.selectedFluxoId() !== 'TODOS' ? 1 : 0) +
+      (this.onlySlaCritical() ? 1 : 0) +
+      (this.sortBy() !== 'recentes' ? 1 : 0),
+  );
+
+  toggleFilters(): void {
+    this.filtersExpanded.update((v) => !v);
+  }
 
   readonly slaCriticalCount = computed(
     () => this.approvalEligibleRequests().filter((r) => this.isSlaCritical(r)).length,
@@ -620,6 +633,10 @@ export class ApprovalsComponent implements OnInit, OnDestroy {
   }
 
   onDragStart(event: DragEvent, req: RequestItem): void {
+    if (req.status !== 'PENDENTE') {
+      event.preventDefault();
+      return;
+    }
     this.draggedRequestId.set(req.id);
     if (event.dataTransfer) {
       event.dataTransfer.effectAllowed = 'move';
