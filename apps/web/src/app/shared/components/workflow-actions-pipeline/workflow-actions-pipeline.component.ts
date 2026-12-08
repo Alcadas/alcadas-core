@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { Component, computed, input, output } from '@angular/core';
+import { Component, computed, input, output, signal } from '@angular/core';
 import { EloAuditoriaDto } from '@alcadas-core/models';
 import { WorkflowNode } from '../../../features/limits/limits.models';
 import { RequestItem } from '../../../features/requests/requests.models';
@@ -24,6 +24,8 @@ export interface ActionsPipelineStage {
   detailNote?: string;
   shortHash?: string;
   sequencia?: number;
+  accentColor?: string;
+  nodeType?: string;
   /** Sequências de elos SHA-256 vinculadas a esta etapa (ligação relacional Etapa ↔ Trilha). */
   relatedSeqs: number[];
   relatedElos: Array<{ sequencia: number; shortHash: string }>;
@@ -310,6 +312,25 @@ export function montarEtapasPipelineActions(
   return stages;
 }
 
+function colorForNodeType(type?: string): string {
+  switch (type) {
+    case 'TRIGGER':
+      return '#644ef3';
+    case 'CONDITION_VALUE':
+      return '#0284c7';
+    case 'APPROVER':
+      return '#4f46e5';
+    case 'RISK_CHECK':
+      return '#d97706';
+    case 'SLA_TIMER':
+      return '#0891b2';
+    case 'TERMINAL':
+      return '#16a34a';
+    default:
+      return '#644ef3';
+  }
+}
+
 function buildBlueprintStages(nodes: readonly WorkflowNode[]): ActionsPipelineStage[] {
   if (!nodes || nodes.length === 0) return [];
   return nodes
@@ -321,6 +342,8 @@ function buildBlueprintStages(nodes: readonly WorkflowNode[]): ActionsPipelineSt
       roleLabel: n.config?.approverRole ? formatarPapel(n.config.approverRole) : n.tag,
       status: 'blueprint' as const,
       statusLabel: n.tag || 'Configurado',
+      accentColor: n.tagColor || colorForNodeType(n.type),
+      nodeType: n.type,
       relatedSeqs: [],
       relatedElos: [],
     }));
@@ -346,7 +369,71 @@ export class WorkflowActionsPipelineComponent {
     montarEtapasPipelineActions(this.nodes(), this.request(), this.elos()),
   );
 
+  readonly zoom = signal(1);
+  readonly panX = signal(0);
+  readonly panY = signal(0);
+  readonly isPanning = signal(false);
+
+  private dragStartX = 0;
+  private dragStartY = 0;
+  private originPanX = 0;
+  private originPanY = 0;
+  private didDrag = false;
+
+  zoomIn(): void {
+    this.zoom.update((z) => Math.min(1.6, Number((z + 0.15).toFixed(2))));
+  }
+
+  zoomOut(): void {
+    this.zoom.update((z) => Math.max(0.5, Number((z - 0.15).toFixed(2))));
+  }
+
+  resetViewport(): void {
+    this.zoom.set(1);
+    this.panX.set(0);
+    this.panY.set(0);
+  }
+
+  onCanvasMouseDown(event: MouseEvent): void {
+    if (event.button !== 0) return;
+    this.isPanning.set(true);
+    this.didDrag = false;
+    this.dragStartX = event.clientX;
+    this.dragStartY = event.clientY;
+    this.originPanX = this.panX();
+    this.originPanY = this.panY();
+  }
+
+  onCanvasMouseMove(event: MouseEvent): void {
+    if (!this.isPanning()) return;
+    const dx = event.clientX - this.dragStartX;
+    const dy = event.clientY - this.dragStartY;
+    if (Math.abs(dx) > 4 || Math.abs(dy) > 4) {
+      this.didDrag = true;
+    }
+    this.panX.set(this.originPanX + dx);
+    this.panY.set(this.originPanY + dy);
+  }
+
+  onCanvasMouseUp(): void {
+    this.isPanning.set(false);
+  }
+
+  onWheelZoom(event: WheelEvent): void {
+    if (!event.ctrlKey && !event.metaKey) return;
+    event.preventDefault();
+    if (event.deltaY < 0) {
+      this.zoomIn();
+    } else {
+      this.zoomOut();
+    }
+  }
+
   onStageClick(stage: ActionsPipelineStage): void {
+    if (this.didDrag) {
+      this.didDrag = false;
+      return;
+    }
     if (this.selectedStageId() === stage.id) {
       this.stageSelect.emit(null);
       return;
@@ -368,6 +455,24 @@ export class WorkflowActionsPipelineComponent {
         return { label: 'Em análise', kind: 'running' };
     }
   });
+
+  stageAccentColor(stage: ActionsPipelineStage): string {
+    if (stage.accentColor) return stage.accentColor;
+    switch (stage.status) {
+      case 'approved':
+        return '#16a34a';
+      case 'rejected':
+        return '#dc2626';
+      case 'adjustment':
+        return '#d97706';
+      case 'running':
+        return '#2563eb';
+      case 'pending':
+        return '#94a3b8';
+      default:
+        return '#644ef3';
+    }
+  }
 
   iconForStatus(status: ActionsStageStatus): string {
     switch (status) {

@@ -78,6 +78,8 @@ export class DashboardComponent {
 
   // Os atalhos do banner só aparecem para quem pode abrir o destino; antes o guard de rota
   // devolvia o usuário ao dashboard sem aviso (#167, ADR-007).
+  readonly insightsView = signal<'chart' | 'usage'>('chart');
+
   readonly podeVerAprovacoes = computed(() =>
     this.settingsService.canCurrentUserAccessUrl('/aprovacoes'),
   );

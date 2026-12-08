@@ -549,11 +549,33 @@ $bg-page: var(--color-surface-muted);
 /* ========================================================================= */
 /* AÇÕES DE DELIBERAÇÃO NA LINHA (INPUT DE DROPDOWN CORPORATIVO)             */
 /* ========================================================================= */
+.approval-title-inline {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.approval-table-main {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.approval-tags-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.3rem;
+}
+
 .pagination-footer {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0.65rem 0.25rem 0;
+  padding: 0.85rem 1.25rem;
   font-size: 0.725rem;
   color: $muted;
 }
@@ -1372,6 +1394,14 @@ $bg-page: var(--color-surface-muted);
   align-items: center;
   gap: var(--space-2);
   margin-block: var(--space-3);
+}
+
+.approval-title-inline {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 0.4rem;
 }
 
 .approval-table-main {

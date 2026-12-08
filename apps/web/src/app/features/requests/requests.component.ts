@@ -182,16 +182,16 @@ export class RequestsComponent implements OnInit, OnDestroy {
   // Filtros e navegação
   readonly trackRequest = (request: RequestItem) => request.id;
   readonly tableColumns: TableColumn<RequestItem>[] = [
-    { key: 'checkbox', header: 'Selecionar' },
-    { key: 'code', header: 'Código' },
-    { key: 'title', header: 'Finalidade e categoria' },
-    { key: 'requester', header: 'Solicitante' },
-    { key: 'cost-center', header: 'Centro de custo' },
-    { key: 'value', header: 'Valor', align: 'end' },
-    { key: 'workflow', header: 'Fluxo e etapa atual' },
-    { key: 'status', header: 'Status' },
-    { key: 'date', header: 'Data' },
-    { key: 'actions', header: 'Ações' },
+    { key: 'checkbox', header: '', width: '44px', align: 'center' },
+    { key: 'code', header: 'Código', align: 'center' },
+    { key: 'title', header: 'Finalidade e categoria', align: 'center' },
+    { key: 'requester', header: 'Solicitante', align: 'center' },
+    { key: 'cost-center', header: 'Centro de custo', align: 'center' },
+    { key: 'value', header: 'Valor', align: 'center' },
+    { key: 'workflow', header: 'Fluxo e etapa atual', align: 'center' },
+    { key: 'status', header: 'Status', align: 'center' },
+    { key: 'date', header: 'Data', align: 'center' },
+    { key: 'actions', header: 'Ações', align: 'center' },
   ];
 
   readonly viewMode = signal<RequestViewMode>(lerModoVisualizacaoSolicitacoes());

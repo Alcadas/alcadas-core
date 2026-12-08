@@ -70,13 +70,15 @@ export class ApprovalsComponent implements OnInit, OnDestroy {
   readonly currentTab = signal<ApprovalsTab>('pendentes');
   readonly trackRequest = (request: RequestItem) => request.id;
   readonly columns = computed<TableColumn<RequestItem>[]>(() => [
-    ...(this.currentTab() === 'pendentes' ? [{ key: 'select', header: 'Selecionar' }] : []),
-    { key: 'request', header: 'Solicitação' },
-    { key: 'requester', header: 'Solicitante' },
-    { key: 'value', header: 'Valor', align: 'end' },
-    { key: 'status', header: 'Status' },
-    { key: 'progress', header: 'Andamento' },
-    { key: 'date', header: 'Data' },
+    ...(this.currentTab() === 'pendentes' ? [{ key: 'select', header: '', width: '44px', align: 'center' as const }] : []),
+    { key: 'code', header: 'Código', align: 'center' },
+    { key: 'request', header: 'Solicitação', align: 'center' },
+    { key: 'category', header: 'Categoria', align: 'center' },
+    { key: 'requester', header: 'Solicitante', align: 'center' },
+    { key: 'value', header: 'Valor', align: 'center' },
+    { key: 'workflow', header: 'Fluxo', align: 'center' },
+    { key: 'status', header: 'Status', align: 'center' },
+    { key: 'date', header: 'Data', align: 'center' },
   ]);
 
   readonly searchQuery = signal<string>('');

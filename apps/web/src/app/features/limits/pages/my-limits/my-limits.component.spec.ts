@@ -48,6 +48,8 @@ describe('MyLimitsComponent', () => {
   });
 
   it('exibe chips de Categoria, Departamento, ID e número de passos nos cards de fluxo simplificados', () => {
+    component.showFlowTable.set(false);
+    fixture.detectChanges();
     const el: HTMLElement = fixture.nativeElement;
     expect(el.querySelectorAll('[data-testid="card-category-chip"]').length).toBeGreaterThan(0);
     expect(el.querySelectorAll('[data-testid="card-department-chip"]').length).toBeGreaterThan(0);

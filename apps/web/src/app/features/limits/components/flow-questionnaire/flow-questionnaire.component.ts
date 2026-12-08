@@ -163,6 +163,19 @@ export class FlowQuestionnaireComponent {
     );
   }
 
+  onShortcutSubmit(event: Event): void {
+    event.preventDefault();
+    if (this.step() < 3) {
+      if ((this.step() === 1 && this.step1Valid()) || (this.step() === 2 && this.validationErrors().length === 0)) {
+        this.nextStep();
+      }
+      return;
+    }
+    if (this.validationErrors().length === 0 && !this.conflictRule()) {
+      this.submit(true);
+    }
+  }
+
   nextStep(): void {
     if (this.step() === 1 && !this.step1Valid()) return;
     if (this.step() === 2 && this.validationErrors().length > 0) return;

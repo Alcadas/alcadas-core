@@ -65,11 +65,24 @@ export class LimitsComponent {
 
   // Visão unificada Fluxo & Auditoria (estilo GitHub Actions)
   readonly auditRunFilter = signal<'TODOS' | 'APROVADA' | 'REJEITADA' | 'PENDENTE' | 'EM_AJUSTE'>('TODOS');
+  readonly auditRunSearch = signal<string>('');
+  readonly runsSidebarCollapsed = signal<boolean>(false);
   readonly selectedAuditRequestId = signal<string | null>(null);
   readonly selectedAuditTrail = signal<EloAuditoriaDto[]>([]);
   readonly loadingAuditTrail = signal<boolean>(false);
   readonly verifyingAuditTrail = signal<boolean>(false);
   readonly selectedPipelineStageId = signal<string | null>(null);
+  readonly selectedPipelineStage = computed<ActionsPipelineStage | null>(() => {
+    const id = this.selectedPipelineStageId();
+    if (!id) return null;
+    return this.pipelineStages().find((s) => s.id === id) ?? null;
+  });
+  readonly selectedStageNode = computed(() => {
+    const stage = this.selectedPipelineStage();
+    if (!stage) return null;
+    return this.workflowNodes().find((n) => n.id === stage.id || n.title === stage.title) ?? null;
+  });
+  readonly currentRuleCeiling = computed(() => this.flowThreshold());
   readonly auditVerification = signal<{
     status: 'INTEGRA' | 'INCONSISTENTE';
     totalElos: number;
@@ -112,9 +125,20 @@ export class LimitsComponent {
 
   readonly filteredAuditRequests = computed<RequestItem[]>(() => {
     const f = this.auditRunFilter();
-    const list = this.flowRequests();
-    if (f === 'TODOS') return list;
-    return list.filter((r) => r.status === f);
+    const q = this.auditRunSearch().trim().toLowerCase();
+    let list = this.flowRequests();
+    if (f !== 'TODOS') {
+      list = list.filter((r) => r.status === f);
+    }
+    if (q) {
+      list = list.filter(
+        (r) =>
+          r.codigo.toLowerCase().includes(q) ||
+          r.titulo.toLowerCase().includes(q) ||
+          r.solicitante.nome.toLowerCase().includes(q),
+      );
+    }
+    return list;
   });
 
   readonly selectedAuditRequest = computed<RequestItem | null>(() => {
@@ -980,6 +1004,28 @@ export class LimitsComponent {
 
   onPipelineStageSelect(stage: ActionsPipelineStage | null): void {
     this.selectedPipelineStageId.set(stage?.id ?? null);
+  }
+
+  closeStageDrawer(): void {
+    this.selectedPipelineStageId.set(null);
+  }
+
+  stageExplanation(stage: ActionsPipelineStage): string {
+    switch (stage.status) {
+      case 'approved':
+        return 'Esta etapa já foi deliberada e aprovada na esteira, registrando assinatura e elo imutável na trilha SHA-256.';
+      case 'rejected':
+        return 'A solicitação foi reprovada ou bloqueada por regra de governança nesta etapa.';
+      case 'adjustment':
+        return 'Etapa devolvida ao solicitante para revisão de valores, documentos ou justificativa.';
+      case 'running':
+        return 'Etapa atualmente em análise aguardando decisão do aprovador responsável dentro do SLA configurado.';
+      case 'pending':
+        return 'Etapa futura na esteira; será acionada automaticamente após a conclusão das etapas anteriores.';
+      case 'blueprint':
+      default:
+        return 'Etapa configurada no desenho do fluxo. Define quem aprova, faixas de alçada, quórum mínimo e prazo de SLA.';
+    }
   }
 
   onTrailSeqSelect(seq: number): void {

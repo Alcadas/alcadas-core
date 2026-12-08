@@ -6,6 +6,8 @@
     aria-labelledby="fq-title"
     (click)="$event.stopPropagation()"
     (keydown.escape)="close()"
+    (keydown.control.enter)="onShortcutSubmit($event)"
+    (keydown.meta.enter)="onShortcutSubmit($event)"
     tabindex="-1"
   >
     <header class="fq-header">
@@ -423,7 +425,8 @@
             [disabled]="validationErrors().length > 0 || !!conflictRule()"
             (click)="submit(true)"
           >
-            Criar e ativar
+            <span>Criar e ativar</span>
+            <kbd class="shortcut-kbd">Ctrl + Enter</kbd>
           </button>
         }
       </div>

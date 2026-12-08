@@ -66,6 +66,13 @@
             <strong>{{ filteredRequests().length }}</strong> solicitações
           </span>
 
+          @if (selectableRequests().length) {
+            <label class="crud-select-all-btn" title="Selecionar pendências desta página">
+              <input type="checkbox" class="custom-checkbox" [checked]="isAllSelected()" (change)="toggleSelectAll()" />
+              <span>Selecionar página</span>
+            </label>
+          }
+
           <button
             type="button"
             class="btn-filters-toggle"
@@ -201,28 +208,6 @@
         </button>
 
       </app-filter-bar>
-    </section>
-
-    <!-- Barra de Ação em Lote Flutuante quando há selecionados -->
-    @if (selectedItems().length > 0) {
-      <div class="batch-action-banner">
-        <div class="batch-left">
-          <span class="material-symbols-rounded batch-icon">check_circle</span>
-          <span><strong>{{ selectedItems().length }}</strong> solicitações selecionadas</span>
-          <span class="batch-divider">•</span>
-          <span>Valor total: <strong>{{ selectedTotalValue() | currency:'BRL':'symbol':'1.2-2' }}</strong></span>
-        </div>
-        <div class="batch-actions">
-          <button type="button" class="btn-batch-clear" (click)="clearSelection()">
-            Cancelar Seleção
-          </button>
-          <button type="button" class="btn-batch-approve" (click)="openBatchSignModal()">
-            <span class="material-symbols-rounded">draw</span>
-            <span>Assinar e Aprovar Selecionadas</span>
-          </button>
-        </div>
-      </div>
-    }
 
     @if (requestsService.loadState() === 'carregando') {
       <section class="table-container-card empty-standalone">
@@ -244,13 +229,18 @@
           <button type="button" class="btn-header-outline" (click)="reload()">Tentar novamente</button>
         </div>
       </section>
+    } @else if (filteredRequests().length === 0) {
+      <section class="table-container-card state-card-standalone">
+        <div class="empty-state-box">
+          <span class="material-symbols-rounded empty-icon">search_off</span>
+          <h3 class="empty-title">
+            {{ currentTab() === 'pendentes' ? 'Nenhuma pendência encontrada' : 'Nenhuma decisão encontrada' }}
+          </h3>
+          <p class="empty-desc">Tente alterar os filtros selecionados ou digite outros termos de pesquisa.</p>
+          <button type="button" class="btn-header-outline" (click)="clearFilters()">Limpar Filtros</button>
+        </div>
+      </section>
     } @else {
-      @if (selectableRequests().length) {
-        <label class="table-select-all">
-          <input type="checkbox" [checked]="isAllSelected()" (change)="toggleSelectAll()" />
-          Selecionar pendências desta página
-        </label>
-      }
       <app-table
         [columns]="columns()"
         [rows]="paginatedRequests()"
@@ -261,27 +251,47 @@
       >
         <ng-template appTableCell="select" let-req>
           @if (podeDeliberar(req)) {
-            <input type="checkbox" [checked]="selectedIds().has(req.id)" (change)="toggleSelect(req.id)"
+            <input type="checkbox" class="custom-checkbox" [checked]="selectedIds().has(req.id)" (change)="toggleSelect(req.id)"
               [attr.aria-label]="'Selecionar solicitação ' + req.codigo" />
           }
         </ng-template>
+        <ng-template appTableCell="code" let-req>
+          <span class="tag-pill">{{ req.codigo }}</span>
+        </ng-template>
         <ng-template appTableCell="request" let-req>
-          <div class="approval-table-main">
-            <strong>{{ req.titulo }}</strong>
-            <small>{{ req.codigo }} · {{ req.categoriaLabel }}</small>
-          </div>
+          <strong style="color: #0f172a">{{ req.titulo }}</strong>
+        </ng-template>
+        <ng-template appTableCell="category" let-req>
+          <span class="tag-pill" [style.color]="req.categoriaColor">{{ req.categoriaLabel }}</span>
         </ng-template>
         <ng-template appTableCell="requester" let-req>
           <div class="approval-table-main">
             <span>{{ req.solicitante.nome }}</span>
-            <small>{{ req.departamento }}</small>
+            @if (req.departamento) {
+              <span class="tag-pill">{{ req.departamento }}</span>
+            }
           </div>
         </ng-template>
-        <ng-template appTableCell="value" let-req>{{ req.valor | currency:'BRL' }}</ng-template>
+        <ng-template appTableCell="value" let-req>
+          <span class="money-pill">
+            <span class="material-symbols-rounded" aria-hidden="true">attach_money</span>
+            <span>{{ req.valor | currency:'BRL':'symbol':'1.2-2' }}</span>
+          </span>
+        </ng-template>
+        <ng-template appTableCell="workflow" let-req>
+          <a
+            class="btn-flow-pill"
+            [routerLink]="['/alcadas/editor', req.fluxoId]"
+            (click)="$event.stopPropagation()"
+            title="Abrir fluxo {{ req.fluxoDestinado.nome }} no editor"
+          >
+            <span class="material-symbols-rounded" aria-hidden="true">account_tree</span>
+            <span>{{ req.fluxoDestinado.nome }}</span>
+          </a>
+        </ng-template>
         <ng-template appTableCell="status" let-req>
           <app-status-badge [status]="req.status" />
         </ng-template>
-        <ng-template appTableCell="progress" let-req>{{ resumoDoAndamento(req) }}</ng-template>
         <ng-template appTableCell="date" let-req>{{ req.dataCriacao | date:'dd/MM/yyyy' }}</ng-template>
       </app-table>
       @if (filteredRequests().length) {
@@ -354,6 +364,7 @@
         </footer>
       }
     }
+    </section>
   </main>
 
   <!-- ========================================================================= -->

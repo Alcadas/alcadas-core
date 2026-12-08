@@ -58,18 +58,43 @@ export class MyLimitsComponent {
     return permitidas.includes('trilha') || permitidas.includes('meus_fluxos');
   });
 
-  readonly showFlowTable = signal(false);
+  readonly showFlowTable = signal(true);
+  readonly currentPage = signal(1);
+  readonly pageSize = signal(10);
+  readonly totalPages = computed(() =>
+    Math.max(1, Math.ceil(this.limitsService.filteredRules().length / this.pageSize())),
+  );
+  readonly paginatedRules = computed(() => {
+    const all = this.limitsService.filteredRules();
+    const safePage = Math.min(this.currentPage(), this.totalPages());
+    const start = (safePage - 1) * this.pageSize();
+    return all.slice(start, start + this.pageSize());
+  });
   private readonly dateFormatter = new Intl.DateTimeFormat('pt-BR');
   readonly ruleId = (rule: LimitRuleItem): string => rule.id;
   readonly columns: TableColumn<LimitRuleItem>[] = [
-    { key: 'title', header: 'Nome', cell: (rule) => rule.title },
-    { key: 'category', header: 'Categoria', cell: (rule) => this.categoryLabel(rule.category) },
-    { key: 'tiers', header: 'Faixas', align: 'end', cell: (rule) => String(rule.faixas?.length ?? 0) },
-    { key: 'steps', header: 'Etapas', align: 'end', cell: (rule) => String(rule.nodes?.length ?? rule.steps.length) },
-    { key: 'status', header: 'Status' },
-    { key: 'date', header: 'Atualizado em', cell: (rule) => this.updatedDate(rule) },
-    { key: 'actions', header: 'Ações' },
+    { key: 'code', header: 'Código', align: 'center' },
+    { key: 'title', header: 'Nome do Fluxo', align: 'center' },
+    { key: 'category', header: 'Categoria', align: 'center' },
+    { key: 'department', header: 'Departamento', align: 'center' },
+    { key: 'ceiling', header: 'Teto Máximo', align: 'center' },
+    { key: 'steps', header: 'Faixas / Etapas', align: 'center' },
+    { key: 'status', header: 'Status', align: 'center' },
+    { key: 'actions', header: 'Ações', align: 'center' },
   ];
+
+  goToPage(page: number): void {
+    const clamped = Math.max(1, Math.min(page, this.totalPages()));
+    this.currentPage.set(clamped);
+  }
+
+  setPageSize(size: number | string): void {
+    const parsed = Number(size);
+    if (Number.isFinite(parsed) && parsed > 0) {
+      this.pageSize.set(parsed);
+      this.currentPage.set(1);
+    }
+  }
 
   private updatedDate(rule: LimitRuleItem): string {
     return rule.updatedAt && Number.isFinite(Date.parse(rule.updatedAt))

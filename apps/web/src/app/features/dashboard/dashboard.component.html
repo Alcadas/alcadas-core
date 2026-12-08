@@ -197,77 +197,109 @@
         </article>
       </section>
 
-        <!-- Coluna Central: Gráfico de Solicitações -->
-        <div class="chart-main-column">
-          <app-request-bar-chart
-            [data]="chartRequests()"
-            [acceptedAverage]="45000"
-          ></app-request-bar-chart>
-        </div>
-
-        <!-- Coluna Direita: Taxa de Aprovação & Departamentos -->
-        <section class="usage-card">
-          <div class="usage-header">
-            <div class="usage-title-wrap">
-              <span class="plan-badge">Taxa de Aprovação</span>
-              <h2 class="usage-title">{{ approvalRate() }}%</h2>
-              <p class="usage-subtitle">
-                <strong>{{ usedBudget() | currency:'BRL':'symbol':'1.0-0' }}</strong> de {{ totalBudget() | currency:'BRL':'symbol':'1.0-0' }}
-              </p>
-            </div>
-
-            <div class="period-toggle">
+        <!-- Painel Unificado: Distribuição de Valores / Taxa de Aprovação -->
+        <section class="dash-insights-unified">
+          <div class="insights-switch-bar">
+            <div class="insights-switch-pills" role="tablist" aria-label="Alternar visualização de indicadores">
               <button
                 type="button"
-                class="toggle-btn"
-                [class.active]="selectedPeriod() === 'dia'"
-                (click)="setPeriod('dia')"
+                role="tab"
+                class="insights-switch-btn"
+                [class.active]="insightsView() === 'chart'"
+                [attr.aria-selected]="insightsView() === 'chart'"
+                (click)="insightsView.set('chart')"
               >
-                Dia
+                <span class="material-symbols-rounded">bar_chart</span>
+                <span>Distribuição de Valores</span>
               </button>
               <button
                 type="button"
-                class="toggle-btn"
-                [class.active]="selectedPeriod() === 'semana'"
-                (click)="setPeriod('semana')"
+                role="tab"
+                class="insights-switch-btn"
+                [class.active]="insightsView() === 'usage'"
+                [attr.aria-selected]="insightsView() === 'usage'"
+                (click)="insightsView.set('usage')"
               >
-                Sem
-              </button>
-              <button
-                type="button"
-                class="toggle-btn"
-                [class.active]="selectedPeriod() === 'mes'"
-                (click)="setPeriod('mes')"
-              >
-                Mês
+                <span class="material-symbols-rounded">donut_large</span>
+                <span>Taxa de Aprovação</span>
               </button>
             </div>
           </div>
 
-          <div class="segmented-progress-bar">
-            @for (segment of budgetSegments(); track segment.name) {
-              <!-- runtime: Largura e cor vêm do segmento calculado. -->
-              <div class="segment-bar"
-                [style.width.%]="segment.percentage"
-                [style.background-color]="segment.color"
-                [title]="segment.name + ': ' + segment.valueFormatted + ' (' + segment.percentage + '%)'"
-              ></div>
-            }
-          </div>
-
-          <div class="dept-budget-list">
-            @for (segment of budgetSegments(); track segment.name) {
-              <div class="dept-budget-row">
-                <div class="dept-row-left">
-                  <!-- runtime: A legenda usa a cor do segmento. -->
-                  <span class="legend-dot" [style.background-color]="segment.color"></span>
-                  <span class="dept-row-name">{{ segment.name }}</span>
-                </div>
-                <div class="dept-row-right">
-                  <strong class="dept-row-val">{{ segment.valueFormatted }}</strong>
-                  <span class="dept-row-pct">({{ segment.percentage }}%)</span>
-                </div>
+          <div class="insights-panel-body">
+            @if (insightsView() === 'chart') {
+              <div class="chart-main-column">
+                <app-request-bar-chart
+                  [data]="chartRequests()"
+                  [acceptedAverage]="45000"
+                ></app-request-bar-chart>
               </div>
+            } @else {
+              <section class="usage-card">
+                <div class="usage-header">
+                  <div class="usage-title-wrap">
+                    <span class="plan-badge">Taxa de Aprovação</span>
+                    <h2 class="usage-title">{{ approvalRate() }}%</h2>
+                    <p class="usage-subtitle">
+                      <strong>{{ usedBudget() | currency:'BRL':'symbol':'1.0-0' }}</strong> de {{ totalBudget() | currency:'BRL':'symbol':'1.0-0' }}
+                    </p>
+                  </div>
+
+                  <div class="period-toggle">
+                    <button
+                      type="button"
+                      class="toggle-btn"
+                      [class.active]="selectedPeriod() === 'dia'"
+                      (click)="setPeriod('dia')"
+                    >
+                      Dia
+                    </button>
+                    <button
+                      type="button"
+                      class="toggle-btn"
+                      [class.active]="selectedPeriod() === 'semana'"
+                      (click)="setPeriod('semana')"
+                    >
+                      Sem
+                    </button>
+                    <button
+                      type="button"
+                      class="toggle-btn"
+                      [class.active]="selectedPeriod() === 'mes'"
+                      (click)="setPeriod('mes')"
+                    >
+                      Mês
+                    </button>
+                  </div>
+                </div>
+
+                <div class="segmented-progress-bar">
+                  @for (segment of budgetSegments(); track segment.name) {
+                    <!-- runtime: Largura e cor vêm do segmento calculado. -->
+                    <div class="segment-bar"
+                      [style.width.%]="segment.percentage"
+                      [style.background-color]="segment.color"
+                      [title]="segment.name + ': ' + segment.valueFormatted + ' (' + segment.percentage + '%)'"
+                    ></div>
+                  }
+                </div>
+
+                <div class="dept-budget-list">
+                  @for (segment of budgetSegments(); track segment.name) {
+                    <div class="dept-budget-row">
+                      <div class="dept-row-left">
+                        <!-- runtime: A legenda usa a cor do segmento. -->
+                        <span class="legend-dot" [style.background-color]="segment.color"></span>
+                        <span class="dept-row-name">{{ segment.name }}</span>
+                      </div>
+                      <div class="dept-row-right">
+                        <strong class="dept-row-val">{{ segment.valueFormatted }}</strong>
+                        <span class="dept-row-pct">({{ segment.percentage }}%)</span>
+                      </div>
+                    </div>
+                  }
+                </div>
+              </section>
             }
           </div>
         </section>

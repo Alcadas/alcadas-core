@@ -75,62 +75,8 @@
     </div>
   </div>
 
-  <!-- Grade de configuração aparece apenas na aba Configurar; na visualização, mostra chips compactos -->
-  @if (activeView() === 'editor' && editorMode() === 'simple') {
-    <div class="toolbar-row-fields" data-testid="flow-meta-grid">
-      <div class="meta-field">
-        <label for="flowDeptSelect" class="meta-field-label">Departamento</label>
-        <select
-          id="flowDeptSelect"
-          class="meta-select"
-          [ngModel]="flowDepartment()"
-          (ngModelChange)="onDepartmentChange($event)"
-        >
-          <option [value]="DEPARTAMENTO_TODOS">Todos os departamentos</option>
-          @for (dept of availableDepartments(); track dept) {
-            <option [value]="dept">{{ dept }}</option>
-          }
-        </select>
-      </div>
-
-      <div class="meta-field">
-        <label for="flowCatSelect" class="meta-field-label">Categoria</label>
-        <select
-          id="flowCatSelect"
-          class="meta-select"
-          [ngModel]="flowCategory()"
-          (ngModelChange)="onCategoryChange($event)"
-        >
-          @for (cat of categoriesList; track cat.id) {
-            <option [value]="cat.id">{{ cat.label }}</option>
-          }
-        </select>
-      </div>
-
-      <div class="meta-field">
-        <label for="flowStatusSelect" class="meta-field-label">Status</label>
-        <select
-          id="flowStatusSelect"
-          class="meta-select status-select"
-          [class.is-active]="flowStatus() === 'ATIVO'"
-          [class.is-draft]="flowStatus() === 'RASCUNHO'"
-          [ngModel]="flowStatus()"
-          (ngModelChange)="flowStatus.set($event)"
-        >
-          <option value="ATIVO">● Ativo</option>
-          <option value="RASCUNHO">● Rascunho</option>
-          <option value="HOMOLOGACAO">● Homologação</option>
-        </select>
-      </div>
-
-      <div class="meta-field">
-        <span class="meta-field-label">Teto calculado</span>
-        <div class="meta-readonly-value" data-testid="flow-calculated-ceiling">
-          {{ calculatedCeiling() > 0 ? formatCurrency(calculatedCeiling()) : 'Sem teto fixo' }}
-        </div>
-      </div>
-    </div>
-  } @else {
+  <!-- Chips compactos de resumo do fluxo no cabeçalho -->
+  @if (!(activeView() === 'editor' && editorMode() === 'simple')) {
     <div class="flow-compact-summary">
       <span class="flow-code-chip">{{ flowDepartmentLabel() }}</span>
       <span class="flow-code-chip">{{ flowCategoryLabel() }}</span>
@@ -287,8 +233,73 @@
     </main>
   } @else if (editorMode() === 'simple') {
     <main class="flow-canvas flow-simple-scroll" data-testid="flow-simple-editor">
-      <div class="simple-editor-container">
-        <!-- Simulador ao vivo -->
+      <div class="simple-config-layout">
+        <!-- Painel Lateral Esquerdo: Parâmetros do Fluxo -->
+        <aside class="simple-left-panel" data-testid="flow-meta-grid">
+          <div class="simple-card simple-meta-card">
+            <div class="simple-card-header">
+              <div>
+                <h3>Configuração do Fluxo</h3>
+                <p>Defina escopo, categoria e status de ativação.</p>
+              </div>
+            </div>
+
+            <div class="simple-meta-fields">
+              <div class="simple-field">
+                <label for="flowDeptSelect">Departamento</label>
+                <select
+                  id="flowDeptSelect"
+                  class="simple-input"
+                  [ngModel]="flowDepartment()"
+                  (ngModelChange)="onDepartmentChange($event)"
+                >
+                  <option [value]="DEPARTAMENTO_TODOS">Todos os departamentos</option>
+                  @for (dept of availableDepartments(); track dept) {
+                    <option [value]="dept">{{ dept }}</option>
+                  }
+                </select>
+              </div>
+
+              <div class="simple-field">
+                <label for="flowCatSelect">Categoria</label>
+                <select
+                  id="flowCatSelect"
+                  class="simple-input"
+                  [ngModel]="flowCategory()"
+                  (ngModelChange)="onCategoryChange($event)"
+                >
+                  @for (cat of categoriesList; track cat.id) {
+                    <option [value]="cat.id">{{ cat.label }}</option>
+                  }
+                </select>
+              </div>
+
+              <div class="simple-field">
+                <label for="flowStatusSelect">Status</label>
+                <select
+                  id="flowStatusSelect"
+                  class="simple-input"
+                  [ngModel]="flowStatus()"
+                  (ngModelChange)="flowStatus.set($event)"
+                >
+                  <option value="ATIVO">● Ativo</option>
+                  <option value="RASCUNHO">● Rascunho</option>
+                  <option value="HOMOLOGACAO">● Homologação</option>
+                </select>
+              </div>
+
+              <div class="simple-field">
+                <span class="meta-field-label">Teto calculado</span>
+                <div class="meta-readonly-value money-text" data-testid="flow-calculated-ceiling">
+                  {{ calculatedCeiling() > 0 ? formatCurrency(calculatedCeiling()) : 'Sem teto fixo' }}
+                </div>
+              </div>
+            </div>
+          </div>
+        </aside>
+
+        <div class="simple-editor-container">
+          <!-- Simulador ao vivo -->
         <section class="simple-card simple-simulator" data-testid="editor-live-simulator">
           <div class="simple-card-header">
             <div>
@@ -466,6 +477,7 @@
             </button>
           </div>
         }
+        </div>
       </div>
     </main>
   } @else {
@@ -473,13 +485,45 @@
     <main class="flow-canvas flow-actions-shell" data-testid="flow-actions-audit-view">
       <div class="actions-audit-layout">
         <!-- Coluna Esquerda: Execuções (Solicitações neste Fluxo) -->
-        <aside class="actions-runs-pane" aria-label="Execuções do fluxo">
+        <aside
+          class="actions-runs-pane"
+          [class.is-collapsed]="runsSidebarCollapsed()"
+          aria-label="Execuções do fluxo"
+        >
           <div class="runs-pane-header">
-            <strong>Execuções no Fluxo</strong>
-            <span class="runs-count">{{ filteredAuditRequests().length }}</span>
+            @if (!runsSidebarCollapsed()) {
+              <div class="runs-header-title">
+                <strong>Execuções no Fluxo</strong>
+                <span class="runs-count">{{ filteredAuditRequests().length }}</span>
+              </div>
+            }
+            <button
+              type="button"
+              class="btn-collapse-runs"
+              (click)="runsSidebarCollapsed.set(!runsSidebarCollapsed())"
+              [title]="runsSidebarCollapsed() ? 'Expandir execuções' : 'Recolher execuções'"
+              [attr.aria-label]="runsSidebarCollapsed() ? 'Expandir execuções' : 'Recolher execuções'"
+            >
+              <span class="material-symbols-rounded">
+                {{ runsSidebarCollapsed() ? 'chevron_right' : 'chevron_left' }}
+              </span>
+            </button>
           </div>
 
-          <div class="runs-filter-chips">
+          @if (!runsSidebarCollapsed()) {
+            <div class="runs-search-box">
+              <span class="material-symbols-rounded" aria-hidden="true">search</span>
+              <input
+                type="text"
+                class="runs-search-input"
+                aria-label="Buscar solicitações neste fluxo"
+                placeholder="Buscar código, título ou solicitante..."
+                [ngModel]="auditRunSearch()"
+                (ngModelChange)="auditRunSearch.set($event)"
+              />
+            </div>
+
+            <div class="runs-filter-chips">
             <button type="button" class="run-chip" [class.active]="auditRunFilter() === 'TODOS'" (click)="auditRunFilter.set('TODOS')">Todos</button>
             <button type="button" class="run-chip" [class.active]="auditRunFilter() === 'APROVADA'" (click)="auditRunFilter.set('APROVADA')">Aprovados</button>
             <button type="button" class="run-chip" [class.active]="auditRunFilter() === 'REJEITADA'" (click)="auditRunFilter.set('REJEITADA')">Reprovados</button>
@@ -528,6 +572,7 @@
               <div class="runs-empty">Nenhuma execução encontrada neste filtro.</div>
             }
           </div>
+          }
         </aside>
 
         <!-- Coluna Direita: Pipeline e trilha de auditoria protegida -->
@@ -598,6 +643,122 @@
             </div>
           }
         </section>
+
+        @if (selectedPipelineStage(); as stage) {
+          <aside
+            class="stage-detail-drawer"
+            role="complementary"
+            aria-label="Detalhes da etapa do fluxo"
+          >
+            <header class="stage-drawer-header">
+              <div>
+                <span class="tag-pill">{{ stage.roleLabel }}</span>
+                <h3>{{ stage.title }}</h3>
+                <p>{{ stage.subtitle }}</p>
+              </div>
+              <button type="button" class="btn-drawer-close" (click)="closeStageDrawer()" aria-label="Fechar painel">
+                <span class="material-symbols-rounded">close</span>
+              </button>
+            </header>
+
+            <div class="stage-drawer-body">
+              <div class="stage-info-block">
+                <span class="stage-block-label">O que faz esta etapa</span>
+                <p class="stage-explanation">{{ stageExplanation(stage) }}</p>
+              </div>
+
+              <div class="stage-info-block">
+                <span class="stage-block-label">Parâmetros e Valores Configurados</span>
+                <div class="stage-kv-grid">
+                  <div class="stage-kv-item">
+                    <span>Status</span>
+                    <strong>{{ stage.statusLabel }}</strong>
+                  </div>
+                  <div class="stage-kv-item">
+                    <span>Teto do Fluxo</span>
+                    <strong class="money-text">{{ formatCurrency(currentRuleCeiling()) }}</strong>
+                  </div>
+                  @if (selectedStageNode(); as node) {
+                    @if (node.config.slaHours) {
+                      <div class="stage-kv-item">
+                        <span>SLA da Etapa</span>
+                        <strong>{{ node.config.slaHours }}h</strong>
+                      </div>
+                    }
+                    @if (node.config.quorum) {
+                      <div class="stage-kv-item">
+                        <span>Quórum Mínimo</span>
+                        <strong>{{ node.config.quorum }}</strong>
+                      </div>
+                    }
+                    @if (node.config.valueMax) {
+                      <div class="stage-kv-item">
+                        <span>Limite da Etapa</span>
+                        <strong class="money-text">{{ formatCurrency(node.config.valueMax) }}</strong>
+                      </div>
+                    }
+                    @if (node.config.enforceSod !== undefined) {
+                      <div class="stage-kv-item">
+                        <span>Segregação (SoD)</span>
+                        <strong>{{ node.config.enforceSod ? 'Ativa' : 'Flexível' }}</strong>
+                      </div>
+                    }
+                    @if (node.subtitle) {
+                      <div class="stage-kv-item full">
+                        <span>Regra / Descrição</span>
+                        <strong>{{ node.subtitle }}</strong>
+                      </div>
+                    }
+                  }
+                  @if (stage.actorName) {
+                    <div class="stage-kv-item full">
+                      <span>Responsável / Aprovador</span>
+                      <strong>{{ stage.actorName }}</strong>
+                    </div>
+                  }
+                  @if (stage.timestamp) {
+                    <div class="stage-kv-item">
+                      <span>Data / Hora</span>
+                      <strong>{{ stage.timestamp }}</strong>
+                    </div>
+                  }
+                  @if (stage.shortHash) {
+                    <div class="stage-kv-item">
+                      <span>Elo SHA-256</span>
+                      <code>#{{ stage.sequencia }} · {{ stage.shortHash }}</code>
+                    </div>
+                  }
+                </div>
+              </div>
+
+              @if (simpleFaixas().length > 0) {
+                <div class="stage-info-block">
+                  <span class="stage-block-label">Faixas de Alçada do Fluxo</span>
+                  <div class="stage-faixas-list">
+                    @for (faixa of simpleFaixas(); track $index) {
+                      <div class="stage-faixa-chip">
+                        <span>{{ formatCurrency(faixa.valorMinimo ?? 0) }} — {{ faixa.valorMaximo ? formatCurrency(faixa.valorMaximo) : 'Sem teto' }}</span>
+                        <strong>{{ faixa.papelAprovador || 'Padrão' }}</strong>
+                      </div>
+                    }
+                  </div>
+                </div>
+              }
+            </div>
+
+            <footer class="stage-drawer-footer">
+              <button type="button" class="btn-header-outline" (click)="closeStageDrawer()">Fechar</button>
+              <button
+                type="button"
+                class="btn-header-primary"
+                (click)="closeStageDrawer(); switchEditorMode('simple')"
+              >
+                <span class="material-symbols-rounded">tune</span>
+                <span>Editar em Configurar</span>
+              </button>
+            </footer>
+          </aside>
+        }
       </div>
     </main>
   }

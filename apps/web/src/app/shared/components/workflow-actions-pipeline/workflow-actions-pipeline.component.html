@@ -23,18 +23,45 @@
         </div>
       </div>
 
-      <span
-        class="gh-overall-pill"
-        [class]="'pill-' + overallBadge().kind"
-        data-testid="pipeline-overall-badge"
-      >
-        {{ overallBadge().label }}
-      </span>
+      <div class="gh-header-right">
+        <div class="gh-viewport-controls" role="toolbar" aria-label="Controles de zoom do fluxo">
+          <button type="button" class="gh-vp-btn" (click)="zoomOut()" title="Diminuir zoom">
+            <span class="material-symbols-rounded">remove</span>
+          </button>
+          <span class="gh-vp-zoom-label">{{ (zoom() * 100) | number:'1.0-0' }}%</span>
+          <button type="button" class="gh-vp-btn" (click)="zoomIn()" title="Aumentar zoom">
+            <span class="material-symbols-rounded">add</span>
+          </button>
+          <button type="button" class="gh-vp-btn" (click)="resetViewport()" title="Centralizar e resetar zoom">
+            <span class="material-symbols-rounded">center_focus_strong</span>
+          </button>
+        </div>
+
+        <span
+          class="gh-overall-pill"
+          [class]="'pill-' + overallBadge().kind"
+          data-testid="pipeline-overall-badge"
+        >
+          {{ overallBadge().label }}
+        </span>
+      </div>
     </header>
   }
 
-  <div class="gh-pipeline-scroll">
-    <ol class="gh-pipeline-track" aria-label="Etapas do fluxo de aprovação">
+  <div
+    class="gh-pipeline-scroll"
+    [class.is-panning]="isPanning()"
+    (mousedown)="onCanvasMouseDown($event)"
+    (mousemove)="onCanvasMouseMove($event)"
+    (mouseup)="onCanvasMouseUp()"
+    (mouseleave)="onCanvasMouseUp()"
+    (wheel)="onWheelZoom($event)"
+  >
+    <ol
+      class="gh-pipeline-track"
+      aria-label="Etapas do fluxo de aprovação"
+      [style.transform]="'translate(' + panX() + 'px, ' + panY() + 'px) scale(' + zoom() + ')'"
+    >
       @for (stage of stages(); track stage.id; let isLast = $last) {
         <li
           class="gh-stage-item"
@@ -45,6 +72,8 @@
           <button
             type="button"
             class="gh-stage-card"
+            [style.background]="'color-mix(in srgb, ' + stageAccentColor(stage) + ' 7%, #ffffff)'"
+            [style.border-color]="'color-mix(in srgb, ' + stageAccentColor(stage) + ' 30%, #e2e8f0)'"
             [attr.aria-pressed]="selectedStageId() === stage.id"
             (click)="onStageClick(stage)"
           >

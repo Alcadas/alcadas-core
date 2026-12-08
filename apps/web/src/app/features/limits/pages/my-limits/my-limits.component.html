@@ -10,9 +10,7 @@
       ? 'Pipeline e trilha de auditoria protegida das solicitações'
       : limitsService.filteredRules().length + ' esteiras de aprovação configuradas na organização'
   "
-  [tabs]="moduleView() === 'flows' ? pageHeaderTabs() : []"
-  [activeTab]="limitsService.activeTab()"
-  (tabChange)="selectTab($event)"
+  [showTier2]="canViewAudit()"
 >
   <div tier2-actions class="tier2-actions-group">
     @if (canViewAudit()) {
@@ -43,13 +41,6 @@
         </button>
       </div>
     }
-
-    @if (moduleView() === 'flows') {
-      <div class="table-records-counter">
-        <span class="material-symbols-rounded count-icon">account_tree</span>
-        <span><strong>{{ limitsService.filteredRules().length }}</strong> fluxos</span>
-      </div>
-    }
   </div>
 </app-page-header>
 
@@ -58,42 +49,6 @@
 } @else {
 <!-- Container Principal com scroll interno -->
 <div class="page-container" (click)="closeActionsMenu()" (keydown.escape)="closeActionsMenu()" tabindex="-1">
-
-  <!-- 3. Barra de Busca e Ações da Tabela de Alçadas -->
-  <section class="toolbar-section">
-    <app-filter-bar
-      [temFiltroAtivo]="!!limitsService.searchQuery() || limitsService.activeTab() !== 'all'"
-      (limpar)="onSearchChange(''); selectTab('all')"
-    >
-    <div class="search-wrapper">
-      <span class="material-symbols-rounded search-icon">search</span>
-      <input
-        type="text"
-        placeholder="Buscar por título, ID (#ALC) ou departamento..."
-        [value]="limitsService.searchQuery()"
-        (input)="onSearchChange($any($event.target).value)"
-        class="search-input"
-      />
-    </div>
-
-    </app-filter-bar>
-    <div class="toolbar-actions-group">
-      <button type="button" class="btn-header-outline" (click)="showFlowTable.set(!showFlowTable())">
-        {{ showFlowTable() ? 'Ver cartões' : 'Ver tabela' }}
-      </button>
-      @if (canManageFlows()) {
-        <button type="button" class="btn-header-outline" (click)="goToRulesCatalog()">
-          <span class="material-symbols-rounded">rule</span>
-          <span>Catálogo de Regras</span>
-        </button>
-
-        <button type="button" class="btn-header-primary" data-testid="btn-nova-alcada" (click)="openCreateModal()">
-          <span class="material-symbols-rounded">add</span>
-          <span>Nova Alçada</span>
-        </button>
-      }
-    </div>
-  </section>
 
 @if (limitsService.loadError?.(); as erro) {
   <div class="estado-erro" role="alert">
@@ -104,7 +59,7 @@
   </div>
 }
 
-  <!-- 3.5. Painel de Cobertura por Categoria -->
+  <!-- Painel de Cobertura por Categoria -->
   <section class="coverage-strip" data-testid="category-coverage-strip" aria-label="Cobertura por categoria">
     <div class="coverage-header">
       <strong>Cobertura por categoria</strong>
@@ -136,25 +91,222 @@
     </div>
   </section>
 
-  <!-- 4. Lista de Alçadas Cadastradas -->
-  <section class="rules-list-section">
+  <!-- Abas, Busca, Filtros e Tabela colados em um único card (.crud-shell) -->
+  <section class="crud-shell">
+    <div class="crud-tabs-bar" role="tablist" aria-label="Filtrar fluxos por status">
+      @for (tab of pageHeaderTabs(); track tab.id) {
+        <button
+          type="button"
+          role="tab"
+          class="crud-tab-btn"
+          [class.is-active]="limitsService.activeTab() === tab.id"
+          [attr.aria-selected]="limitsService.activeTab() === tab.id"
+          (click)="selectTab(tab.id)"
+        >
+          @if (tab.icon) {
+            <span class="material-symbols-rounded pill-icon">{{ tab.icon }}</span>
+          }
+          <span>{{ tab.label }}</span>
+          @if (tab.badge !== undefined && tab.badge !== null) {
+            <span class="pill-count">{{ tab.badge }}</span>
+          }
+        </button>
+      }
+    </div>
+
+    <div class="crud-toolbar-bar">
+      <app-filter-bar
+        class="crud-search-bar"
+        rotulo="Pesquisa de fluxos"
+        [temFiltroAtivo]="!!limitsService.searchQuery() || limitsService.activeTab() !== 'all'"
+        (limpar)="onSearchChange(''); selectTab('all')"
+      >
+        <div class="crud-search-box">
+          <span class="material-symbols-rounded" aria-hidden="true">search</span>
+          <input
+            type="text"
+            class="crud-search-input"
+            aria-label="Buscar fluxos"
+            placeholder="Buscar por título, ID (#ALC) ou departamento..."
+            [value]="limitsService.searchQuery()"
+            (input)="onSearchChange($any($event.target).value)"
+          />
+        </div>
+      </app-filter-bar>
+
+      <div class="crud-toolbar-actions">
+        <button type="button" class="btn-header-outline" (click)="showFlowTable.set(!showFlowTable())">
+          <span class="material-symbols-rounded">{{ showFlowTable() ? 'view_agenda' : 'table_rows' }}</span>
+          <span>{{ showFlowTable() ? 'Ver cartões' : 'Ver tabela' }}</span>
+        </button>
+
+        @if (canManageFlows()) {
+          <button type="button" class="btn-header-outline" (click)="goToRulesCatalog()">
+            <span class="material-symbols-rounded">rule</span>
+            <span>Catálogo de Regras</span>
+          </button>
+
+          <button type="button" class="btn-header-primary" data-testid="btn-nova-alcada" (click)="openCreateModal()">
+            <span class="material-symbols-rounded">add</span>
+            <span>Nova Alçada</span>
+          </button>
+        }
+      </div>
+    </div>
+
     @if (showFlowTable()) {
+      @if (!isLoading() && limitsService.filteredRules().length === 0) {
+        <section class="table-container-card state-card-standalone">
+          <div class="empty-state-box">
+            <span class="material-symbols-rounded empty-icon">rule_folder</span>
+            <h3 class="empty-title">Nenhuma regra de alçada encontrada</h3>
+            <p class="empty-desc">Tente ajustar seus termos de busca ou crie uma nova alçada para iniciar o fluxo.</p>
+            @if (canManageFlows()) {
+              <button type="button" class="btn-header-primary" (click)="openCreateModal()">
+                <span class="material-symbols-rounded">add</span>
+                <span>Criar Nova Alçada</span>
+              </button>
+            }
+          </div>
+        </section>
+      } @else {
       <app-table
         [columns]="columns"
-        [rows]="limitsService.filteredRules()"
+        [rows]="paginatedRules()"
         [trackBy]="ruleId"
         [state]="isLoading() ? 'loading' : 'ready'"
         emptyMessage="Nenhuma regra de alçada encontrada"
         (rowClick)="navigateToEditor($event.id)"
       >
+        <ng-template appTableCell="code" let-rule>
+          <span class="tag-pill">#{{ rule.id }}</span>
+        </ng-template>
+        <ng-template appTableCell="title" let-rule>
+          <strong style="color: #0f172a; font-size: 0.84rem">{{ rule.title }}</strong>
+        </ng-template>
+        <ng-template appTableCell="category" let-rule>
+          <span class="tag-pill">{{ categoryLabel(rule.category) }}</span>
+        </ng-template>
+        <ng-template appTableCell="department" let-rule>
+          <span class="tag-pill">{{ rule.department || 'Geral' }}</span>
+        </ng-template>
+        <ng-template appTableCell="ceiling" let-rule>
+          <span class="money-pill">
+            <span class="material-symbols-rounded" aria-hidden="true">attach_money</span>
+            <span>{{ rule.ceilingAmount | currency:'BRL':'symbol':'1.2-2' }}</span>
+          </span>
+        </ng-template>
+        <ng-template appTableCell="steps" let-rule>
+          <div style="display: inline-flex; gap: 0.35rem; align-items: center; justify-content: center; flex-wrap: wrap">
+            <span class="tag-pill">{{ rule.faixas?.length ?? 0 }} faixas</span>
+            <span class="tag-pill">{{ rule.nodes?.length ?? rule.steps.length }} etapas</span>
+          </div>
+        </ng-template>
         <ng-template appTableCell="status" let-rule>
           <app-status-badge [label]="rule.statusLabel" [variant]="rule.status === 'ACTIVE' ? 'success' : 'neutral'" />
         </ng-template>
         <ng-template appTableCell="actions" let-rule>
-          <button type="button" class="btn-open-flow" (click)="navigateToEditor(rule.id)">Editar Fluxo</button>
+          <div style="display: inline-flex; gap: 0.4rem; align-items: center; justify-content: center" (click)="$event.stopPropagation()">
+            <button type="button" class="btn-open-flow" (click)="navigateToEditor(rule.id)">
+              <span class="material-symbols-rounded" aria-hidden="true">account_tree</span>
+              <span>Editar Fluxo</span>
+            </button>
+            @if (canManageFlows()) {
+              <button
+                type="button"
+                class="btn-dots"
+                title="Duplicar Fluxo"
+                (click)="duplicateRule(rule.id, $event)"
+              >
+                <span class="material-symbols-rounded">content_copy</span>
+              </button>
+              <button
+                type="button"
+                class="btn-dots"
+                title="Excluir Fluxo"
+                (click)="deleteRule(rule.id, $event)"
+              >
+                <span class="material-symbols-rounded">delete</span>
+              </button>
+            }
+          </div>
         </ng-template>
       </app-table>
-    } @else if (isLoading()) {
+
+      @if (limitsService.filteredRules().length > 0) {
+        <footer class="pagination-footer">
+          <div class="pagination-info">
+            <span>
+              Página <strong>{{ currentPage() }}</strong> de <strong>{{ totalPages() }}</strong>
+              ({{ limitsService.filteredRules().length }} no total)
+            </span>
+            <div class="page-size-selector">
+              <label for="flowsPageSize">Itens:</label>
+              <select
+                id="flowsPageSize"
+                class="page-size-select"
+                [ngModel]="pageSize()"
+                (ngModelChange)="setPageSize($event)"
+              >
+                <option [value]="5">5 por página</option>
+                <option [value]="10">10 por página</option>
+                <option [value]="25">25 por página</option>
+              </select>
+            </div>
+          </div>
+          <div class="pagination-nav">
+            <button
+              type="button"
+              class="page-btn"
+              [disabled]="currentPage() <= 1"
+              (click)="goToPage(1)"
+              title="Primeira página"
+              aria-label="Primeira página"
+            >
+              <span class="material-symbols-rounded">first_page</span>
+            </button>
+            <button
+              type="button"
+              class="page-btn"
+              [disabled]="currentPage() <= 1"
+              (click)="goToPage(currentPage() - 1)"
+              title="Página anterior"
+              aria-label="Página anterior"
+            >
+              <span class="material-symbols-rounded">chevron_left</span>
+            </button>
+            <span class="page-num">{{ currentPage() }}</span>
+            <button
+              type="button"
+              class="page-btn"
+              [disabled]="currentPage() >= totalPages()"
+              (click)="goToPage(currentPage() + 1)"
+              title="Próxima página"
+              aria-label="Próxima página"
+            >
+              <span class="material-symbols-rounded">chevron_right</span>
+            </button>
+            <button
+              type="button"
+              class="page-btn"
+              [disabled]="currentPage() >= totalPages()"
+              (click)="goToPage(totalPages())"
+              title="Última página"
+              aria-label="Última página"
+            >
+              <span class="material-symbols-rounded">last_page</span>
+            </button>
+          </div>
+        </footer>
+      }
+      }
+    }
+  </section>
+
+  @if (!showFlowTable()) {
+  <!-- 4. Lista de Alçadas em Cartões -->
+  <section class="rules-list-section">
+    @if (isLoading()) {
       @for (item of [1, 2, 3]; track item) {
         <article class="limit-card skeleton-limit-card">
           <div class="skeleton-header-row">
@@ -277,6 +429,7 @@
       }
     }
   </section>
+  }
 </div>
 }
 
