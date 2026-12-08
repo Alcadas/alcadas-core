@@ -620,6 +620,7 @@ export class LimitsService {
       status: 'DRAFT',
       statusLabel: 'Rascunho',
       createdAt: 'Hoje',
+      updatedAt: new Date().toISOString(),
       currentStepLabel: 'Em Revisão',
       steps: original.steps.map((s) => ({ ...s, status: 'pending' })),
     };
@@ -634,7 +635,7 @@ export class LimitsService {
     this.rulesState.update((list) =>
       list.map((r) => {
         if (r.id === id) {
-          updated = { ...r, ...partial };
+          updated = { ...r, ...partial, updatedAt: new Date().toISOString() };
           return updated;
         }
         return r;
@@ -770,7 +771,7 @@ export class LimitsService {
       status?: LimitRuleStatus;
     },
   ): LimitRuleItem {
-    const newRule = mapModeloToLimitRule(modelo, overrides);
+    const newRule = { ...mapModeloToLimitRule(modelo, overrides), updatedAt: new Date().toISOString() };
     this.rulesState.update((list) => [newRule, ...list]);
     this.persistWorkflowsToBackend();
     return newRule;
@@ -910,6 +911,7 @@ export class LimitsService {
       slaHours: 24,
       sodEnforced: true,
       createdAt: 'Hoje',
+      updatedAt: new Date().toISOString(),
       accentColor: '#644EF3',
       steps,
       currentStepLabel: 'Esteira Configurada',
@@ -941,6 +943,7 @@ export class LimitsService {
       slaHours: partial.slaHours || 48,
       sodEnforced: partial.sodEnforced ?? true,
       createdAt: partial.createdAt || 'Hoje',
+      updatedAt: new Date().toISOString(),
       accentColor: partial.accentColor || '#644EF3',
       currentStepLabel: partial.currentStepLabel || 'Rascunho Inicial',
       steps: partial.steps || [

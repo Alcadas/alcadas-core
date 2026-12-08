@@ -128,6 +128,7 @@ export function paraRequestItem(dto: SolicitacaoResponseDto, contexto: ContextoD
     aprovacoesEtapaAtual: dto.aprovacoesEtapaAtual ?? null,
     slaHoras: dto.slaHoras ?? null,
     slaExpiraEm: dto.slaExpiraEm ?? null,
+    decididoPorId: dto.decididoPorId ?? dto.aprovadorId,
     aprovadorEsperadoPapel: dto.aprovadorEsperadoPapel,
     aprovadorEsperadoNivel: dto.aprovadorEsperadoNivel,
     aprovadoPorNome: resolverNomeAprovador(dto, contexto),
@@ -216,28 +217,24 @@ export function fluxoDaAlcada(
     };
   }
 
-  // Se metadata trouxe totalEtapas explícito > 2
-  if (metadata?.totalEtapas && metadata.totalEtapas > 2) {
+  if (metadata?.totalEtapas && metadata.totalEtapas > 1) {
+    const niveis = [
+      { nome: 'Triagem N1', papel: 'Coordenador' },
+      { nome: 'Alçada N2', papel: 'Gerente' },
+      { nome: 'Homologação N3', papel: 'Diretoria / CFO' },
+    ];
     const etapas: ApprovalStep[] = [
       { numero: 1, nome: 'Submissão', papel: 'Solicitante', status: 'CONCLUIDA' },
-      {
-        numero: 2,
-        nome: 'Triagem N1',
-        papel: 'Coordenador',
-        status: status === 'APROVADA' || etapaAtual > 1 ? 'CONCLUIDA' : decisao.status,
-      },
-      {
-        numero: 3,
-        nome: 'Alçada N2',
-        papel: 'Gerente',
-        status: status === 'APROVADA' || etapaAtual > 2 ? 'CONCLUIDA' : etapaAtual === 2 ? decisao.status : 'PENDENTE',
-      },
-      {
-        numero: 4,
-        nome: 'Homologação N3',
-        papel: 'Diretoria / CFO',
-        status: status === 'APROVADA' ? 'CONCLUIDA' : etapaAtual === 3 ? decisao.status : 'PENDENTE',
-      },
+      ...Array.from({ length: metadata.totalEtapas }, (_, index): ApprovalStep => {
+        const etapa = index + 1;
+        return {
+          numero: etapa + 1,
+          ...(niveis[index] ?? { nome: 'Decisão ' + etapa, papel: 'Aprovador' }),
+          status: status === 'APROVADA' || etapaAtual > etapa
+            ? 'CONCLUIDA'
+            : etapaAtual === etapa ? decisao.status : 'PENDENTE',
+        };
+      }),
     ];
     return {
       nome: nomeDoNivel,

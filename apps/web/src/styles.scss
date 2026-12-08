@@ -81,11 +81,12 @@
   /* 6. Espaçamentos */
   --space-1: 0.25rem;  /* 4px */
   --space-2: 0.5rem;   /* 8px */
-  --space-3: 0.75rem;  /* 12px */
+  --space-3: 12px;
   --space-4: 1rem;     /* 16px */
-  --space-5: 1.25rem;  /* 20px */
-  --space-6: 1.5rem;   /* 24px */
-  --space-8: 2rem;     /* 32px */
+  --space-5: 1.5rem;
+  --space-6: 2rem;
+  --space-7: 2.5rem;
+  --space-8: 3rem;
 
   /* 7. Raios de Borda (Border Radius) */
   --radius-xs: 3px;
@@ -102,6 +103,35 @@
   --shadow-card-hover: 0 6px 18px rgba(0, 0, 0, 0.05);
   --shadow-dropdown: 0 8px 24px rgba(15, 23, 42, 0.12), 0 2px 6px rgba(15, 23, 42, 0.06);
   --shadow-drawer: -8px 0 32px rgba(15, 23, 42, 0.12);
+
+  --color-on-primary: white;
+  --color-bg: var(--bg-page);
+  --color-surface: var(--bg-card);
+  --color-surface-muted: var(--bg-subtle);
+  --color-border: var(--border-subtle);
+  --color-text: var(--text-primary);
+  --color-text-muted: var(--text-muted);
+  --color-success-text: #166534;
+  --color-warning-text: #78350f;
+  --color-danger-text: #991b1b;
+  --color-info-text: #075985;
+  --font-family-base: var(--font-sans);
+  --font-size-xs: var(--text-xs);
+  --font-size-sm: var(--text-sm);
+  --font-size-md: var(--text-base);
+  --font-size-lg: var(--text-lg);
+  --font-size-xl: var(--text-xl);
+  --font-size-2xl: var(--text-2xl);
+  --font-weight-regular: var(--font-normal);
+  --font-weight-medium: var(--font-medium);
+  --font-weight-semibold: var(--font-semibold);
+  --line-height-base: 1.5;
+  --border-width: 1px;
+  --shadow-sm: var(--shadow-card);
+  --shadow-md: var(--shadow-dropdown);
+  --motion-duration-fast: 150ms;
+  --motion-duration-base: 280ms;
+  --motion-easing: ease;
 
   /* Variáveis legadas mantidas para retrocompatibilidade */
   --primary: var(--color-primary);
@@ -1841,6 +1871,11 @@ button:not(:disabled) {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  :root {
+    --motion-duration-fast: 0ms;
+    --motion-duration-base: 0ms;
+  }
+
   *,
   *::before,
   *::after {

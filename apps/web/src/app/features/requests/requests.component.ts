@@ -18,11 +18,14 @@ import {
   podePedirNovamente,
 } from './pedir-novamente';
 import { alertasDeRegra, etapasDaTrilha, fluxoDaAlcada } from './requests.mapper';
+import { TimelineExecucaoComponent } from '../../shared/components/timeline-execucao/timeline-execucao.component';
+import { etapasDaSolicitacao } from './request-execution';
 import {
   ApprovalStep,
   CostCenterOption,
   DecisionAction,
   LoadState,
+  MOTIVO_MINIMO_DA_DECISAO,
   RequestItem,
   RequestPriority,
   RequestStatus,
@@ -77,8 +80,7 @@ export const KANBAN_COLUMNS: KanbanColumnConfig[] = [
   },
 ];
 
-/** Motivo mínimo para rejeitar ou pedir ajuste (CA-03.2). */
-export const MOTIVO_MINIMO_DA_DECISAO = 10;
+export { MOTIVO_MINIMO_DA_DECISAO } from './requests.models';
 
 const STATUS_POR_ABA: Record<Exclude<RequestTab, 'todas'>, RequestStatus> = {
   pendentes: 'PENDENTE',
@@ -97,10 +99,8 @@ const MENSAGEM_DE_SUCESSO: Record<DecisionAction, string> = {
   selector: 'app-requests',
   standalone: true,
   imports: [
-    CommonModule,
-    FormsModule,
-    RightDrawerComponent,
-    PageHeaderComponent,
+    CommonModule, FormsModule, RightDrawerComponent, PageHeaderComponent,
+    TimelineExecucaoComponent,
     AuditTrailGraphComponent,
   ],
   templateUrl: './requests.component.html',
@@ -116,6 +116,7 @@ export class RequestsComponent implements OnInit, OnDestroy {
   private readonly tourService = inject(TourService);
   private readonly limitsService = inject(LimitsService, { optional: true });
 
+  private trailSubscription?: Subscription;
   private pollingSub: Subscription | null = null;
   private queryParamsSub: Subscription | null = null;
   private visibilityListener: (() => void) | null = null;
@@ -392,6 +393,10 @@ export class RequestsComponent implements OnInit, OnDestroy {
 
   // Detalhe: trilha (US-07) e decisão do aprovador (US-03)
   readonly trailRawBlocks = signal<EloAuditoriaDto[]>([]);
+  readonly executionSteps = computed(() => {
+    const request = this.selectedRequest();
+    return request ? etapasDaSolicitacao(request) : [];
+  });
   readonly trailSteps = signal<ApprovalStep[]>([]);
   readonly trailState = signal<LoadState>('carregando');
   readonly decisionMotivo = signal<string>('');
@@ -829,6 +834,7 @@ export class RequestsComponent implements OnInit, OnDestroy {
 
   ngOnDestroy(): void {
     clearTimeout(this.codigoCopiadoTimer);
+    this.trailSubscription?.unsubscribe();
     this.requestsService.stopPolling();
     this.pollingSub?.unsubscribe();
     this.pollingSub = null;
@@ -1036,6 +1042,7 @@ export class RequestsComponent implements OnInit, OnDestroy {
   }
 
   closeDetailDrawer(): void {
+    this.trailSubscription?.unsubscribe();
     this.isDetailDrawerOpen.set(false);
     this.selectedRequest.set(null);
     this.codigoCopiado.set(null);
@@ -1089,8 +1096,11 @@ export class RequestsComponent implements OnInit, OnDestroy {
   }
 
   loadTrail(id: string): void {
+    this.trailSubscription?.unsubscribe();
+    this.trailSteps.set([]);
+    this.trailRawBlocks.set([]);
     this.trailState.set('carregando');
-    this.requestsService.loadRawTrail(id).subscribe({
+    this.trailSubscription = this.requestsService.loadRawTrail(id).subscribe({
       next: (elos) => {
         this.trailRawBlocks.set(elos);
         this.trailSteps.set(etapasDaTrilha(elos));

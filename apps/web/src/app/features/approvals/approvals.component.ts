@@ -30,6 +30,8 @@ function lerModoVisualizacaoAprovacoes(): 'kanban' | 'list' {
   return 'kanban';
 }
 
+import { MOTIVO_MINIMO_DA_DECISAO } from '../requests/requests.models';
+
 export type ApprovalsTab = 'pendentes' | 'ajustes' | 'aprovadas' | 'todas';
 
 export interface ApprovalStatusGroupConfig {
@@ -244,6 +246,7 @@ export class ApprovalsComponent implements OnInit, OnDestroy {
 
   // Modal de Ajuste / Revisão
   readonly adjustingRequest = signal<RequestItem | null>(null);
+  readonly motivoMinimo = MOTIVO_MINIMO_DA_DECISAO;
   readonly adjustmentReason = signal<string>('');
 
   // Modal de Rejeição / Negativa
@@ -976,7 +979,7 @@ export class ApprovalsComponent implements OnInit, OnDestroy {
   confirmAdjustment(): void {
     const req = this.adjustingRequest();
     const reason = this.adjustmentReason().trim();
-    if (!req || !reason) return;
+    if (!req || reason.length < this.motivoMinimo) return;
 
     this.requestsService.requestAdjustment(req.id, reason, 'Comitê de Alçadas / Aprovador');
     this.closeAdjustmentModal();
@@ -1000,7 +1003,7 @@ export class ApprovalsComponent implements OnInit, OnDestroy {
   confirmRejection(): void {
     const req = this.rejectingRequest();
     const reason = this.rejectionReason().trim();
-    if (!req || !reason) return;
+    if (!req || reason.length < this.motivoMinimo) return;
 
     this.requestsService.rejectRequest(req.id, reason, 'Diretoria Executiva');
     this.closeRejectModal();

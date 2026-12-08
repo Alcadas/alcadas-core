@@ -937,8 +937,8 @@
         <button
           type="button"
           class="btn-sm-confirm-adjust"
-          [disabled]="!adjustmentReason().trim()"
-          (click)="confirmAdjustment()"
+          [disabled]="adjustmentReason().trim().length < motivoMinimo"
+          (click)="confirmAdjustment()" [title]="'Mínimo de ' + motivoMinimo + ' caracteres'"
         >
           <span class="material-symbols-rounded">send</span>
           <span>Devolver para Ajuste</span>
@@ -998,8 +998,8 @@
         <button
           type="button"
           class="btn-sm-confirm-reject"
-          [disabled]="!rejectionReason().trim()"
-          (click)="confirmRejection()"
+          [disabled]="rejectionReason().trim().length < motivoMinimo"
+          (click)="confirmRejection()" [title]="'Mínimo de ' + motivoMinimo + ' caracteres'"
         >
           <span class="material-symbols-rounded">cancel</span>
           <span>Confirmar Recusa</span>

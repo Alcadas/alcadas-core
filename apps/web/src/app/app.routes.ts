@@ -12,6 +12,11 @@ export const appRoutes: Route[] = [
       ),
   },
   {
+    path: 'inicio',
+    redirectTo: '',
+    pathMatch: 'full',
+  },
+  {
     path: 'login',
     title: 'Entrar · Alçadas',
     loadComponent: () =>

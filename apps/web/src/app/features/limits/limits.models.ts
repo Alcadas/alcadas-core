@@ -77,6 +77,7 @@ export interface LimitRuleItem {
   slaHours: number;
   sodEnforced: boolean;
   createdAt: string;
+  updatedAt?: string;
   accentColor: string;
   steps: LimitStep[];
   currentStepLabel?: string;
@@ -91,4 +92,3 @@ export interface LimitRuleItem {
   /** Categoria / finalidade do fluxo. */
   category?: string;
 }
-

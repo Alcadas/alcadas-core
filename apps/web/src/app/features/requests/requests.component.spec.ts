@@ -270,11 +270,12 @@ describe('RequestsComponent', () => {
       expect(component.canDecideSelected()).toBe(false);
     });
 
-    it('CA-03.2: rejeitar sem motivo de 10 caracteres não chama a API', () => {
+    it.each(['Sem verba', '   ', '           '])('CA-03.2: bloqueia rejeição com motivo %j', (motivo) => {
       abrir('sol-001');
-      component.decisionMotivo.set('Sem verba');
+      component.decisionMotivo.set(motivo);
       component.decide('rejeitar');
       expect(component.decisionError()).toContain('10 caracteres');
+      http.expectNone('/api/solicitacoes/sol-001/rejeitar');
     });
 
     it('aprova com a versão lida, atualiza o detalhe e recarrega a trilha', () => {

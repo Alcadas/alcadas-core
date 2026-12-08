@@ -571,7 +571,8 @@ export class AuditComponent {
 
   constructor() {
     this.requestsService.ensureLoaded();
-    const queryId = this.route.snapshot.queryParamMap.get('solicitacaoId');
+    const queryId = this.route.snapshot.queryParamMap.get('solicitacaoId') ??
+      this.route.snapshot.queryParamMap.get('solicitacao');
     if (queryId) {
       this.selectedId.set(queryId);
       this.loadTrailFor(queryId);

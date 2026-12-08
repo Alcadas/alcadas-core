@@ -8,7 +8,7 @@ import { RecuperacaoSenhaService } from '../../services/recuperacao-senha.servic
   standalone: true,
   imports: [ReactiveFormsModule, RouterLink],
   templateUrl: './recuperar-senha.html',
-  styleUrls: ['./recuperar-senha.css'],
+  styleUrl: './recuperar-senha.css',
 })
 export class RecuperarSenha {
   private readonly fb = inject(FormBuilder);

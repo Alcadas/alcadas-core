@@ -196,6 +196,16 @@ describe('ApprovalsComponent', () => {
     }
   });
 
+  it('não solicita ajuste com motivo composto só de espaços', () => {
+    const request = requestsService.requests().find((item) => item.status === 'PENDENTE')!;
+    const adjust = jest.spyOn(requestsService, 'requestAdjustment');
+    component.openAdjustmentModal(request);
+    component.adjustmentReason.set('           ');
+    component.confirmAdjustment();
+    expect(adjust).not.toHaveBeenCalled();
+    expect(component.adjustingRequest()?.id).toBe(request.id);
+  });
+
   it('should open and confirm adjustment request modal', () => {
     const pendingReq = requestsService.requests().find((r) => r.status === 'PENDENTE');
     if (pendingReq) {

@@ -78,6 +78,9 @@
     </div>
 
     <div class="toolbar-actions-group" style="display: flex; gap: 0.65rem; align-items: center">
+      <button type="button" class="btn-header-outline" (click)="showFlowTable.set(!showFlowTable())">
+        {{ showFlowTable() ? 'Ver cartões' : 'Ver tabela' }}
+      </button>
       @if (canManageFlows()) {
         <button type="button" class="btn-header-outline" (click)="goToRulesCatalog()">
           <span class="material-symbols-rounded">rule</span>
@@ -126,7 +129,23 @@
 
   <!-- 4. Lista de Alçadas Cadastradas -->
   <section class="rules-list-section">
-    @if (isLoading()) {
+    @if (showFlowTable()) {
+      <app-table
+        [columns]="columns"
+        [rows]="limitsService.filteredRules()"
+        [trackBy]="ruleId"
+        [state]="isLoading() ? 'loading' : 'ready'"
+        emptyMessage="Nenhuma regra de alçada encontrada"
+        (rowClick)="navigateToEditor($event.id)"
+      >
+        <ng-template appTableCell="status" let-rule>
+          <app-status-badge [label]="rule.statusLabel" [variant]="rule.status === 'ACTIVE' ? 'success' : 'neutral'" />
+        </ng-template>
+        <ng-template appTableCell="actions" let-rule>
+          <button type="button" class="btn-open-flow" (click)="navigateToEditor(rule.id)">Editar Fluxo</button>
+        </ng-template>
+      </app-table>
+    } @else if (isLoading()) {
       @for (item of [1, 2, 3]; track item) {
         <article class="limit-card skeleton-limit-card">
           <div class="skeleton-header-row">
