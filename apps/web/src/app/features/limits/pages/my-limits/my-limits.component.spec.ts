@@ -9,7 +9,7 @@ describe('MyLimitsComponent', () => {
   let limitsService: LimitsService;
 
   it('CA-49.3 e CA-49.4: Tentar novamente solicita nova carga após uma falha', async () => {
-    const recarregar = jest.spyOn(limitsService, 'loadFromBackend').mockImplementation(() => {});
+    const recarregar = jest.spyOn(limitsService, 'loadFromBackend').mockImplementation(() => undefined);
     try {
       limitsService.loadError.set('Falha simulada de carregamento.');
       await fixture.whenStable();

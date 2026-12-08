@@ -67,9 +67,9 @@ describe('TutorialsComponent', () => {
   });
 
   it('deve filtrar faqs conforme termo de busca', () => {
-    component.searchQuery.set('criptográfica');
+    component.searchQuery.set('auditoria protegida');
     const filtered = component.filteredFaqs();
     expect(filtered.length).toBeGreaterThan(0);
-    expect(filtered[0].question.toLowerCase()).toContain('criptográfica');
+    expect(filtered[0].question.toLowerCase()).toContain('auditoria protegida');
   });
 });

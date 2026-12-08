@@ -1,7 +1,7 @@
-import { dirname } from 'node:path';
+import { dirname, resolve } from 'node:path';
 
 describe('CA-16 — exclusão de worktrees no preset Jest', () => {
-  const presetPath = require.resolve('../../../jest.preset.js');
+  const presetPath = resolve(__dirname, '../../../jest.preset.js');
   const workspace = dirname(presetPath).replace(/\\/g, '/');
   const preset = require(presetPath);
 

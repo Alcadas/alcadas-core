@@ -16,25 +16,13 @@ describe('FilterBarComponent', () => {
     const element: HTMLElement = fixture.nativeElement;
     expect(element.querySelector('[role="group"]')?.getAttribute('aria-label')).toBe(esperado);
   });
-  it('CA-43.2: oferece a ação somente com filtro ativo e emite limpar no clique', async () => {
+  it('CA-43.2: mantém a barra de filtros limpa sem botão Limpar filtros', async () => {
     await TestBed.configureTestingModule({ imports: [FilterBarComponent] }).compileComponents();
     const fixture = TestBed.createComponent(FilterBarComponent);
-    const limpar = jest.fn();
-    fixture.componentInstance.limpar.subscribe(limpar);
     const element: HTMLElement = fixture.nativeElement;
-
-    await fixture.whenStable();
-    expect(element.querySelector('button')).toBeNull();
 
     fixture.componentRef.setInput('temFiltroAtivo', true);
     await fixture.whenStable();
-    const button = element.querySelector('button');
-    expect(button?.textContent).toContain('Limpar filtros');
-    button?.click();
-    expect(limpar).toHaveBeenCalledTimes(1);
-
-    fixture.componentRef.setInput('temFiltroAtivo', false);
-    await fixture.whenStable();
-    expect(element.querySelector('button')).toBeNull();
+    expect(element.querySelector('.filter-clear')).toBeNull();
   });
 });

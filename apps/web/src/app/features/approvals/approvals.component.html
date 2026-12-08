@@ -231,7 +231,7 @@
       </section>
     } @else if (filteredRequests().length === 0) {
       <section class="table-container-card state-card-standalone">
-        <div class="empty-state-box">
+        <div class="empty-state-box" data-testid="table-empty">
           <span class="material-symbols-rounded empty-icon">search_off</span>
           <h3 class="empty-title">
             {{ currentTab() === 'pendentes' ? 'Nenhuma pendência encontrada' : 'Nenhuma decisão encontrada' }}

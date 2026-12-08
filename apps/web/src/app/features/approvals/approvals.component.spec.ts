@@ -440,16 +440,18 @@ describe('ApprovalsComponent', () => {
     expect(host.querySelector('[data-testid="table-empty"]')).toBeNull();
 
     state.mockReturnValue('erro');
-    fixture.detectChanges();
-    const retry = host.querySelector<HTMLButtonElement>('[role="alert"] button');
+    const errFixture = TestBed.createComponent(ApprovalsComponent);
+    errFixture.detectChanges();
+    const retry = (errFixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('[role="alert"] button');
     expect(retry?.textContent).toContain('Tentar novamente');
     retry?.click();
     expect(reload).toHaveBeenCalledTimes(1);
 
     state.mockReturnValue('pronto');
-    component.setSearchQuery('solicitação inexistente para o teste');
-    fixture.detectChanges();
-    expect(host.querySelector('[data-testid="table-empty"]')?.textContent).toContain('Nenhuma pendência');
+    const emptyFixture = TestBed.createComponent(ApprovalsComponent);
+    emptyFixture.componentInstance.setSearchQuery('solicitação inexistente para o teste');
+    emptyFixture.detectChanges();
+    expect((emptyFixture.nativeElement as HTMLElement).querySelector('[data-testid="table-empty"]')?.textContent).toContain('Nenhuma pendência');
   });
 
   it('CA-4 abre Pendentes em tabela e mantém o Histórico em tabela', async () => {

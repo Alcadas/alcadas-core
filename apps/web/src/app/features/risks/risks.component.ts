@@ -147,12 +147,12 @@ export type RiskFilterType = 'TODOS' | 'FRACIONAMENTO' | 'DUPLICIDADE';
                 <app-status-badge [status]="item.status" />
               </ng-template>
               <ng-template appTableCell="actions" let-item>
-                <div style="display: inline-flex; gap: 0.35rem; justify-content: center" (click)="$event.stopPropagation()">
+                <div style="display: inline-flex; gap: 0.35rem; justify-content: center">
                   <button
                     type="button"
                     class="btn-header-outline"
                     data-testid="btn-risk-trilha"
-                    (click)="abrirTrilha(item)"
+                    (click)="$event.stopPropagation(); abrirTrilha(item)"
                   >
                     Trilha
                   </button>
@@ -160,7 +160,7 @@ export type RiskFilterType = 'TODOS' | 'FRACIONAMENTO' | 'DUPLICIDADE';
                     type="button"
                     class="btn-header-primary"
                     data-testid="btn-risk-solicitacao"
-                    (click)="abrirSolicitacoes(item)"
+                    (click)="$event.stopPropagation(); abrirSolicitacoes(item)"
                   >
                     Inspecionar
                   </button>

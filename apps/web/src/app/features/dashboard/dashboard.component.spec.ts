@@ -14,14 +14,18 @@ describe('DashboardComponent', () => {
     const request = requests.requests()[0];
     const dados = jest.spyOn(requests, 'requests')
       .mockReturnValue([{ ...request, status: 'PENDENTE', valor: 1234.5 }]);
+    const settings = TestBed.inject(SettingsService);
+    const acessoAprovacoes = jest.spyOn(settings, 'canCurrentUserAccessUrl').mockReturnValue(true);
     try {
       const budgetFixture = TestBed.createComponent(DashboardComponent);
+      budgetFixture.detectChanges();
       await budgetFixture.whenStable();
 
       const element: HTMLElement = budgetFixture.nativeElement;
       expect(element.querySelector('.dashboard-kpis-grid .kpi-value')?.textContent
         ?.replace(/\s+/g, ' ').trim()).toBe('R$ 1.235');
     } finally {
+      acessoAprovacoes.mockRestore();
       dados.mockRestore();
     }
   });

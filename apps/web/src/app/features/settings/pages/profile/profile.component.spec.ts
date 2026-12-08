@@ -9,7 +9,7 @@ describe('ProfileComponent', () => {
   let settingsService: SettingsService;
 
   it('CA-49.3 e CA-49.4: Tentar novamente solicita nova carga após uma falha', async () => {
-    const recarregar = jest.spyOn(settingsService, 'carregarOuSincronizarTenantsComBackend').mockImplementation(() => {});
+    const recarregar = jest.spyOn(settingsService, 'carregarOuSincronizarTenantsComBackend').mockImplementation(() => undefined);
     try {
       settingsService.erroCarregarTenants.set('Falha simulada de carregamento.');
       await fixture.whenStable();

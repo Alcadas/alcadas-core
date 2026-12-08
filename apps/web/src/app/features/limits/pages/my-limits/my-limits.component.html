@@ -206,8 +206,8 @@
           <app-status-badge [label]="rule.statusLabel" [variant]="rule.status === 'ACTIVE' ? 'success' : 'neutral'" />
         </ng-template>
         <ng-template appTableCell="actions" let-rule>
-          <div style="display: inline-flex; gap: 0.4rem; align-items: center; justify-content: center" (click)="$event.stopPropagation()">
-            <button type="button" class="btn-open-flow" (click)="navigateToEditor(rule.id)">
+          <div style="display: inline-flex; gap: 0.4rem; align-items: center; justify-content: center">
+            <button type="button" class="btn-open-flow" (click)="$event.stopPropagation(); navigateToEditor(rule.id)">
               <span class="material-symbols-rounded" aria-hidden="true">account_tree</span>
               <span>Editar Fluxo</span>
             </button>
@@ -216,7 +216,7 @@
                 type="button"
                 class="btn-dots"
                 title="Duplicar Fluxo"
-                (click)="duplicateRule(rule.id, $event)"
+                (click)="$event.stopPropagation(); duplicateRule(rule.id, $event)"
               >
                 <span class="material-symbols-rounded">content_copy</span>
               </button>
@@ -224,7 +224,7 @@
                 type="button"
                 class="btn-dots"
                 title="Excluir Fluxo"
-                (click)="deleteRule(rule.id, $event)"
+                (click)="$event.stopPropagation(); deleteRule(rule.id, $event)"
               >
                 <span class="material-symbols-rounded">delete</span>
               </button>

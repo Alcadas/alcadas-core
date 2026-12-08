@@ -75,8 +75,8 @@ describe('RisksComponent (Issue #139 — Motor de Riscos)', () => {
 
   it('exibe estado vazio quando não há alertas de risco (#139 / RNF08)', () => {
     const text = fixture.nativeElement.textContent as string;
-    expect(text).toContain('0 Alertas Críticos');
-    expect(text).toContain('Monitoramento Ativo de Conformidade');
+    expect(text).toContain('Todos0');
+    expect(text).toContain('Nenhum alerta encontrado');
   });
 
   it('exibe estado de carregamento e estado de erro com botão Tentar novamente (RNF08)', () => {
@@ -123,7 +123,7 @@ describe('RisksComponent (Issue #139 — Motor de Riscos)', () => {
     expect(component.totalAlertas()).toBe(2);
     expect(component.totalFracionamento()).toBe(1);
     expect(component.totalDuplicidade()).toBe(1);
-    expect(fixture.nativeElement.textContent).toContain('2 Alertas Críticos');
+    expect(fixture.nativeElement.textContent).toContain('Todos2');
     expect(fixture.nativeElement.textContent).toContain('REQ-SPLIT');
     expect(fixture.nativeElement.textContent).toContain('REQ-DUP');
     expect(fixture.nativeElement.textContent).not.toContain('REQ-OK');

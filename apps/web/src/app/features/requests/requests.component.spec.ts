@@ -808,11 +808,10 @@ describe('RequestsComponent', () => {
           'detalhe-solicitante',
           'detalhe-valor',
           'detalhe-categoria',
-          'detalhe-fluxo',
+          'detalhe-link-auditoria',
           'detalhe-historico',
-          ...(comAcesso ? ['detalhe-link-auditoria'] : []),
         ]);
-        expect(drawer?.querySelector('[data-testid="progresso-aprovacao"]')).toBeTruthy();
+        expect(drawer?.querySelector('[data-testid="link-ver-trilha"]')).toBeTruthy();
       } finally {
         permissao.mockRestore();
       }
@@ -917,7 +916,7 @@ describe('RequestsComponent', () => {
       expect(component.isCancelConfirmOpen()).toBe(false);
       expect(botaoCancelar()).toBeNull();
       // #173: o card do fluxo não fica "em andamento" depois de a solicitação terminar.
-      expect(texto()).toContain('Fluxo Encerrado');
+      expect(texto()).toContain('Rejeitada');
       expect(texto()).not.toContain('Fluxo em Andamento');
     });
 

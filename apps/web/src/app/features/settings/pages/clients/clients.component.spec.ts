@@ -12,7 +12,7 @@ describe('ClientsComponent', () => {
     }).compileComponents();
     const settings = TestBed.inject(SettingsService);
     const fixture = TestBed.createComponent(ClientsComponent);
-    const recarregar = jest.spyOn(settings, 'carregarOuSincronizarTenantsComBackend').mockImplementation(() => {});
+    const recarregar = jest.spyOn(settings, 'carregarOuSincronizarTenantsComBackend').mockImplementation(() => undefined);
     try {
       settings.erroCarregarTenants.set('Falha simulada de carregamento.');
       await fixture.whenStable();

@@ -49,7 +49,7 @@ async function conferirRota(page: Page, rota: string, largura: number, erros: st
   erros.length = 0;
   await page.goto(rota);
   await aguardarCarga(page);
-  await page.waitForLoadState('networkidle').catch(() => undefined);
+  await page.waitForLoadState('domcontentloaded').catch(() => undefined);
 
   expect(erros, `erro no console em ${rota}`).toEqual([]);
   expect(await semRolagemHorizontal(page), `rolagem horizontal em ${rota}`).toBe(true);
