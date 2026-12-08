@@ -44,7 +44,8 @@ for (const rota of ROTAS) {
     const barra = page.getByTestId('filter-bar').first();
     await expect(barra).toBeVisible();
     await expect(barra).toHaveAttribute('role', 'group');
-    await expect(page.getByTestId('filter-bar-limpar')).toHaveCount(0);
+    const limpar = barra.getByRole('button', { name: 'Limpar filtros' });
+    await expect(limpar).toHaveCount(0);
 
     const itens = page.locator(ITENS);
     const n0 = await itens.count();
@@ -53,7 +54,6 @@ for (const rota of ROTAS) {
     await aplicarFiltro(page);
     await expect.poll(() => itens.count()).toBeLessThan(n0);
 
-    const limpar = page.getByTestId('filter-bar-limpar');
     await expect(limpar).toBeVisible();
     await limpar.click();
 

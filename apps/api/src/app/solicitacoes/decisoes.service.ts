@@ -718,6 +718,7 @@ export class DecisoesService {
       validar: async (solicitacao) => {
         await this.assertSegregationOfDuties(user, solicitacao);
         await this.assertApproverWithinCeiling(user, solicitacao);
+        this.assertCurrentStageApprover(user, solicitacao);
         await this.assertApproverDepartment(user, solicitacao);
       },
       alteracoes: () => ({

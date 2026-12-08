@@ -109,6 +109,10 @@ export class JwtAuthGuard implements CanActivate {
         role,
         level,
         maxApprovalLimit,
+        costCenterId: this.firstStringClaim(
+          decoded, 'costCenterId', 'centroCustoId', 'departmentCostCenter',
+        ),
+        departmentId: this.firstStringClaim(decoded, 'departmentId', 'departamentoId'),
       };
     } catch (err) {
       if (err instanceof UnauthorizedException) {
@@ -116,6 +120,14 @@ export class JwtAuthGuard implements CanActivate {
       }
       throw new UnauthorizedException('Token de autenticação inválido ou assinatura não verificada.');
     }
+  }
+
+  private firstStringClaim(claims: Record<string, unknown>, ...keys: string[]): string | undefined {
+    for (const key of keys) {
+      const value = claims[key];
+      if (typeof value === 'string' && value.trim()) return value.trim();
+    }
+    return undefined;
   }
 
   private parseTokenDeTeste(

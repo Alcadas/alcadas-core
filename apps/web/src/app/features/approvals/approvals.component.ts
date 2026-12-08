@@ -174,7 +174,7 @@ export class ApprovalsComponent implements OnInit, OnDestroy {
   readonly selectedRequest = signal<RequestItem | null>(null);
   readonly executionSteps = computed(() => {
     const request = this.selectedRequest();
-    return request ? etapasDaSolicitacao(request) : [];
+    return request ? etapasDaSolicitacao(request, this.detailTrailBlocks()) : [];
   });
   readonly canAccessAudit = computed(() => this.settingsService.canCurrentUserAccessUrl('/auditoria'));
   readonly isDetailDrawerOpen = signal<boolean>(false);

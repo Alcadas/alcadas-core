@@ -1013,7 +1013,7 @@ export class LimitsComponent {
   stageExplanation(stage: ActionsPipelineStage): string {
     switch (stage.status) {
       case 'approved':
-        return 'Esta etapa já foi deliberada e aprovada na esteira, registrando assinatura e elo imutável na trilha SHA-256.';
+        return 'Esta etapa foi aprovada com assinatura e registro na trilha de auditoria protegida.';
       case 'rejected':
         return 'A solicitação foi reprovada ou bloqueada por regra de governança nesta etapa.';
       case 'adjustment':

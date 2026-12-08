@@ -5,7 +5,8 @@ import { etapasDaTrilha } from './requests.mapper';
 import type { ApprovalStep, ApprovalStepStatus, RequestItem, WorkflowDestination } from './requests.models';
 
 const estados: Record<ApprovalStepStatus, EstadoEtapa> = {
-  CONCLUIDA: 'sucesso', EM_ANALISE: 'em_execucao', PENDENTE: 'pendente', REJEITADA: 'falha', AJUSTE: 'falha',
+  CONCLUIDA: 'sucesso', EM_ANALISE: 'em_execucao', PENDENTE: 'pendente',
+  REJEITADA: 'falha', AJUSTE: 'ajuste',
 };
 
 function etapaDePasso(passo: ApprovalStep, prefixo: string): EtapaExecucao {
@@ -40,7 +41,10 @@ export function riscoDeSolicitacao(request: RequestItem): RiscoEtapa | null {
   return { tipo, mensagem, detalhe, severidade: request.splitSuspected ? 'danger' : 'warning' };
 }
 
-export function etapasDaSolicitacao(request: RequestItem): EtapaExecucao[] {
+export function etapasDaSolicitacao(
+  request: RequestItem,
+  elos: readonly EloAuditoriaDto[] = [],
+): EtapaExecucao[] {
   const risco = riscoDeSolicitacao(request);
   const etapas = etapasDeFluxo(request.fluxoDestinado);
   const indicada = request.fluxoDestinado.etapaAtualNumero ?? request.etapaAtual;
@@ -48,9 +52,38 @@ export function etapasDaSolicitacao(request: RequestItem): EtapaExecucao[] {
   const atual = etapaIndicada?.estado === 'sucesso'
     ? etapas.find((etapa) => etapa.ordem > etapaIndicada.ordem && etapa.estado !== 'sucesso')?.ordem ?? indicada
     : indicada;
-  return etapas.map((etapa) => (
-    risco && etapa.ordem === atual ? { ...etapa, risco } : etapa
-  ));
+  const estadoDaDecisao = request.status === 'EM_AJUSTE' ? 'ajuste'
+    : request.status === 'REJEITADA' ? 'falha' : null;
+  // Os elos de ajuste e rejeição não gravam o número da etapa. O fluxo identifica
+  // onde a decisão atual ocorreu, inclusive quando N2 é a primeira aprovação.
+  const etapaDaDecisao = etapas.find((etapa) => etapa.estado === estadoDaDecisao && etapa.ordem === atual)
+    ?? etapas.find((etapa) => etapa.estado === estadoDaDecisao);
+  const eloDaDecisao = etapaDaDecisao && eloDaDecisaoAtual(request.status, elos);
+  const logDaDecisao = eloDaDecisao ? logsDeTrilha([eloDaDecisao])[0] : undefined;
+
+  return etapas.map((etapa) => {
+    const comDecisao = etapa === etapaDaDecisao && logDaDecisao ? { ...etapa, logs: [logDaDecisao] } : etapa;
+    return risco && etapa.ordem === atual ? { ...comDecisao, risco } : comDecisao;
+  });
+}
+
+function eloDaDecisaoAtual(
+  status: RequestItem['status'],
+  elos: readonly EloAuditoriaDto[],
+): EloAuditoriaDto | undefined {
+  const rejeitada = status === 'REJEITADA';
+  const ultimaTransicao = [...elos].sort((a, b) => b.sequencia - a.sequencia).find(({ tipoEvento }) =>
+    tipoEvento === 'PEDIDO_AJUSTE' || tipoEvento === 'REJEICAO'
+    || tipoEvento === 'REENVIO_SOLICITACAO'
+    || (rejeitada && tipoEvento.startsWith('BLOQUEIO_')),
+  );
+  if (!ultimaTransicao) return undefined;
+
+  const { tipoEvento } = ultimaTransicao;
+  const correspondeAoStatus = rejeitada
+    ? tipoEvento === 'REJEICAO' || tipoEvento.startsWith('BLOQUEIO_')
+    : tipoEvento === 'PEDIDO_AJUSTE';
+  return correspondeAoStatus ? ultimaTransicao : undefined;
 }
 
 export function logsDeTrilha(elos: readonly EloAuditoriaDto[]): LogEtapa[] {

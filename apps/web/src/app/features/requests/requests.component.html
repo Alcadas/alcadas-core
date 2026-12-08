@@ -775,6 +775,13 @@
           </div>
         </a>
 
+        <app-progresso-aprovacao
+          [fluxo]="req.fluxoDestinado"
+          [fluxoId]="req.fluxoId"
+          [status]="req.status"
+          [desde]="req.dataAtualizacao"
+        />
+
         <!-- Trilha de Aprovação das Etapas do Fluxo -->
         <div class="workflow-timeline-section" data-testid="detalhe-historico">
           <div class="timeline-header">
@@ -783,8 +790,13 @@
               <div>
                 <h3 class="timeline-heading">Histórico do pedido</h3>
                 <p class="timeline-subheading">
-                  {{ trailSteps().length }} {{ trailSteps().length === 1 ? 'registro' : 'registros' }}, gravados sem
-                  possibilidade de alteração
+                  @if (trailState() === 'pronto') {
+                    {{ trailRawBlocks().length }} {{ trailRawBlocks().length === 1 ? 'registro' : 'registros' }} no histórico
+                  } @else if (trailState() === 'carregando') {
+                    Carregando histórico…
+                  } @else {
+                    Não foi possível carregar o histórico.
+                  }
                 </p>
               </div>
             </div>

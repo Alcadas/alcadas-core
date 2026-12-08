@@ -57,10 +57,11 @@
     (mouseleave)="onCanvasMouseUp()"
     (wheel)="onWheelZoom($event)"
   >
+    <!-- Pan e zoom mudam com os gestos no canvas. -->
     <ol
       class="gh-pipeline-track"
-      aria-label="Etapas do fluxo de aprovação"
       [style.transform]="'translate(' + panX() + 'px, ' + panY() + 'px) scale(' + zoom() + ')'"
+      aria-label="Etapas do fluxo de aprovação"
     >
       @for (stage of stages(); track stage.id; let isLast = $last) {
         <li
@@ -69,9 +70,8 @@
           [class]="'is-' + stage.status"
           [class.is-stage-selected]="selectedStageId() === stage.id"
         >
-          <button
-            type="button"
-            class="gh-stage-card"
+          <!-- As cores da etapa dependem do tipo e do estado em tempo de execução. -->
+          <button type="button" class="gh-stage-card"
             [style.background]="'color-mix(in srgb, ' + stageAccentColor(stage) + ' 7%, #ffffff)'"
             [style.border-color]="'color-mix(in srgb, ' + stageAccentColor(stage) + ' 30%, #e2e8f0)'"
             [attr.aria-pressed]="selectedStageId() === stage.id"

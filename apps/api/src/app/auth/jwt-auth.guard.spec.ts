@@ -68,10 +68,14 @@ describe('JwtAuthGuard (Hardening de Segurança e Assinatura Criptográfica - Is
         role: 'APROVADOR_N2',
         level: 'N2',
         limiteAlcada: 5000,
+        costCenterId: 'cc-operacoes',
+        departmentId: 'departamento-operacoes',
       });
 
       const { context, req } = mockContext({
         authorization: 'Bearer token-real-assinado-pelo-firebase',
+        'x-cost-center-id': 'cc-ignorado',
+        'x-department-id': 'departamento-ignorado',
       });
 
       const result = await guard.canActivate(context);
@@ -85,6 +89,8 @@ describe('JwtAuthGuard (Hardening de Segurança e Assinatura Criptográfica - Is
         role: 'APROVADOR_N2',
         level: 'N2',
         maxApprovalLimit: 5000,
+        costCenterId: 'cc-operacoes',
+        departmentId: 'departamento-operacoes',
       });
     });
 
@@ -100,6 +106,8 @@ describe('JwtAuthGuard (Hardening de Segurança e Assinatura Criptográfica - Is
         'x-user-role': 'DIRETOR_CFO', // Tentativa de injeção de privilégio
         'x-approval-limit': '99999999',
         'x-tenant-id': 'tenant-adulterado',
+        'x-cost-center-id': 'cc-ignorado',
+        'x-department-id': 'departamento-ignorado',
       });
 
       const result = await guard.canActivate(context);
@@ -110,6 +118,8 @@ describe('JwtAuthGuard (Hardening de Segurança e Assinatura Criptográfica - Is
         tenantId: 'startop',
         role: 'SOLICITANTE',
         maxApprovalLimit: undefined,
+        costCenterId: undefined,
+        departmentId: undefined,
       });
     });
 

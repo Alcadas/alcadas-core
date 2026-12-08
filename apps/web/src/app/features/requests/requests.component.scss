@@ -160,18 +160,6 @@ $bg-page: var(--color-surface-muted);
   display: block;
 }
 
-.value-highlight {
-  font-size: 0.825rem;
-  color: $text;
-}
-
-.workflow-name {
-  font-size: 0.7rem;
-  font-weight: 600;
-  color: #334155;
-  display: block;
-}
-
 .date-text {
   font-size: 0.7rem;
   color: $muted;
@@ -545,7 +533,7 @@ $bg-page: var(--color-surface-muted);
   transition: border-color 0.15s ease, box-shadow 0.15s ease;
 
   &:hover {
-    border-color: #644ef3;
+    border-color: $primary;
     box-shadow: 0 4px 14px rgba(100, 78, 243, 0.14);
   }
 
@@ -601,7 +589,7 @@ $bg-page: var(--color-surface-muted);
 
     .material-symbols-rounded {
       font-size: 18px;
-      color: #644ef3;
+      color: $primary;
     }
   }
 }
@@ -1339,7 +1327,7 @@ $bg-page: var(--color-surface-muted);
 
   .shortcut-kbd {
     font-family: inherit;
-    font-size: 0.65rem;
+    font-size: var(--text-2xs);
     font-weight: 700;
     padding: 0.1rem 0.4rem;
     border-radius: 5px;
@@ -2301,10 +2289,7 @@ $bg-page: var(--color-surface-muted);
   }
 }
 
-/* ========================================================================= */
-/* CELULAR (até 640 px): modal de criação em tela cheia, sem corte à direita  */
-/* (#178 · CA-26.2)                                                           */
-/* ========================================================================= */
+/* Modal de criação em tela cheia no celular (#178, CA-26.2). */
 @media (max-width: 640px) {
   .modal-overlay:has(.modal-card-create) {
     padding: 0;
@@ -2363,20 +2348,4 @@ $bg-page: var(--color-surface-muted);
       }
     }
   }
-}
-
-.table-select-all {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-  margin-block: var(--space-3);
-}
-
-.drawer-workflow-actions {
-  margin-top: var(--space-3);
-}
-
-.drawer-audit-link {
-  align-self: flex-start;
-  text-decoration: none;
 }

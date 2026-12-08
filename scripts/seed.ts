@@ -449,17 +449,18 @@ async function seedFirestore(): Promise<void> {
 
   await db.collection('tenants').doc('startop').collection('requests').doc(solStartopId).set(solStartopPayload);
 
+  const payloadEloStartop = {
+    centroCustoId: solStartopPayload.centroCustoId,
+    valor: solStartopPayload.valor,
+    categoria: solStartopPayload.categoria,
+    justificativa: solStartopPayload.justificativa,
+  };
   const hashStartop = calcularHashElo({
     hashAnterior: GENESIS_HASH,
     timestampUtc: now,
     authorId: 'startop-solicitante-01',
     tipoEvento: 'CRIACAO_SOLICITACAO',
-    payload: {
-      centroCustoId: 'cc-startop-01',
-      valor: 3200,
-      categoria: 'EQUIPAMENTOS',
-      justificativa: 'Aquisição de notebooks de alto desempenho para o time de engenharia',
-    },
+    payload: payloadEloStartop,
   });
 
   await db.collection('tenants').doc('startop').collection('requests').doc(solStartopId).collection('audit_blocks').doc('1').set({
@@ -471,11 +472,7 @@ async function seedFirestore(): Promise<void> {
     timestampUtc: now,
     hashAnterior: GENESIS_HASH,
     hashAtual: hashStartop,
-    payload: {
-      centroCustoId: 'cc-startop-01',
-      valor: 3200,
-      categoria: 'EQUIPAMENTOS',
-    },
+    payload: payloadEloStartop,
   });
 
   console.log('  ✓ Organizações, centros de custo, alçadas e solicitações semeados no Firestore!');

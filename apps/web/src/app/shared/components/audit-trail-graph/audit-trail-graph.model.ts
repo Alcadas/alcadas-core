@@ -1,4 +1,5 @@
 import { EloAuditoriaDto } from '@alcadas-core/models';
+import { formatarDataHora } from '../../formatar-data-hora';
 
 export type TrailLane = 0 | 1 | 2;
 export type TrailBranchKind = 'main' | 'adjust' | 'risk';
@@ -234,10 +235,7 @@ export function construirGrafoTrilha(
     );
     const authorLabel = elo.authorId?.trim() || roleLabel;
     const meta = resumoMeta(elo);
-    const dataObj = new Date(elo.timestampUtc);
-    const formattedDate = Number.isNaN(dataObj.getTime())
-      ? elo.timestampUtc
-      : dataCurta.format(dataObj);
+    const formattedDate = formatarDataHora(elo.timestampUtc) ?? elo.timestampUtc;
 
     return {
       sequencia: elo.sequencia,

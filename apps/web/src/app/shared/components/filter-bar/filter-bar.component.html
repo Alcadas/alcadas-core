@@ -1,3 +1,8 @@
 <div class="filter-bar" role="group" [attr.aria-label]="rotulo()" data-testid="filter-bar">
   <div class="filter-controls"><ng-content /></div>
+  @if (temFiltroAtivo()) {
+    <button type="button" class="filter-clear" [attr.data-testid]="limparTestId()" (click)="limpar.emit()">
+      Limpar filtros
+    </button>
+  }
 </div>

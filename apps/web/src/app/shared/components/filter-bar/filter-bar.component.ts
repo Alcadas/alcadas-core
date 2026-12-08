@@ -9,6 +9,6 @@ import { Component, input, output } from '@angular/core';
 export class FilterBarComponent {
   readonly rotulo = input('Pesquisa e filtros');
   readonly temFiltroAtivo = input(false);
-  readonly limparTestId = input<string>();
+  readonly limparTestId = input('filter-bar-limpar');
   readonly limpar = output<void>();
 }

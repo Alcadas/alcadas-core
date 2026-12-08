@@ -226,7 +226,7 @@ export interface VerificacaoUiResultado {
                 [highlightedSeqs]="highlightedAuditSeqs()"
                 [stageLabelBySeq]="stageLabelBySeq()"
                 (seqSelect)="onTrailSeqSelect($event)"
-                title="Histórico Criptográfico (SHA-256)"
+                title="Trilha de auditoria protegida"
                 mode="full"
                 [showHeader]="true"
               />

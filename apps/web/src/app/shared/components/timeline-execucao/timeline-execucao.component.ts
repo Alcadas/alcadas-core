@@ -1,7 +1,8 @@
 import { Component, computed, input, output, signal } from '@angular/core';
+import { formatarDataHora } from '../../formatar-data-hora';
 import { AlertaRiscoComponent, RiscoEtapa } from '../alerta-risco/alerta-risco.component';
 
-export type EstadoEtapa = 'pendente' | 'em_execucao' | 'sucesso' | 'falha';
+export type EstadoEtapa = 'pendente' | 'em_execucao' | 'sucesso' | 'falha' | 'ajuste';
 export interface LogEtapa {
   timestampUtc: string;
   mensagem: string;
@@ -42,9 +43,17 @@ export interface EtapaExecucao {
               @if (etapa.risco) { <app-alerta-risco [risco]="etapa.risco" [etapaNome]="etapa.nome" /> }
               @if (expandida(etapa)) {
                 <div class="logs" data-testid="timeline-step-logs">
+                  @if (etapa.logs.length) {
+                    <strong>{{ etapa.logs.length }} {{ etapa.logs.length === 1 ? 'registro' : 'registros' }} nesta etapa</strong>
+                  }
                   @for (log of etapa.logs; track $index) {
-                    <div>{{ log.timestampUtc }} {{ log.autor }} {{ log.mensagem }}
-                      @if (log.hash) { <div>Hash {{ log.hash }}</div> }
+                    <div>
+                      @if (formatarDataHora(log.timestampUtc); as dataHora) {
+                        <time [attr.datetime]="log.timestampUtc">{{ dataHora }}</time>
+                      } @else if (log.timestampUtc) {
+                        <span>{{ log.timestampUtc }}</span>
+                      }
+                      {{ log.autor }} {{ log.mensagem }}
                     </div>
                   } @empty { Sem registros nesta etapa. }
                 </div>
@@ -64,16 +73,19 @@ export class TimelineExecucaoComponent {
   readonly etapaToggle = output<{ id: string; expandida: boolean }>();
 
   protected readonly ordenadas = computed(() => [...this.etapas()].sort((a, b) => a.ordem - b.ordem));
+  protected readonly formatarDataHora = formatarDataHora;
   private readonly expansoes = signal<Record<string, boolean>>({});
   protected readonly estados = {
     pendente: { icone: 'radio_button_unchecked', rotulo: 'Pendente' },
     em_execucao: { icone: 'progress_activity', rotulo: 'Em execução' },
     sucesso: { icone: 'check_circle', rotulo: 'Concluída' },
     falha: { icone: 'cancel', rotulo: 'Falhou' },
+    ajuste: { icone: 'edit_note', rotulo: 'Aguardando ajuste' },
   };
 
   protected expandida(etapa: EtapaExecucao): boolean {
-    return this.expansoes()[etapa.id] ?? (etapa.estado === 'falha' && this.expandirFalhas());
+    return this.expansoes()[etapa.id]
+      ?? (etapa.estado === 'ajuste' || (etapa.estado === 'falha' && this.expandirFalhas()));
   }
 
   protected toggle(etapa: EtapaExecucao): void {

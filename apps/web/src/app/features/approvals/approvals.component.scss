@@ -25,31 +25,6 @@ $bg-page: var(--color-surface-muted);
   gap: 0.65rem;
 }
 
-.btn-actions-dropdown {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
-  padding: 0.45rem 0.8rem;
-  border-radius: 6px;
-  border: 1px solid #cbd5e1;
-  background: #ffffff;
-  color: #334155;
-  font-size: 0.775rem;
-  font-weight: 600;
-  cursor: pointer;
-  transition: all 0.15s ease;
-
-  .dropdown-chevron {
-    font-size: 16px;
-    color: #64748b;
-  }
-
-  &:hover {
-    background: #f8fafc;
-    border-color: #94a3b8;
-  }
-}
-
 .btn-header-outline {
   display: inline-flex;
   align-items: center;
@@ -119,9 +94,7 @@ $bg-page: var(--color-surface-muted);
   }
 }
 
-/* ========================================================================= */
 /* CONTAINER DE CONTEÚDO (DIV DEBAIXO DO HEADER ONDE O DRAWER LATERAL FICA)  */
-/* ========================================================================= */
 .requests-body-container {
   position: relative;
   flex: 1;
@@ -149,9 +122,7 @@ $bg-page: var(--color-surface-muted);
   }
 }
 
-/* ========================================================================= */
 /* KPI CARDS (Padrão exato dos quick-cards de requests e dashboard)          */
-/* ========================================================================= */
 .quick-cards-grid {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
@@ -280,9 +251,7 @@ $bg-page: var(--color-surface-muted);
   }
 }
 
-/* ========================================================================= */
 /* TOOLBAR SECUNDÁRIA (Filtros por dropdown)                                 */
-/* ========================================================================= */
 .toolbar-section {
   display: flex;
   align-items: center;
@@ -361,9 +330,7 @@ $bg-page: var(--color-surface-muted);
   flex-wrap: wrap;
 }
 
-/* ========================================================================= */
 /* BARRA FLUTUANTE DE DELIBERAÇÃO EM LOTE                                    */
-/* ========================================================================= */
 .batch-action-banner {
   background: #0f172a;
   color: #ffffff;
@@ -435,9 +402,9 @@ $bg-page: var(--color-surface-muted);
   }
 }
 
-/* ========================================================================= */
 /* TABELA SAAS (Padrão idêntico ao de Requests)                              */
-/* ========================================================================= */
+.approval-request-title { color: var(--color-text); }
+
 .table-container-card {
   background: #ffffff;
   border: 1px solid $border;
@@ -546,9 +513,7 @@ $bg-page: var(--color-surface-muted);
   }
 }
 
-/* ========================================================================= */
 /* AÇÕES DE DELIBERAÇÃO NA LINHA (INPUT DE DROPDOWN CORPORATIVO)             */
-/* ========================================================================= */
 .approval-title-inline {
   display: inline-flex;
   align-items: center;
@@ -656,9 +621,7 @@ $bg-page: var(--color-surface-muted);
   }
 }
 
-/* ========================================================================= */
 /* EMPTY STATE BOX                                                           */
-/* ========================================================================= */
 .empty-state-box {
   padding: 3.5rem 1.5rem;
   display: flex;
@@ -694,9 +657,7 @@ $bg-page: var(--color-surface-muted);
   }
 }
 
-/* ========================================================================= */
 /* MODAIS DE CONFIRMAÇÃO (VALIDATE, ADJUST, REJECT)                           */
-/* ========================================================================= */
 .modal-overlay {
   position: fixed;
   inset: 0;
@@ -906,9 +867,7 @@ $bg-page: var(--color-surface-muted);
   }
 }
 
-/* ========================================================================= */
 /* RIGHT DRAWER: DETALHES DA SOLICITAÇÃO (Padrão exato de Requests)          */
-/* ========================================================================= */
 .detail-container {
   display: flex;
   flex-direction: column;
@@ -1181,9 +1140,7 @@ $bg-page: var(--color-surface-muted);
   }
 }
 
-/* ========================================================================= */
 /* TOAST NOTIFICATION                                                        */
-/* ========================================================================= */
 .toast-notification {
   position: fixed;
   bottom: 1.5rem;
@@ -1381,9 +1338,7 @@ $bg-page: var(--color-surface-muted);
   .crud-filters-drawer .custom-select { flex: 1; }
 }
 
-/* ========================================================================= */
 /* LISTA AGRUPADA POR ESTADO (ESTILO PRODUCT BACKLOG)                        */
-/* ========================================================================= */
 .empty-standalone {
   padding: 2rem;
 }

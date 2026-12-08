@@ -79,6 +79,31 @@ describe('RisksComponent (Issue #139 — Motor de Riscos)', () => {
     expect(text).toContain('Nenhum alerta encontrado');
   });
 
+  it('BUG-04 restaura Todos e recupera os alertas ao limpar uma busca sem resultados', async () => {
+    requestsSig.set([
+      criarItem({ id: 'sol-split', codigo: 'REQ-SPLIT', splitSuspected: true }),
+      criarItem({ id: 'sol-dup', codigo: 'REQ-DUP', suspiciousDuplicate: true }),
+    ]);
+    component.filtro.set('FRACIONAMENTO');
+    component.busca.set('REQ-INEXISTENTE');
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    const element: HTMLElement = fixture.nativeElement;
+    expect(element.textContent).toContain('Nenhum alerta encontrado');
+    const limpar = Array.from(element.querySelectorAll('button'))
+      .find((button) => button.textContent?.trim() === 'Limpar filtros');
+    expect(limpar).toBeDefined();
+    limpar?.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(component.filtro()).toBe('TODOS');
+    expect(element.querySelector<HTMLInputElement>('input[aria-label="Buscar alertas de risco"]')?.value).toBe('');
+    expect(element.textContent).toContain('REQ-SPLIT');
+    expect(element.textContent).toContain('REQ-DUP');
+  });
+
   it('exibe estado de carregamento e estado de erro com botão Tentar novamente (RNF08)', () => {
     loadStateSig.set('carregando');
     fixture.detectChanges();

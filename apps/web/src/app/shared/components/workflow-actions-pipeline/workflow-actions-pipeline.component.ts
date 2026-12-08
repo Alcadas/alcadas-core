@@ -319,7 +319,7 @@ function colorForNodeType(type?: string): string {
     case 'CONDITION_VALUE':
       return '#0284c7';
     case 'APPROVER':
-      return '#4f46e5';
+      return 'var(--color-primary-dark)';
     case 'RISK_CHECK':
       return '#d97706';
     case 'SLA_TIMER':

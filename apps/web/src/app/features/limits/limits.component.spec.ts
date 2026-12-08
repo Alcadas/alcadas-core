@@ -101,6 +101,36 @@ describe('LimitsComponent', () => {
     expect(el.querySelector('[data-testid="flow-simple-editor"]')).not.toBeNull();
   });
 
+  it('CA-46.6 exibe o elo e a explicação da aprovação com a terminologia de trilha protegida', async () => {
+    component.switchEditorMode('advanced');
+    const etapa = jest.spyOn(component, 'selectedPipelineStage').mockReturnValue({
+      id: 'decisao-teste',
+      title: 'Decisão',
+      subtitle: 'Conferência da solicitação',
+      roleLabel: 'Diretoria',
+      status: 'approved',
+      statusLabel: 'Aprovada',
+      sequencia: 2,
+      shortHash: 'abcd1234',
+      relatedSeqs: [2],
+      relatedElos: [{ sequencia: 2, shortHash: 'abcd1234' }],
+    });
+
+    try {
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      const element: HTMLElement = fixture.nativeElement;
+      const painel = element.querySelector('[aria-label="Detalhes da etapa do fluxo"]');
+      expect(painel?.textContent).toContain('Elo da trilha de auditoria protegida');
+      expect(painel?.querySelector('code')?.textContent).toContain('abcd1234');
+      expect(painel?.querySelector('.stage-explanation')?.textContent).toContain('registro na trilha de auditoria protegida');
+      expect(painel?.textContent).not.toMatch(/SHA-256/i);
+    } finally {
+      etapa.mockRestore();
+    }
+  });
+
   it('exibe Fluxo & Auditoria estático ao selecionar o modo Avançado e permite voltar ao simulador', async () => {
     const el: HTMLElement = fixture.nativeElement;
     component.switchEditorMode('advanced');

@@ -7,6 +7,7 @@ import {
   TipoEventoTrilha,
 } from '@alcadas-core/models';
 import { rotuloDoPapel } from '../../core/auth/roles';
+import { formatarDataHora } from '../../shared/formatar-data-hora';
 import {
   ApprovalStep,
   ApprovalStepStatus,
@@ -62,7 +63,6 @@ const ORDEM_DOS_NIVEIS = ['N1', 'N2', 'N3'];
 const TAMANHO_MAXIMO_DO_TITULO = 80;
 
 const moeda = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
-const dataHora = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
 
 export interface ContextoDoMapeamento {
   centrosDeCusto: readonly CostCenterOption[];
@@ -288,11 +288,6 @@ export function etapasDaTrilha(elos: readonly EloAuditoriaDto[]): ApprovalStep[]
 function resumir(texto: string): string {
   const limpo = texto.trim().replace(/\s+/g, ' ');
   return limpo.length > TAMANHO_MAXIMO_DO_TITULO ? `${limpo.slice(0, TAMANHO_MAXIMO_DO_TITULO - 1)}…` : limpo;
-}
-
-function formatarDataHora(iso: string): string | undefined {
-  const data = new Date(iso);
-  return Number.isNaN(data.getTime()) ? undefined : dataHora.format(data);
 }
 
 function textoDoPayload(payload: Record<string, unknown>, chave: string): string | undefined {

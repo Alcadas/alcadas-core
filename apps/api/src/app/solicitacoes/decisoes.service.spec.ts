@@ -264,6 +264,28 @@ describe('DecisoesService — decisões via máquina de estados', () => {
       });
     }
 
+    it.each(['rejeitarSolicitacao', 'solicitarAjuste'] as const)(
+      'N04 / SEC-01: %s respeita o aprovador da etapa corrente',
+      async (decidir) => {
+        const id = `sol-sec-01-${decidir}`;
+        await criarSolicitacaoComFluxo(id, 2500, 2);
+        await service.aprovarSolicitacao(coordenador, id, { versao: 1 });
+        const dto = { versao: 2, motivo: 'Detalhar o orçamento e a contratação' };
+        const trilhaAntes = await auditoria.getAuditTrail(TENANT_A, id);
+
+        await expect(service[decidir]({ ...coordenador, maxApprovalLimit: 5000 }, id, dto))
+          .rejects.toThrow('Apenas o aprovador da etapa corrente');
+        await expect(firestore.getTenantDocument(TENANT_A, 'requests', id))
+          .resolves.toMatchObject({ status: 'PENDENTE', versao: 2, etapaAtual: 2 });
+        await expect(auditoria.getAuditTrail(TENANT_A, id)).resolves.toEqual(trilhaAntes);
+
+        await expect(service[decidir](gerente, id, dto)).resolves.toMatchObject({
+          status: decidir === 'rejeitarSolicitacao' ? 'REJEITADA' : 'EM_AJUSTE',
+          versao: 3,
+        });
+      },
+    );
+
     it('bloqueia aprovador fora da etapa corrente (N2 não aprova etapa 1 que aguarda N1)', async () => {
       await criarSolicitacaoComFluxo('sol-fluxo-1', 2500, 2);
 

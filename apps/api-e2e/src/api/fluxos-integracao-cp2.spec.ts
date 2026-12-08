@@ -98,6 +98,20 @@ describe('Integração Ponta a Ponta: Fluxos ↔ Solicitações ↔ Aprovações
     expect(res.data.message).toContain('Apenas o aprovador da etapa corrente');
   });
 
+  it.each(['rejeitar', 'ajuste'])('N04 / SEC-01: %s exige o aprovador da etapa corrente', async (acao) => {
+    const res = await axios.post(
+      `/api/solicitacoes/${solicitacaoMultinivelId}/${acao}`,
+      { versao: 1, motivo: 'Conferir as condições da contratação' },
+      {
+        headers: { Authorization: `Bearer ${TOKEN_GERENTE_N2}` },
+        validateStatus: () => true,
+      },
+    );
+
+    expect(res.status).toBe(403);
+    expect(res.data.message).toContain('Apenas o aprovador da etapa corrente');
+  });
+
   it('3. Aprovações -> Fluxos (Avanço de Etapa): N1 aprova e a solicitação avança para a Etapa 2 (permanece PENDENTE)', async () => {
     const res = await axios.post(
       `/api/solicitacoes/${solicitacaoMultinivelId}/aprovar`,
@@ -226,12 +240,33 @@ describe('Integração Ponta a Ponta: Fluxos ↔ Solicitações ↔ Aprovações
     expect(aprovaRes.data.status).toBe('APROVADA');
   });
 
+  it('N04 / SEC-01: o aprovador da etapa corrente rejeita com justificativa', async () => {
+    const centroCustoId = await criarCentroDeCustoIsolado('CC Rejeição N04');
+    const criada = await axios.post('/api/solicitacoes', {
+      centroCustoId,
+      valor: 850,
+      categoria: 'MATERIAL_ESCRITORIO',
+      justificativa: 'Compra de suprimentos para o teste de rejeição autorizada',
+    }, { headers: { Authorization: `Bearer ${TOKEN_SOLICITANTE}` } });
+    expect(criada.status).toBe(201);
+    expect(criada.data.aprovadorEsperadoPapel).toBe('APROVADOR_N1');
+
+    const motivo = 'Compra fora do orçamento vigente';
+    const rejeitada = await axios.post(
+      `/api/solicitacoes/${criada.data.id}/rejeitar`,
+      { versao: criada.data.versao, motivo },
+      { headers: { Authorization: `Bearer ${TOKEN_COORDENADOR_N1}` } },
+    );
+    expect(rejeitada.status).toBe(200);
+    expect(rejeitada.data).toMatchObject({ status: 'REJEITADA', motivoDecisao: motivo });
+  });
+
   it('6. Bloqueio de Reenvio Acima do Limite (Issue #109 / US-11): R$ 10 mil -> ajuste -> R$ 20 mil (bloqueado 422 e registrado na trilha) -> R$ 9 mil (aceito 200)', async () => {
     const tokenAprovador10k = criarTokenTeste({
-      uid: 'usr-gerente-10k',
+      uid: 'usr-coord-10k',
       tenantId: 'startop',
-      role: 'APROVADOR_N2',
-      level: 'N2',
+      role: 'APROVADOR_N1',
+      level: 'N1',
       maxApprovalLimit: 10000,
     });
 

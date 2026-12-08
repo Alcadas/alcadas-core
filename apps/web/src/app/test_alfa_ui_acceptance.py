@@ -350,5 +350,24 @@ class CA45PesoETokensTests(AlfaCase):
                     self.assertNotRegex(feature(f"{name}.component{suffix}"), brand)
 
 
+class CA51HistoricoDoAjusteTests(AlfaCase):
+    def test_ca51_1_adjustment_has_its_own_timeline_state(self):
+        execution = feature("requests/request-execution.ts")
+        timeline = read(APP / "shared/components/timeline-execucao/timeline-execucao.component.ts")
+        self.assertRegex(execution, r"\bAJUSTE\s*:\s*['\"]ajuste['\"]")
+        self.assertNotRegex(execution, r"\bAJUSTE\s*:\s*['\"]falha['\"]")
+        self.assertRegex(timeline, r"\bajuste\s*:\s*\{[^}]*rotulo:\s*'Aguardando ajuste'")
+
+    def test_ca51_3_history_total_and_step_count_are_separate(self):
+        for screen in ("requests", "approvals"):
+            with self.subTest(screen=screen):
+                template = feature(f"{screen}/{screen}.component.html")
+                self.assertIn("no histórico", template)
+                self.assertNotIn("registros, gravados", template)
+        timeline = read(APP / "shared/components/timeline-execucao/timeline-execucao.component.ts")
+        self.assertIn("etapa.logs.length", timeline)
+        self.assertIn("nesta etapa", timeline)
+
+
 if __name__ == "__main__":
     unittest.main()

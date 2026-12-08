@@ -259,9 +259,10 @@
           <span class="tag-pill">{{ req.codigo }}</span>
         </ng-template>
         <ng-template appTableCell="request" let-req>
-          <strong style="color: #0f172a">{{ req.titulo }}</strong>
+          <strong class="approval-request-title">{{ req.titulo }}</strong>
         </ng-template>
         <ng-template appTableCell="category" let-req>
+          <!-- A categoria traz a cor definida para a solicitação. -->
           <span class="tag-pill" [style.color]="req.categoriaColor">{{ req.categoriaLabel }}</span>
         </ng-template>
         <ng-template appTableCell="requester" let-req>
@@ -585,6 +586,11 @@
         <!-- Trilha imutável em grafo (estilo Commit History) -->
         <div class="drawer-section drawer-history" data-testid="detalhe-historico">
           <h3 class="section-heading">Histórico do pedido</h3>
+          @if (detailTrailState() === 'pronto') {
+            <p class="drawer-history-status">
+              {{ detailTrailBlocks().length }} {{ detailTrailBlocks().length === 1 ? 'registro' : 'registros' }} no histórico
+            </p>
+          }
           <app-timeline-execucao [etapas]="executionSteps()" [compacto]="true" />
           @if (detailTrailState() === 'carregando') {
             <p class="drawer-history-status" role="status">

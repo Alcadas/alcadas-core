@@ -1,10 +1,13 @@
 import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
+import { of } from 'rxjs';
+import { eloDaApi, solicitacaoDaApi } from '../../core/testing/api-fixtures';
 import { ApprovalsComponent } from './approvals.component';
 import { RequestsService } from '../requests/services/requests.service';
 import { AuthService } from '../../core/auth/auth.service';
 import { SettingsService } from '../settings/services/settings.service';
+import { paraRequestItem } from '../requests/requests.mapper';
 
 describe('ApprovalsComponent', () => {
   let component: ApprovalsComponent;
@@ -60,6 +63,33 @@ describe('ApprovalsComponent', () => {
       ['pendentes', 'Pendentes'],
       ['historico', 'Histórico'],
     ]);
+  });
+
+  it('CA-51.2 carrega a justificativa, o autor e a data da trilha na etapa de ajuste do Histórico', async () => {
+    const pedido = paraRequestItem(solicitacaoDaApi({ status: 'EM_AJUSTE' }), { centrosDeCusto: [], tetos: [] });
+    const ajuste = eloDaApi({
+      sequencia: 2,
+      tipoEvento: 'PEDIDO_AJUSTE',
+      authorId: 'diretor-teste',
+      timestampUtc: '2026-10-27T14:30:00.000Z',
+      payload: { motivo: 'Anexar a cotação revisada' },
+    });
+    jest.spyOn(requestsService, 'loadRawTrail').mockReturnValue(of([eloDaApi({}), ajuste]));
+
+    component.setTab('historico');
+    component.openDetailDrawer(pedido);
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    const element: HTMLElement = fixture.nativeElement;
+    const logs = element.querySelector('[data-testid="detalhe-historico"] [data-testid="timeline-step-logs"]');
+    expect(logs?.textContent).toContain('Anexar a cotação revisada');
+    expect(logs?.textContent).toContain(ajuste.authorId);
+    expect(logs?.querySelector('time')?.getAttribute('datetime')).toBe(ajuste.timestampUtc);
+    const dataLocal = new Intl.DateTimeFormat('pt-BR', {
+      dateStyle: 'short', timeStyle: 'short',
+    }).format(new Date(ajuste.timestampUtc));
+    expect(logs?.querySelector('time')?.textContent?.trim()).toBe(dataLocal);
   });
 
   it('CA-13 filtra o Histórico para exibir as solicitações já deliberadas', () => {

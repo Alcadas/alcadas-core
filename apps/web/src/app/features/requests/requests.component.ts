@@ -45,7 +45,6 @@ import { valorPorExtenso } from './valor-por-extenso';
 import { ProgressoAprovacaoComponent } from '../../shared/components/progresso-aprovacao/progresso-aprovacao.component';
 import { montarProgresso } from '../../shared/components/progresso-aprovacao/progresso-aprovacao';
 import { TableCellDirective, TableColumn, TableComponent } from '../../shared/components/table/table.component';
-import { AuditTrailGraphComponent } from '../../shared/components/audit-trail-graph/audit-trail-graph.component';
 
 export type RequestTab = 'todas' | 'pendentes' | 'aprovadas' | 'ajustes' | 'rejeitadas';
 export type RequestSort = 'recentes' | 'maior_valor' | 'menor_valor';
@@ -104,7 +103,6 @@ const MENSAGEM_DE_SUCESSO: Record<DecisionAction, string> = {
     RightDrawerComponent,
     PageHeaderComponent,
     TimelineExecucaoComponent,
-    AuditTrailGraphComponent,
     ProgressoAprovacaoComponent,
   ],
   templateUrl: './requests.component.html',
@@ -413,7 +411,7 @@ export class RequestsComponent implements OnInit, OnDestroy {
   readonly trailRawBlocks = signal<EloAuditoriaDto[]>([]);
   readonly executionSteps = computed(() => {
     const request = this.selectedRequest();
-    return request ? etapasDaSolicitacao(request) : [];
+    return request ? etapasDaSolicitacao(request, this.trailRawBlocks()) : [];
   });
   readonly trailSteps = signal<ApprovalStep[]>([]);
   readonly trailState = signal<LoadState>('carregando');

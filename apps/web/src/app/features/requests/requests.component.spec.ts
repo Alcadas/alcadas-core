@@ -3,6 +3,8 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { registerLocaleData } from '@angular/common';
 import localePt from '@angular/common/locales/pt';
 import { DEFAULT_CURRENCY_CODE, LOCALE_ID } from '@angular/core';
+import { readFileSync, statSync } from 'node:fs';
+import { join } from 'node:path';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { SolicitacaoResponseDto } from '@alcadas-core/models';
@@ -779,6 +781,9 @@ describe('RequestsComponent', () => {
   });
 
   describe('pedido devolvido para ajuste (#180, US-11)', () => {
+    beforeEach(() => localStorage.clear());
+    afterEach(() => localStorage.clear());
+
     function abrirComTrilha(id: string, elos: ReturnType<typeof eloDaApi>[]): void {
       const item = TestBed.inject(RequestsService).getRequestById(id)!;
       component.openDetailDrawer(item);
@@ -823,6 +828,39 @@ describe('RequestsComponent', () => {
       authorId: 'carlos',
       authorRole: 'APROVADOR_N2',
       payload: { motivo: 'Anexar os três orçamentos comparativos' },
+    });
+
+    it('CA-44.1 renderiza o stepper do fluxo no detalhe de Solicitações', async () => {
+      iniciar();
+      responderCarga();
+      abrirComTrilha('sol-003', []);
+      await fixture.whenStable();
+
+      const element: HTMLElement = fixture.nativeElement;
+      const stepper = element.querySelector('[data-testid="detalhe-solicitacao"] [data-testid="progresso-aprovacao"]');
+      expect(stepper?.querySelectorAll('.trilho > li').length).toBeGreaterThan(1);
+    });
+
+    it('CA-51.3 mostra cinco registros no histórico e um registro na etapa de ajuste', async () => {
+      iniciar();
+      responderCarga();
+      abrirComTrilha('sol-003', [
+        eloDaApi({ sequencia: 1 }),
+        eloDaApi({ sequencia: 2, tipoEvento: 'PEDIDO_AJUSTE', payload: { motivo: 'Motivo anterior' } }),
+        eloDaApi({ sequencia: 3, tipoEvento: 'REENVIO_SOLICITACAO' }),
+        { ...pedidoDeAjuste, sequencia: 4 },
+        eloDaApi({ sequencia: 5, tipoEvento: 'ALERTA_DUPLICIDADE' }),
+      ]);
+      await fixture.whenStable();
+
+      const element: HTMLElement = fixture.nativeElement;
+      const historico = element.querySelector('[data-testid="detalhe-historico"]');
+      const logs = historico?.querySelector('[data-testid="timeline-step-logs"]');
+      expect(historico?.querySelector('.timeline-subheading')?.textContent?.trim())
+        .toBe('5 registros no histórico');
+      expect(logs?.querySelector('strong')?.textContent?.trim()).toBe('1 registro nesta etapa');
+      expect(logs?.textContent).toContain('Anexar os três orçamentos comparativos');
+      expect(logs?.textContent).not.toContain('Motivo anterior');
     });
 
     it('CA-12.3: o autor vê o motivo do aprovador no topo e "Corrigir pedido" abre a edição', () => {
@@ -1062,5 +1100,20 @@ describe('RequestsComponent', () => {
       component.exportarCsv();
       expect(component.toastMessage()).toContain('Nenhuma solicitação visível');
     });
+  });
+});
+
+describe('Estilos do detalhe de Solicitações', () => {
+  it('CA-44.1 configura o stepper em colunas no desktop e em linhas até 767 px', () => {
+    const estilos = readFileSync(join(
+      __dirname, '../../shared/components/progresso-aprovacao/progresso-aprovacao.component.scss',
+    ), 'utf8');
+
+    expect(estilos).toMatch(/\.trilho\s*\{[^}]*grid-auto-flow:\s*column;/);
+    expect(estilos).toMatch(/@media\s*\(max-width:\s*767px\)\s*\{\s*\.trilho\s*\{[^}]*grid-auto-flow:\s*row;/);
+  });
+
+  it('CA-45.1 mantém o SCSS de Solicitações abaixo de 45 kB', () => {
+    expect(statSync(join(__dirname, 'requests.component.scss')).size).toBeLessThan(45 * 1024);
   });
 });

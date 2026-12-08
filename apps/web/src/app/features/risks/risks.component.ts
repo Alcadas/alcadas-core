@@ -2,6 +2,7 @@ import { CommonModule, CurrencyPipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { Router } from '@angular/router';
+import { FilterBarComponent } from '../../shared/components/filter-bar/filter-bar.component';
 import { PageHeaderComponent } from '../../shared/components/page-header/page-header.component';
 import { StatusBadgeComponent } from '../../shared/components/status-badge/status-badge.component';
 import { TableCellDirective, TableColumn, TableComponent } from '../../shared/components/table/table.component';
@@ -13,7 +14,7 @@ export type RiskFilterType = 'TODOS' | 'FRACIONAMENTO' | 'DUPLICIDADE';
 @Component({
   selector: 'app-risks',
   standalone: true,
-  imports: [CommonModule, FormsModule, CurrencyPipe, PageHeaderComponent, TableComponent, TableCellDirective, StatusBadgeComponent],
+  imports: [CommonModule, FormsModule, CurrencyPipe, FilterBarComponent, PageHeaderComponent, TableComponent, TableCellDirective, StatusBadgeComponent],
   template: `
     <app-page-header
       breadcrumbRoot="Governança"
@@ -77,7 +78,11 @@ export type RiskFilterType = 'TODOS' | 'FRACIONAMENTO' | 'DUPLICIDADE';
             </button>
           </div>
 
-          <div class="crud-toolbar-bar">
+          <app-filter-bar
+            class="crud-toolbar-bar"
+            (limpar)="limparFiltros()"
+            [temFiltroAtivo]="!!busca() || filtro() !== 'TODOS'"
+          >
             <div class="crud-search-box">
               <span class="material-symbols-rounded" aria-hidden="true">search</span>
               <input
@@ -89,7 +94,7 @@ export type RiskFilterType = 'TODOS' | 'FRACIONAMENTO' | 'DUPLICIDADE';
                 (ngModelChange)="busca.set($event)"
               />
             </div>
-          </div>
+          </app-filter-bar>
 
           @if (alertasFiltrados().length === 0) {
             <div class="table-container-card state-card-standalone">
@@ -231,6 +236,11 @@ export class RisksComponent implements OnInit {
 
   tentarNovamente(): void {
     this.requestsService.load();
+  }
+
+  limparFiltros(): void {
+    this.busca.set('');
+    this.filtro.set('TODOS');
   }
 
   abrirSolicitacoes(item?: RequestItem): void {

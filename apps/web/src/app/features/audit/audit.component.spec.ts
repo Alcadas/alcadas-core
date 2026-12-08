@@ -10,6 +10,7 @@ describe('AuditComponent (US-07, US-08, US-13)', () => {
   let requestsService: RequestsService;
 
   beforeEach(async () => {
+    localStorage.clear();
     await TestBed.configureTestingModule({
       imports: [AuditComponent],
       providers: [RequestsService, provideRouter([])],
@@ -46,6 +47,11 @@ describe('AuditComponent (US-07, US-08, US-13)', () => {
     fixture.detectChanges();
   });
 
+  afterEach(() => {
+    jest.restoreAllMocks();
+    localStorage.clear();
+  });
+
   it('lista solicitações e carrega os elos reais da trilha e o pipeline estilo GitHub Actions ao selecionar', () => {
     expect(component.filteredRequests().length).toBeGreaterThan(0);
     expect(component.trailBlocks().length).toBe(1);
@@ -60,5 +66,13 @@ describe('AuditComponent (US-07, US-08, US-13)', () => {
     expect(component.verification()?.status).toBe('INTEGRA');
     const banner = fixture.nativeElement.querySelector('[data-testid="verification-result"]');
     expect(banner?.textContent).toContain('Trilha íntegra');
+  });
+
+  it('CA-46.6 nomeia a trilha de auditoria protegida no cabeçalho do grafo', async () => {
+    await fixture.whenStable();
+
+    const element: HTMLElement = fixture.nativeElement;
+    const grafo = element.querySelector('app-audit-trail-graph');
+    expect(grafo?.querySelector('h1, h2, h3, h4')?.textContent?.trim()).toBe('Trilha de auditoria protegida');
   });
 });
