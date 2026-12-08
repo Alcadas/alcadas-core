@@ -6,6 +6,7 @@ import {
   computed,
   inject,
   input,
+  output,
   signal,
 } from '@angular/core';
 import { EloAuditoriaDto } from '@alcadas-core/models';
@@ -25,6 +26,9 @@ export class AuditTrailGraphComponent {
   readonly title = input<string>('Histórico da Trilha');
   readonly mode = input<'compact' | 'full'>('compact');
   readonly showHeader = input<boolean>(true);
+  readonly highlightedSeqs = input<readonly number[]>([]);
+  readonly stageLabelBySeq = input<Record<number, string>>({});
+  readonly seqSelect = output<number>();
 
   readonly nodes = computed<TrailGraphNode[]>(() => construirGrafoTrilha(this.elos()));
 
@@ -63,12 +67,23 @@ export class AuditTrailGraphComponent {
 
   togglePin(seq: number, event?: Event): void {
     event?.stopPropagation();
+    this.seqSelect.emit(seq);
     if (this.pinnedSeq() === seq) {
       this.closePopover();
       return;
     }
     this.pinnedSeq.set(seq);
     this.hoveredSeq.set(seq);
+  }
+
+  isHighlighted(seq: number): boolean {
+    const hl = this.highlightedSeqs();
+    return hl.length > 0 && hl.includes(seq);
+  }
+
+  isDimmedByStage(seq: number): boolean {
+    const hl = this.highlightedSeqs();
+    return hl.length > 0 && !hl.includes(seq);
   }
 
   closePopover(): void {

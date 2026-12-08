@@ -305,3 +305,34 @@
   max-height: 140px;
   overflow: auto;
 }
+
+.graph-row.is-stage-linked {
+  background: #eef2ff;
+  border-radius: 8px;
+  box-shadow: inset 3px 0 0 #4f46e5;
+}
+
+.graph-row.is-stage-dimmed {
+  opacity: 0.45;
+}
+
+.graph-stage-pill {
+  font-size: 0.69rem;
+  font-weight: 700;
+  color: #3730a3;
+  background: #e0e7ff;
+  border: 1px solid #c7d2fe;
+  border-radius: 999px;
+  padding: 0.1rem 0.5rem;
+  white-space: nowrap;
+}
+
+.graph-row-hash {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.7rem;
+  color: #475569;
+  background: #f1f5f9;
+  border-radius: 5px;
+  padding: 0.1rem 0.42rem;
+  white-space: nowrap;
+}

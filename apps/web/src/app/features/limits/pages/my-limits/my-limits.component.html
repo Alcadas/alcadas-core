@@ -1,23 +1,66 @@
-<!-- 1. Header Padronizado de Gestão de Alçadas -->
+<!-- 1. Header Padronizado do Módulo Unificado: Fluxos & Auditoria -->
 <app-page-header
-  breadcrumbRoot="Alçadas"
-  breadcrumbCurrent="Meus Fluxos"
+  breadcrumbRoot="Governança"
+  [breadcrumbCurrent]="moduleView() === 'audit' ? 'Auditoria Geral' : 'Fluxos & Auditoria'"
   searchPlaceholder="Buscar por título, ID (#ALC) ou departamento..."
   [searchQuery]="limitsService.searchQuery()"
   (searchQueryChange)="onSearchChange($event)"
-  [contextSubtitle]="limitsService.filteredRules().length + ' esteiras de aprovação configuradas na organização'"
-  [tabs]="pageHeaderTabs()"
+  [contextSubtitle]="
+    moduleView() === 'audit'
+      ? 'Pipeline estilo GitHub Actions e trilha criptográfica SHA-256 das solicitações'
+      : limitsService.filteredRules().length + ' esteiras de aprovação configuradas na organização'
+  "
+  [tabs]="moduleView() === 'flows' ? pageHeaderTabs() : []"
   [activeTab]="limitsService.activeTab()"
   (tabChange)="selectTab($event)"
 >
-  <div tier2-actions class="tier2-actions-group">
-    <div class="table-records-counter">
-      <span class="material-symbols-rounded count-icon">account_tree</span>
-      <span><strong>{{ limitsService.filteredRules().length }}</strong> fluxos</span>
-    </div>
+  <div tier2-actions class="tier2-actions-group" style="display: flex; align-items: center; gap: 0.75rem;">
+    @if (canViewAudit()) {
+      <div
+        class="module-view-switch"
+        role="tablist"
+        aria-label="Visão do módulo Fluxos e Auditoria"
+        style="display: inline-flex; background: #f1f5f9; padding: 3px; border-radius: 10px; border: 1px solid #e2e8f0;"
+      >
+        <button
+          type="button"
+          role="tab"
+          data-testid="tab-module-flows"
+          [attr.aria-selected]="moduleView() === 'flows'"
+          (click)="setModuleView('flows')"
+          [style.background]="moduleView() === 'flows' ? '#644ef3' : 'transparent'"
+          [style.color]="moduleView() === 'flows' ? '#ffffff' : '#475569'"
+          style="border: none; border-radius: 7px; padding: 0.32rem 0.75rem; font-size: 0.78rem; font-weight: 600; cursor: pointer;"
+        >
+          Fluxos
+        </button>
+        <button
+          type="button"
+          role="tab"
+          data-testid="tab-module-audit"
+          [attr.aria-selected]="moduleView() === 'audit'"
+          (click)="setModuleView('audit')"
+          [style.background]="moduleView() === 'audit' ? '#644ef3' : 'transparent'"
+          [style.color]="moduleView() === 'audit' ? '#ffffff' : '#475569'"
+          style="border: none; border-radius: 7px; padding: 0.32rem 0.75rem; font-size: 0.78rem; font-weight: 600; cursor: pointer;"
+        >
+          Auditoria Geral
+        </button>
+      </div>
+    }
+
+    @if (moduleView() === 'flows') {
+      <div class="table-records-counter">
+        <span class="material-symbols-rounded count-icon">account_tree</span>
+        <span><strong>{{ limitsService.filteredRules().length }}</strong> fluxos</span>
+      </div>
+    }
   </div>
 </app-page-header>
 
+@if (moduleView() === 'audit') {
+  <app-audit [embedded]="true" />
+} @else {
 <!-- Container Principal com scroll interno -->
 <div class="page-container" (click)="closeActionsMenu()" (keydown.escape)="closeActionsMenu()" tabindex="-1">
 
@@ -35,15 +78,17 @@
     </div>
 
     <div class="toolbar-actions-group" style="display: flex; gap: 0.65rem; align-items: center">
-      <button type="button" class="btn-header-outline" (click)="goToRulesCatalog()">
-        <span class="material-symbols-rounded">rule</span>
-        <span>Catálogo de Regras</span>
-      </button>
+      @if (canManageFlows()) {
+        <button type="button" class="btn-header-outline" (click)="goToRulesCatalog()">
+          <span class="material-symbols-rounded">rule</span>
+          <span>Catálogo de Regras</span>
+        </button>
 
-      <button type="button" class="btn-header-primary" data-testid="btn-nova-alcada" (click)="openCreateModal()">
-        <span class="material-symbols-rounded">add</span>
-        <span>Nova Alçada</span>
-      </button>
+        <button type="button" class="btn-header-primary" data-testid="btn-nova-alcada" (click)="openCreateModal()">
+          <span class="material-symbols-rounded">add</span>
+          <span>Nova Alçada</span>
+        </button>
+      }
     </div>
   </section>
 
@@ -205,6 +250,7 @@
     }
   </section>
 </div>
+}
 
 <!-- Modal de Questionário de Criação de Alçada -->
 @if (isCreateModalOpen()) {

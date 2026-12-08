@@ -1,12 +1,19 @@
-import { Component, computed, effect, inject, signal } from '@angular/core';
+import { Component, computed, effect, inject, input, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { EloAuditoriaDto } from '@alcadas-core/models';
 import { rotuloDoPapel } from '../../core/auth/roles';
 import { mensagemDeErroDaApi } from '../../core/http/api-error';
 import { PageHeaderComponent } from '../../shared/components/page-header/page-header.component';
 import { AuditTrailGraphComponent } from '../../shared/components/audit-trail-graph/audit-trail-graph.component';
+import {
+  ActionsPipelineStage,
+  WorkflowActionsPipelineComponent,
+  montarEtapasPipelineActions,
+} from '../../shared/components/workflow-actions-pipeline/workflow-actions-pipeline.component';
+import { LimitsService } from '../limits/services/limits.service';
+import { WorkflowNode } from '../limits/limits.models';
 import { RequestItem } from '../requests/requests.models';
 import { RequestsService } from '../requests/services/requests.service';
 
@@ -21,19 +28,27 @@ export interface VerificacaoUiResultado {
 @Component({
   selector: 'app-audit',
   standalone: true,
-  imports: [CommonModule, FormsModule, PageHeaderComponent, AuditTrailGraphComponent],
+  imports: [
+    CommonModule,
+    FormsModule,
+    PageHeaderComponent,
+    AuditTrailGraphComponent,
+    WorkflowActionsPipelineComponent,
+  ],
   template: `
-    <app-page-header
-      breadcrumbRoot="Início"
-      breadcrumbRootRoute="/dashboard"
-      breadcrumbCurrent="Auditoria"
-      searchPlaceholder="Buscar solicitação por código ou descrição..."
-      [searchQuery]="searchQuery()"
-      (searchQueryChange)="searchQuery.set($event)"
-      [showTier2]="false"
-    />
+    @if (!embedded()) {
+      <app-page-header
+        breadcrumbRoot="Início"
+        breadcrumbRootRoute="/dashboard"
+        breadcrumbCurrent="Auditoria"
+        searchPlaceholder="Buscar solicitação por código ou descrição..."
+        [searchQuery]="searchQuery()"
+        (searchQueryChange)="searchQuery.set($event)"
+        [showTier2]="false"
+      />
+    }
 
-    <div class="audit-page">
+    <div class="audit-page" [class.is-embedded]="embedded()">
       <!-- Coluna Esquerda: Lista de Solicitações -->
       <aside class="audit-list-pane" aria-label="Solicitações auditáveis">
         <div class="pane-header">
@@ -46,6 +61,19 @@ export interface VerificacaoUiResultado {
               (ngModelChange)="searchQuery.set($event)"
             />
           </div>
+          @if (availableFluxos().length > 0) {
+            <select
+              aria-label="Filtrar por fluxo"
+              [ngModel]="selectedFluxoFilter()"
+              (ngModelChange)="selectedFluxoFilter.set($event)"
+              style="margin-top: 0.45rem; width: 100%; border: 1px solid #e2e8f0; border-radius: 8px; padding: 0.35rem 0.55rem; font-size: 0.78rem; background: #fff; color: #334155;"
+            >
+              <option value="TODOS">Todos os fluxos</option>
+              @for (fl of availableFluxos(); track fl.id) {
+                <option [value]="fl.id">{{ fl.nome }}</option>
+              }
+            </select>
+          }
           <span class="pane-count">{{ filteredRequests().length }} registro(s)</span>
         </div>
 
@@ -96,7 +124,18 @@ export interface VerificacaoUiResultado {
               <div>
                 <span class="detail-code">{{ req.codigo }} · {{ req.statusLabel }}</span>
                 <h2>{{ req.titulo }}</h2>
-                <p>{{ req.categoriaLabel }} · {{ req.valor | currency: 'BRL' }}</p>
+                <p>
+                  {{ req.solicitante.nome }} · {{ req.categoriaLabel }} · {{ req.valor | currency: 'BRL' }}
+                  @if (req.fluxoNome) {
+                    · <button
+                        type="button"
+                        (click)="openFlowInEditor(req.fluxoId)"
+                        style="background: none; border: none; padding: 0; color: #4f46e5; font-weight: 600; cursor: pointer; text-decoration: underline;"
+                      >
+                        {{ req.fluxoNome }}
+                      </button>
+                  }
+                </p>
               </div>
 
               <div class="detail-actions">
@@ -165,8 +204,21 @@ export interface VerificacaoUiResultado {
             } @else if (trailBlocks().length === 0) {
               <div class="pane-state">Nenhum elo registrado para esta solicitação.</div>
             } @else {
+              <app-workflow-actions-pipeline
+                [nodes]="selectedRequestFlowNodes()"
+                [request]="req"
+                [elos]="trailBlocks()"
+                [flowTitle]="req.fluxoNome || 'Esteira de Aprovação'"
+                [showHeader]="false"
+                [selectedStageId]="selectedStageId()"
+                (stageSelect)="onPipelineStageSelect($event)"
+              />
+
               <app-audit-trail-graph
                 [elos]="trailBlocks()"
+                [highlightedSeqs]="highlightedAuditSeqs()"
+                [stageLabelBySeq]="stageLabelBySeq()"
+                (seqSelect)="onTrailSeqSelect($event)"
                 title="Histórico Criptográfico (SHA-256)"
                 mode="full"
                 [showHeader]="true"
@@ -201,6 +253,11 @@ export interface VerificacaoUiResultado {
           overflow-y: auto;
         }
       }
+      .audit-page.is-embedded {
+        flex: 1;
+        min-height: 620px;
+      }
+
       .audit-list-pane {
         border-right: 1px solid #e2e8f0;
         background: #ffffff;
@@ -429,11 +486,17 @@ export interface VerificacaoUiResultado {
   ],
 })
 export class AuditComponent {
+  readonly embedded = input<boolean>(false);
+
   protected readonly requestsService = inject(RequestsService);
+  private readonly limitsService = inject(LimitsService, { optional: true });
   private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
 
   readonly searchQuery = signal('');
+  readonly selectedFluxoFilter = signal<string>('TODOS');
   readonly selectedId = signal<string | null>(null);
+  readonly selectedStageId = signal<string | null>(null);
   readonly trailBlocks = signal<EloAuditoriaDto[]>([]);
   readonly loadingTrail = signal(false);
   readonly trailError = signal<string | null>(null);
@@ -441,9 +504,23 @@ export class AuditComponent {
   readonly verification = signal<VerificacaoUiResultado | null>(null);
   readonly rotuloPapel = rotuloDoPapel;
 
+  readonly availableFluxos = computed(() => {
+    const mapa = new Map<string, string>();
+    for (const r of this.requestsService.requests()) {
+      if (r.fluxoId) {
+        mapa.set(r.fluxoId, r.fluxoNome || r.fluxoId);
+      }
+    }
+    return Array.from(mapa.entries()).map(([id, nome]) => ({ id, nome }));
+  });
+
   readonly filteredRequests = computed(() => {
     const q = this.searchQuery().trim().toLowerCase();
-    const list = this.requestsService.requests();
+    const fluxoId = this.selectedFluxoFilter();
+    let list = this.requestsService.requests();
+    if (fluxoId !== 'TODOS') {
+      list = list.filter((r) => r.fluxoId === fluxoId);
+    }
     if (!q) return list;
     return list.filter(
       (r) =>
@@ -458,6 +535,38 @@ export class AuditComponent {
     const id = this.selectedId();
     if (!id) return null;
     return this.requestsService.requests().find((r) => r.id === id) ?? null;
+  });
+
+  readonly selectedRequestFlowNodes = computed<WorkflowNode[]>(() => {
+    const req = this.selectedRequest();
+    if (!req?.fluxoId) return [];
+    return this.limitsService?.getRuleById(req.fluxoId)?.nodes ?? [];
+  });
+
+  readonly pipelineStages = computed<ActionsPipelineStage[]>(() =>
+    montarEtapasPipelineActions(
+      this.selectedRequestFlowNodes(),
+      this.selectedRequest(),
+      this.trailBlocks(),
+    ),
+  );
+
+  readonly highlightedAuditSeqs = computed<number[]>(() => {
+    const sid = this.selectedStageId();
+    if (!sid) return [];
+    return this.pipelineStages().find((s) => s.id === sid)?.relatedSeqs ?? [];
+  });
+
+  readonly stageLabelBySeq = computed<Record<number, string>>(() => {
+    const map: Record<number, string> = {};
+    for (const stage of this.pipelineStages()) {
+      for (const seq of stage.relatedSeqs) {
+        if (!map[seq]) {
+          map[seq] = stage.title.replace(/^Aprovação\s+\d+\s+·\s+/, 'Aprovação · ');
+        }
+      }
+    }
+    return map;
   });
 
   constructor() {
@@ -482,8 +591,25 @@ export class AuditComponent {
 
   selectRequest(req: RequestItem): void {
     this.selectedId.set(req.id);
+    this.selectedStageId.set(null);
     this.verification.set(null);
     this.loadTrailFor(req.id);
+  }
+
+  onPipelineStageSelect(stage: ActionsPipelineStage | null): void {
+    this.selectedStageId.set(stage?.id ?? null);
+  }
+
+  onTrailSeqSelect(seq: number): void {
+    const stage = this.pipelineStages().find((s) => s.relatedSeqs.includes(seq));
+    if (stage) {
+      this.selectedStageId.set(stage.id);
+    }
+  }
+
+  openFlowInEditor(fluxoId?: string | null): void {
+    if (!fluxoId) return;
+    this.router.navigate(['/alcadas/editor', fluxoId]);
   }
 
   loadTrailFor(id: string): void {

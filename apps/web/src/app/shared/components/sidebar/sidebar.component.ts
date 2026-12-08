@@ -65,8 +65,7 @@ export class SidebarComponent {
     if (url.includes('/aprovacoes')) return 'aprovacoes';
     if (url.includes('/solicitacoes')) return 'solicitacoes';
     if (url.includes('/alcadas/regras')) return 'minhas-regras';
-    if (url.includes('/alcadas')) return 'meus-fluxos';
-    if (url.includes('/auditoria')) return 'auditoria';
+    if (url.includes('/alcadas') || url.includes('/auditoria')) return 'meus-fluxos';
     if (url.includes('/riscos')) return 'riscos';
     if (url.includes('/configuracoes')) return 'configuracoes';
     return 'dashboard';
@@ -110,13 +109,13 @@ export class SidebarComponent {
     },
   ];
 
-  // Menu de governança: configuração de alçadas, riscos e auditoria (visível conforme papel/RBAC)
+  // Menu de governança: módulo unificado de Fluxos & Auditoria, Regras e Riscos (RBAC)
   private readonly governanceItems: MenuItem[] = [
     {
       id: 'meus-fluxos',
       featureKey: 'meus_fluxos',
       route: '/alcadas/minhas-alcadas',
-      label: 'Fluxos',
+      label: 'Fluxos & Auditoria',
       icon: 'account_tree',
       hasSubmenu: false,
     },
@@ -134,14 +133,6 @@ export class SidebarComponent {
       route: '/riscos',
       label: 'Riscos',
       icon: 'shield',
-      hasSubmenu: false,
-    },
-    {
-      id: 'auditoria',
-      featureKey: 'trilha',
-      route: '/auditoria',
-      label: 'Auditoria',
-      icon: 'verified_user',
       hasSubmenu: false,
     },
   ];
@@ -164,9 +155,12 @@ export class SidebarComponent {
 
   readonly governanceMenuItems = computed<MenuItem[]>(() => {
     const permitidas = this.settingsService.currentUserAllowedFeatures();
-    return this.governanceItems.filter(
-      (item) => !item.featureKey || permitidas.includes(item.featureKey),
-    );
+    return this.governanceItems.filter((item) => {
+      if (item.id === 'meus-fluxos') {
+        return permitidas.includes('meus_fluxos') || permitidas.includes('trilha');
+      }
+      return !item.featureKey || permitidas.includes(item.featureKey);
+    });
   });
 
   /**

@@ -1,0 +1,298 @@
+.gh-actions-shell {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 1rem 1.15rem;
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
+}
+
+.gh-actions-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding-bottom: 0.85rem;
+  margin-bottom: 0.9rem;
+  border-bottom: 1px solid #f1f5f9;
+  flex-wrap: wrap;
+}
+
+.gh-header-left {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  min-width: 0;
+}
+
+.gh-status-dot {
+  width: 32px;
+  height: 32px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+
+  .material-symbols-rounded {
+    font-size: 18px;
+  }
+
+  &.status-approved { background: #dcfce7; color: #15803d; }
+  &.status-rejected { background: #fee2e2; color: #b91c1c; }
+  &.status-adjustment { background: #fef3c7; color: #b45309; }
+  &.status-running { background: #dbeafe; color: #1d4ed8; }
+  &.status-pending { background: #f1f5f9; color: #64748b; }
+  &.status-blueprint { background: #eef2ff; color: #4f46e5; }
+}
+
+.gh-title {
+  margin: 0;
+  font-size: 0.96rem;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.gh-subtitle {
+  margin: 0.15rem 0 0;
+  font-size: 0.78rem;
+  color: #64748b;
+}
+
+.gh-overall-pill {
+  padding: 0.28rem 0.7rem;
+  border-radius: 999px;
+  font-size: 0.76rem;
+  font-weight: 700;
+  white-space: nowrap;
+
+  &.pill-approved { background: #dcfce7; color: #15803d; border: 1px solid #86efac; }
+  &.pill-rejected { background: #fee2e2; color: #b91c1c; border: 1px solid #fca5a5; }
+  &.pill-adjustment { background: #fef3c7; color: #b45309; border: 1px solid #fcd34d; }
+  &.pill-running { background: #dbeafe; color: #1d4ed8; border: 1px solid #93c5fd; }
+  &.pill-pending { background: #f1f5f9; color: #475569; border: 1px solid #cbd5e1; }
+  &.pill-blueprint { background: #eef2ff; color: #4338ca; border: 1px solid #c7d2fe; }
+}
+
+.gh-pipeline-scroll {
+  overflow-x: auto;
+  padding-bottom: 0.35rem;
+}
+
+.gh-pipeline-track {
+  list-style: none;
+  margin: 0;
+  padding: 0.25rem 0;
+  display: flex;
+  align-items: stretch;
+  gap: 0;
+  min-width: max-content;
+}
+
+.gh-stage-item {
+  display: flex;
+  align-items: center;
+}
+
+.gh-stage-card {
+  width: 235px;
+  text-align: left;
+  cursor: pointer;
+  font: inherit;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  padding: 0.75rem 0.85rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease;
+
+  &:hover {
+    transform: translateY(-1px);
+  }
+
+  .is-stage-selected & {
+    box-shadow: 0 0 0 2.5px #4f46e5;
+    border-color: #4f46e5;
+  }
+
+  .is-approved & {
+    background: #f0fdf4;
+    border-color: #86efac;
+  }
+
+  .is-rejected & {
+    background: #fef2f2;
+    border-color: #fca5a5;
+  }
+
+  .is-adjustment & {
+    background: #fffbeb;
+    border-color: #fcd34d;
+  }
+
+  .is-running & {
+    background: #eff6ff;
+    border-color: #60a5fa;
+    box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.12);
+  }
+
+  .is-pending & {
+    opacity: 0.75;
+    border-style: dashed;
+  }
+}
+
+.gh-stage-top {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.gh-stage-icon {
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+
+  .material-symbols-rounded {
+    font-size: 14px;
+    font-weight: 700;
+  }
+
+  &.icon-approved { background: #16a34a; color: #ffffff; }
+  &.icon-rejected { background: #dc2626; color: #ffffff; }
+  &.icon-adjustment { background: #d97706; color: #ffffff; }
+  &.icon-running { background: #2563eb; color: #ffffff; }
+  &.icon-pending { background: #cbd5e1; color: #475569; }
+  &.icon-blueprint { background: #6366f1; color: #ffffff; }
+}
+
+.gh-stage-title {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: #0f172a;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gh-stage-badge {
+  font-size: 0.68rem;
+  font-weight: 700;
+  padding: 0.14rem 0.45rem;
+  border-radius: 999px;
+  flex-shrink: 0;
+
+  &.badge-approved { background: #dcfce7; color: #166534; }
+  &.badge-rejected { background: #fee2e2; color: #991b1b; }
+  &.badge-adjustment { background: #fef3c7; color: #92400e; }
+  &.badge-running { background: #dbeafe; color: #1e40af; }
+  &.badge-pending { background: #e2e8f0; color: #475569; }
+  &.badge-blueprint { background: #e0e7ff; color: #3730a3; }
+}
+
+.gh-stage-sub {
+  margin: 0;
+  font-size: 0.74rem;
+  color: #475569;
+  line-height: 1.35;
+}
+
+.gh-stage-note {
+  margin: 0;
+  font-size: 0.72rem;
+  color: #1e293b;
+  background: rgba(255, 255, 255, 0.75);
+  border-radius: 6px;
+  padding: 0.3rem 0.45rem;
+  border-left: 2px solid #94a3b8;
+}
+
+.gh-stage-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.35rem;
+  flex-wrap: wrap;
+  margin-top: auto;
+  padding-top: 0.35rem;
+  border-top: 1px solid rgba(148, 163, 184, 0.22);
+  font-size: 0.7rem;
+  color: #64748b;
+}
+
+.gh-meta-hash {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.68rem;
+  background: rgba(15, 23, 42, 0.06);
+  padding: 0.1rem 0.35rem;
+  border-radius: 4px;
+  color: #334155;
+}
+
+.gh-connector {
+  display: flex;
+  align-items: center;
+  width: 28px;
+  flex-shrink: 0;
+  position: relative;
+}
+
+.gh-connector-line {
+  width: 100%;
+  height: 2px;
+  background: #cbd5e1;
+
+  &.line-approved { background: #4ade80; }
+  &.line-rejected { background: #f87171; }
+  &.line-adjustment { background: #fbbf24; }
+  &.line-running { background: #60a5fa; }
+  &.line-blueprint { background: #a5b4fc; }
+}
+
+.gh-connector-dot {
+  position: absolute;
+  right: 2px;
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: #94a3b8;
+}
+
+@media (max-width: 768px) {
+  .gh-pipeline-track {
+    flex-direction: column;
+    min-width: 0;
+  }
+
+  .gh-stage-item {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .gh-stage-card {
+    width: 100%;
+  }
+
+  .gh-connector {
+    width: 2px;
+    height: 18px;
+    margin: 0 auto;
+    flex-direction: column;
+  }
+
+  .gh-connector-line {
+    width: 2px;
+    height: 100%;
+  }
+
+  .gh-connector-dot {
+    display: none;
+  }
+}

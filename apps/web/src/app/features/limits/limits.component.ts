@@ -25,6 +25,13 @@ import { PageHeaderComponent } from '../../shared/components/page-header/page-he
 import { SidebarService } from '../../core/services/sidebar.service';
 import { RequestsService } from '../requests/services/requests.service';
 import { RequestItem } from '../requests/requests.models';
+import { AuditTrailGraphComponent } from '../../shared/components/audit-trail-graph/audit-trail-graph.component';
+import {
+  ActionsPipelineStage,
+  WorkflowActionsPipelineComponent,
+  montarEtapasPipelineActions,
+} from '../../shared/components/workflow-actions-pipeline/workflow-actions-pipeline.component';
+import { EloAuditoriaDto } from '@alcadas-core/models';
 import {
   ModoDoEditor,
   UNIDADE_GLOBAL,
@@ -35,7 +42,13 @@ import {
 @Component({
   selector: 'app-limits',
   standalone: true,
-  imports: [CommonModule, FormsModule, PageHeaderComponent],
+  imports: [
+    CommonModule,
+    FormsModule,
+    PageHeaderComponent,
+    WorkflowActionsPipelineComponent,
+    AuditTrailGraphComponent,
+  ],
   templateUrl: './limits.component.html',
   styleUrl: './limits.component.scss',
 })
@@ -48,6 +61,66 @@ export class LimitsComponent {
 
   // Visão ativa: editor (Simples/Avançado) ou monitoramento ao vivo dos pedidos no fluxo
   readonly activeView = signal<'editor' | 'requests'>('editor');
+
+  // Visão unificada Fluxo & Auditoria (estilo GitHub Actions)
+  readonly auditRunFilter = signal<'TODOS' | 'APROVADA' | 'REJEITADA' | 'PENDENTE' | 'EM_AJUSTE'>('TODOS');
+  readonly selectedAuditRequestId = signal<string | null>(null);
+  readonly selectedAuditTrail = signal<EloAuditoriaDto[]>([]);
+  readonly loadingAuditTrail = signal<boolean>(false);
+  readonly verifyingAuditTrail = signal<boolean>(false);
+  readonly selectedPipelineStageId = signal<string | null>(null);
+  readonly auditVerification = signal<{
+    status: 'INTEGRA' | 'INCONSISTENTE';
+    totalElos: number;
+    mensagem: string;
+  } | null>(null);
+
+  readonly pipelineStages = computed<ActionsPipelineStage[]>(() =>
+    montarEtapasPipelineActions(
+      this.workflowNodes(),
+      this.selectedAuditRequest(),
+      this.selectedAuditTrail(),
+    ),
+  );
+
+  readonly highlightedAuditSeqs = computed<number[]>(() => {
+    const stageId = this.selectedPipelineStageId();
+    if (!stageId) return [];
+    return this.pipelineStages().find((s) => s.id === stageId)?.relatedSeqs ?? [];
+  });
+
+  readonly stageLabelBySeq = computed<Record<number, string>>(() => {
+    const map: Record<number, string> = {};
+    for (const stage of this.pipelineStages()) {
+      for (const seq of stage.relatedSeqs) {
+        if (!map[seq]) {
+          map[seq] = stage.title.replace(/^Aprovação\s+\d+\s+·\s+/, 'Aprovação · ');
+        }
+      }
+    }
+    return map;
+  });
+
+  readonly flowCategoryLabel = computed(
+    () => this.categoriesList.find((c) => c.id === this.flowCategory())?.label ?? this.flowCategory(),
+  );
+
+  readonly flowDepartmentLabel = computed(() =>
+    ehDepartamentoTodos(this.flowDepartment()) ? 'Todos os departamentos' : this.flowDepartment(),
+  );
+
+  readonly filteredAuditRequests = computed<RequestItem[]>(() => {
+    const f = this.auditRunFilter();
+    const list = this.flowRequests();
+    if (f === 'TODOS') return list;
+    return list.filter((r) => r.status === f);
+  });
+
+  readonly selectedAuditRequest = computed<RequestItem | null>(() => {
+    const id = this.selectedAuditRequestId();
+    if (!id) return null;
+    return this.flowRequests().find((r) => r.id === id) ?? null;
+  });
 
   readonly flowRequests = computed<RequestItem[]>(() => {
     const ruleId = this.currentRuleId();
@@ -583,6 +656,14 @@ export class LimitsComponent {
       }
     });
 
+    effect(() => {
+      const list = this.flowRequests();
+      const currentSelected = this.selectedAuditRequestId();
+      if (currentSelected === null && list.length > 0) {
+        this.selectAuditRequest(list[0]);
+      }
+    });
+
     setTimeout(() => {
       this.isLoading.set(false);
     }, 300);
@@ -872,6 +953,80 @@ export class LimitsComponent {
         };
       }),
     );
+  }
+
+  selectAuditRequest(req: RequestItem | null): void {
+    this.auditVerification.set(null);
+    this.selectedPipelineStageId.set(null);
+    if (!req) {
+      this.selectedAuditRequestId.set('');
+      this.selectedAuditTrail.set([]);
+      return;
+    }
+    this.selectedAuditRequestId.set(req.id);
+    if (!this.requestsService) {
+      this.selectedAuditTrail.set([]);
+      return;
+    }
+    this.loadingAuditTrail.set(true);
+    this.requestsService.loadRawTrail(req.id).subscribe({
+      next: (elos) => {
+        this.selectedAuditTrail.set([...elos].sort((a, b) => a.sequencia - b.sequencia));
+        this.loadingAuditTrail.set(false);
+      },
+      error: () => {
+        this.selectedAuditTrail.set([]);
+        this.loadingAuditTrail.set(false);
+      },
+    });
+  }
+
+  onPipelineStageSelect(stage: ActionsPipelineStage | null): void {
+    this.selectedPipelineStageId.set(stage?.id ?? null);
+  }
+
+  onTrailSeqSelect(seq: number): void {
+    const stage = this.pipelineStages().find((s) => s.relatedSeqs.includes(seq));
+    if (stage) {
+      this.selectedPipelineStageId.set(stage.id);
+    }
+  }
+
+  exportSelectedAuditTrail(formato: 'json' | 'csv'): void {
+    const req = this.selectedAuditRequest();
+    if (!req || !this.requestsService) return;
+    this.requestsService.exportTrail(req.id, formato).subscribe({
+      next: (conteudo) => {
+        const blob = new Blob([conteudo], {
+          type: formato === 'json' ? 'application/json' : 'text/csv;charset=utf-8',
+        });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `trilha-${req.codigo}.${formato}`;
+        a.click();
+        URL.revokeObjectURL(url);
+      },
+    });
+  }
+
+  verifySelectedAuditTrail(): void {
+    const req = this.selectedAuditRequest();
+    if (!req || !this.requestsService) return;
+    this.verifyingAuditTrail.set(true);
+    this.requestsService.verifyTrail(req.id).subscribe({
+      next: (res) => {
+        this.auditVerification.set({
+          status: res.status,
+          totalElos: res.totalElos,
+          mensagem: res.mensagem,
+        });
+        this.verifyingAuditTrail.set(false);
+      },
+      error: () => {
+        this.verifyingAuditTrail.set(false);
+      },
+    });
   }
 
   saveWorkflow(): void {

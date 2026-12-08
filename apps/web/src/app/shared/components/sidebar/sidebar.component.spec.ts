@@ -33,10 +33,23 @@ describe('SidebarComponent (IHC / Navegação)', () => {
       'Aprovações',
     ]);
     expect(component.governanceMenuItems().map((i) => i.label)).toEqual([
-      'Fluxos',
+      'Fluxos & Auditoria',
       'Regras',
       'Riscos',
-      'Auditoria',
+    ]);
+  });
+
+  it('exibe Fluxos & Auditoria para o perfil AUDITOR na seção Governança', () => {
+    settingsService.syncSessionContext({
+      email: 'auditor@startop.com.br',
+      tenantId: 'startop',
+      role: 'AUDITOR',
+    });
+    fixture.detectChanges();
+
+    expect(component.governanceMenuItems().map((i) => i.label)).toEqual([
+      'Fluxos & Auditoria',
+      'Riscos',
     ]);
   });
 
