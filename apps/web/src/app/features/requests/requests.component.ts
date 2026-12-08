@@ -798,7 +798,7 @@ export class RequestsComponent implements OnInit, OnDestroy {
 
       switch (event.type) {
         case 'APROVADA':
-          this.showToast(`Sua solicitação ${event.request.codigo} foi aprovada! 🎉`, 'success');
+          this.showToast(`Sua solicitação ${event.request.codigo} foi aprovada!`, 'success');
           break;
         case 'REJEITADA':
           this.showToast(`Sua solicitação ${event.request.codigo} foi recusada pelo aprovador.`, 'warning');

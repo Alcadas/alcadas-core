@@ -337,6 +337,7 @@
               } @else {
                 @for (req of colItems; track req.id) {
                   @let prio = getPriorityMeta(req.prioridade);
+                  @let progress = getWorkflowProgress(req);
                   <article
                     class="kanban-card"
                     [ngClass]="prio.className"
@@ -349,6 +350,17 @@
                     (click)="openDetailDrawer(req)"
                     (keydown.enter)="openDetailDrawer(req)"
                   >
+                    <div class="kcard-top-row">
+                      <span class="kcard-priority-pill" [ngClass]="prio.className">
+                        <span class="prio-dot"></span>
+                        <span>{{ prio.label }}</span>
+                      </span>
+
+                      <div class="kcard-top-right">
+                        <span class="kcard-code">{{ req.codigo }}</span>
+                      </div>
+                    </div>
+
                     <div class="kcard-body">
                       <span class="kcard-category" [style.color]="req.categoriaColor">
                         <span class="material-symbols-rounded cat-ico">{{ req.categoriaIcon }}</span>
@@ -358,13 +370,39 @@
                       <h3 class="kcard-title" [title]="req.titulo">{{ req.titulo }}</h3>
                     </div>
 
-                    <footer class="kcard-footer">
-                      <strong class="kcard-value">{{ req.valor | currency:'BRL':'symbol':'1.2-2' }}</strong>
+                    <div class="kcard-metrics">
+                      <div class="kcard-value-row">
+                        <strong class="kcard-value">{{ req.valor | currency:'BRL':'symbol':'1.2-2' }}</strong>
+                        <span class="kcard-cc" [title]="req.centroCustoNome">{{ req.centroCustoNome }}</span>
+                      </div>
 
+                      <div class="kcard-progress-block">
+                        <div class="progress-labels">
+                          <span class="wf-name" [title]="req.fluxoDestinado.nome">{{ req.fluxoDestinado.nome }}</span>
+                          <span class="wf-pct">{{ req.fluxoDestinado.etapaAtualNumero }}/{{ req.fluxoDestinado.totalEtapas }}</span>
+                        </div>
+                        <div class="progress-track">
+                          <div
+                            class="progress-fill"
+                            [style.width.%]="progress"
+                            [style.background-color]="group.dotColor"
+                          ></div>
+                        </div>
+                      </div>
+                    </div>
+
+                    <footer class="kcard-footer">
                       <div class="kcard-requester" [title]="req.solicitante.nome">
                         <span class="requester-avatar">{{ getInitials(req.solicitante.nome) }}</span>
                         <span class="requester-short">{{ req.solicitante.nome }}</span>
                       </div>
+
+                      @if (getSignerName(req); as signer) {
+                        <span class="kcard-signed-pill" [title]="'Assinado por ' + signer">
+                          <span class="material-symbols-rounded">verified</span>
+                          <span>Assinado por {{ signer }}</span>
+                        </span>
+                      }
                     </footer>
                   </article>
                 }
@@ -492,11 +530,11 @@
                               >
                                 <option value="" disabled selected>Ações...</option>
                                 @if (req.status === 'PENDENTE') {
-                                  <option value="aprovar">✓ Aprovar Compra</option>
-                                  <option value="revisar">✎ Solicitar Ajuste</option>
-                                  <option value="rejeitar">✕ Recusar / Rejeitar</option>
+                                  <option value="aprovar">Aprovar Compra</option>
+                                  <option value="revisar">Solicitar Ajuste</option>
+                                  <option value="rejeitar">Recusar / Rejeitar</option>
                                 }
-                                <option value="trilha">👁 Ver Trilha & Detalhes</option>
+                                <option value="trilha">Ver Trilha &amp; Detalhes</option>
                               </select>
                               <span class="material-symbols-rounded select-chevron" aria-hidden="true">expand_more</span>
                             </div>
@@ -528,82 +566,54 @@
   >
     @if (selectedRequest(); as req) {
       <div class="detail-container">
-        <!-- Progresso das aprovações no topo estilo Approval Progress -->
-        <app-progresso-aprovacao
-          [fluxo]="req.fluxoDestinado"
-          [fluxoId]="req.fluxoId"
-          [fluxoNome]="req.fluxoNome"
-          [status]="req.status"
-          [desde]="req.dataAtualizacao"
-        />
-
         @if (alertasDeRegra(req).length > 0) {
-          <div class="ac-brief-card" role="alert" data-testid="alerta-regra">
-            <div class="ac-brief-title">
-              <span class="material-symbols-rounded" aria-hidden="true">warning</span>
-              <span>Alerta de regra violada</span>
-              @if (req.splitSuspected) {
-                <span class="alert-rule-chip">Fracionamento (30d)</span>
-              }
-              @if (req.suspiciousDuplicate) {
-                <span class="alert-rule-chip">Duplicidade (7d)</span>
-              }
-            </div>
-            <ul class="ac-brief-list">
+          <div class="governance-alert-card rule-alert-card" role="alert" data-testid="alerta-regra">
+            <span class="material-symbols-rounded alert-icon" aria-hidden="true">warning</span>
+            <div class="alert-body">
+              <div class="alert-header-row">
+                <strong class="alert-title">Alerta de regra violada</strong>
+                @if (req.splitSuspected) {
+                  <span class="alert-rule-chip">Fracionamento (30d)</span>
+                }
+                @if (req.suspiciousDuplicate) {
+                  <span class="alert-rule-chip">Duplicidade (7d)</span>
+                }
+              </div>
               @for (alerta of alertasDeRegra(req); track alerta) {
-                <li>{{ alerta }}</li>
+                <p class="alert-desc">{{ alerta }}</p>
               }
               @if (req.splitSuspected && req.somaJanela30Dias) {
-                <li>Acumulado 30d: {{ req.somaJanela30Dias | currency:'BRL':'symbol':'1.2-2' }}</li>
+                <span class="alert-author">
+                  Acumulado 30d: {{ req.somaJanela30Dias | currency:'BRL':'symbol':'1.2-2' }}
+                </span>
               }
-            </ul>
+            </div>
           </div>
         }
 
-        <!-- Resumo 2x2 estilo Approval Summary -->
-        <div>
-          <span class="ac-section-label">Resumo da solicitação</span>
-          <div class="ac-summary-card">
-            <div class="ac-summary-cell">
-              <span class="ac-cell-label">Valor</span>
-              <strong class="ac-cell-value is-amount">{{ req.valor | currency:'BRL':'symbol':'1.2-2' }}</strong>
+        <!-- Card de Prioridade: Nome, Valor, Solicitante e Data -->
+        <div class="detail-summary-card">
+          <div class="drawer-priority-header">
+            <div class="priority-title-block">
+              <span class="summary-value-label">Nome da Solicitação</span>
+              <h3 class="drawer-req-title">{{ req.titulo }}</h3>
             </div>
-            <div class="ac-summary-cell">
-              <span class="ac-cell-label">Dia da Solicitação</span>
-              <strong class="ac-cell-value">{{ req.dataCriacao | date:'dd/MM/yyyy · HH:mm' }}</strong>
-            </div>
-            <div class="ac-summary-cell">
-              <span class="ac-cell-label">Centro de Custo</span>
-              <strong class="ac-cell-value" [title]="req.centroCustoNome">{{ req.centroCustoNome }}</strong>
-            </div>
-            <div class="ac-summary-cell">
-              <span class="ac-cell-label">Categoria</span>
-              <strong class="ac-cell-value">{{ req.categoriaLabel }}</strong>
-            </div>
-            @if (req.departamento) {
-              <div class="ac-summary-cell">
-                <span class="ac-cell-label">Departamento</span>
-                <strong class="ac-cell-value">{{ req.departamento }}</strong>
-              </div>
-            }
-            @if (req.fornecedor) {
-              <div class="ac-summary-cell">
-                <span class="ac-cell-label">Fornecedor</span>
-                <strong class="ac-cell-value">{{ req.fornecedor }}</strong>
-              </div>
-            }
+            <span class="status-pill" [ngClass]="getStatusBadgeClass(req.status)">
+              <span class="status-dot"></span>
+              <span>{{ req.statusLabel }}</span>
+            </span>
           </div>
-        </div>
 
-        <!-- Card do Solicitante + Justificativa estilo Approval Center -->
-        <div>
-          <span class="ac-section-label">Solicitante &amp; Justificativa</span>
-          <div
-            class="ac-requester-card"
-            [class.is-approved]="req.status === 'APROVADA'"
-            [class.is-rejected]="req.status === 'REJEITADA'"
-          >
-            <div class="ac-requester-head">
+          <div class="summary-priority-grid">
+            <div class="priority-stat-box">
+              <span class="meta-label">Valor</span>
+              <strong class="summary-value-amount">
+                {{ req.valor | currency:'BRL':'symbol':'1.2-2' }}
+              </strong>
+            </div>
+
+            <div class="priority-stat-box requester-stat-box">
+              <span class="meta-label">Solicitante</span>
               <div class="requester-identity-row">
                 <span class="requester-avatar-badge" aria-hidden="true">{{ getInitials(req.solicitante.nome) }}</span>
                 <div class="requester-identity-text">
@@ -613,16 +623,36 @@
                   }
                 </div>
               </div>
-              <span class="status-pill" [ngClass]="getStatusBadgeClass(req.status)">
-                <span class="status-dot"></span>
-                <span>{{ req.statusLabel }}</span>
-              </span>
             </div>
 
-            <div class="ac-reason-box">
-              <span class="ac-reason-label">Justificativa da solicitação</span>
-              <p>{{ req.descricao }}</p>
+            <div class="priority-stat-box">
+              <span class="meta-label">Dia da Solicitação</span>
+              <strong class="priority-val-strong">{{ req.dataCriacao | date:'dd/MM/yyyy' }}</strong>
+              <span class="priority-sub">{{ req.dataCriacao | date:'HH:mm' }}</span>
             </div>
+          </div>
+
+          <div class="summary-meta-grid">
+            <div class="meta-item">
+              <span class="meta-label">Centro de Custo</span>
+              <span class="meta-val">{{ req.centroCustoNome }}</span>
+            </div>
+            @if (req.departamento) {
+              <div class="meta-item">
+                <span class="meta-label">Departamento</span>
+                <span class="meta-val font-semibold">{{ req.departamento }}</span>
+              </div>
+            }
+            <div class="meta-item">
+              <span class="meta-label">Categoria</span>
+              <span class="meta-val">{{ req.categoriaLabel }}</span>
+            </div>
+            @if (req.fornecedor) {
+              <div class="meta-item">
+                <span class="meta-label">Fornecedor</span>
+                <span class="meta-val">{{ req.fornecedor }}</span>
+              </div>
+            }
           </div>
         </div>
 
@@ -675,6 +705,17 @@
               <span class="wf-detail-label">Andamento</span>
               <strong class="wf-detail-value" data-testid="resumo-andamento">{{ resumoDoAndamento(req) }}</strong>
             </div>
+          </div>
+        </div>
+
+        <!-- Justificativa da Demanda -->
+        <div class="detail-section">
+          <h4 class="section-heading">
+            <span class="material-symbols-rounded">description</span>
+            <span>Justificativa da Solicitação</span>
+          </h4>
+          <div class="description-box">
+            <p>{{ req.descricao }}</p>
           </div>
         </div>
 

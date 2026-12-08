@@ -18,7 +18,6 @@ import { RequestItem, RequestPriority, RequestStatus } from '../requests/request
 import { alertasDeRegra } from '../requests/requests.mapper';
 import { AuthService } from '../../core/auth/auth.service';
 import { SettingsService } from '../settings/services/settings.service';
-import { ProgressoAprovacaoComponent } from '../../shared/components/progresso-aprovacao/progresso-aprovacao.component';
 import { montarProgresso } from '../../shared/components/progresso-aprovacao/progresso-aprovacao';
 
 function lerModoVisualizacaoAprovacoes(): 'kanban' | 'list' {
@@ -79,7 +78,6 @@ export const APPROVAL_STATUS_GROUPS: ApprovalStatusGroupConfig[] = [
     CommonModule,
     FormsModule,
     PageHeaderComponent,
-    ProgressoAprovacaoComponent,
     AuditTrailGraphComponent,
     RightDrawerComponent,
     DigitalSignatureModalComponent,

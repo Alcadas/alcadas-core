@@ -336,7 +336,7 @@ describe('RequestsComponent', () => {
           solicitacaoDaApi({ id: 'sol-carlos-1', codigo: '#SOL-101', solicitanteId: 'carlos', status: 'APROVADA', versao: 2 }),
         ]);
 
-      expect(component.toastMessage()).toContain('#SOL-CARLOS-1 foi aprovada! 🎉');
+      expect(component.toastMessage()).toContain('#SOL-CARLOS-1 foi aprovada!');
       expect(component.toastType()).toBe('success');
     });
 
