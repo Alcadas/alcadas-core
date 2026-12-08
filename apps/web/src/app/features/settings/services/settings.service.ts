@@ -1203,8 +1203,12 @@ export class SettingsService {
     if (url.includes('/aprovacoes')) return permitidas.includes('minhas_aprovacoes');
     if (url.includes('/solicitacoes')) return permitidas.includes('solicitacoes');
     if (url.includes('/alcadas/regras')) return permitidas.includes('minhas_regras');
-    if (url.includes('/alcadas')) return permitidas.includes('meus_fluxos');
-    if (url.includes('/auditoria')) return permitidas.includes('trilha');
+    if (url.includes('/alcadas')) {
+      return permitidas.includes('meus_fluxos') || permitidas.includes('trilha');
+    }
+    if (url.includes('/auditoria')) {
+      return permitidas.includes('trilha') || permitidas.includes('meus_fluxos');
+    }
     if (url.includes('/riscos')) return permitidas.includes('motor_riscos');
     if (url.includes('/dashboard')) return permitidas.includes('dashboard');
     return true;

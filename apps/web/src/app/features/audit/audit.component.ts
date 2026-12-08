@@ -1,4 +1,4 @@
-import { Component, computed, effect, inject, signal } from '@angular/core';
+import { Component, computed, effect, inject, input, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -36,17 +36,19 @@ export interface VerificacaoUiResultado {
     WorkflowActionsPipelineComponent,
   ],
   template: `
-    <app-page-header
-      breadcrumbRoot="Início"
-      breadcrumbRootRoute="/dashboard"
-      breadcrumbCurrent="Auditoria"
-      searchPlaceholder="Buscar solicitação por código ou descrição..."
-      [searchQuery]="searchQuery()"
-      (searchQueryChange)="searchQuery.set($event)"
-      [showTier2]="false"
-    />
+    @if (!embedded()) {
+      <app-page-header
+        breadcrumbRoot="Início"
+        breadcrumbRootRoute="/dashboard"
+        breadcrumbCurrent="Auditoria"
+        searchPlaceholder="Buscar solicitação por código ou descrição..."
+        [searchQuery]="searchQuery()"
+        (searchQueryChange)="searchQuery.set($event)"
+        [showTier2]="false"
+      />
+    }
 
-    <div class="audit-page">
+    <div class="audit-page" [class.is-embedded]="embedded()">
       <!-- Coluna Esquerda: Lista de Solicitações -->
       <aside class="audit-list-pane" aria-label="Solicitações auditáveis">
         <div class="pane-header">
@@ -251,6 +253,11 @@ export interface VerificacaoUiResultado {
           overflow-y: auto;
         }
       }
+      .audit-page.is-embedded {
+        flex: 1;
+        min-height: 620px;
+      }
+
       .audit-list-pane {
         border-right: 1px solid #e2e8f0;
         background: #ffffff;
@@ -479,6 +486,8 @@ export interface VerificacaoUiResultado {
   ],
 })
 export class AuditComponent {
+  readonly embedded = input<boolean>(false);
+
   protected readonly requestsService = inject(RequestsService);
   private readonly limitsService = inject(LimitsService, { optional: true });
   private readonly route = inject(ActivatedRoute);

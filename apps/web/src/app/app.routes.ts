@@ -133,10 +133,11 @@ export const appRoutes: Route[] = [
       },
       {
         path: 'auditoria',
-        title: 'Auditoria (SHA-256) · Alçadas',
+        title: 'Fluxos & Auditoria · Alçadas',
+        data: { defaultModuleView: 'audit' },
         loadComponent: () =>
-          import('./features/audit/audit.component').then(
-            (m) => m.AuditComponent,
+          import('./features/limits/pages/my-limits/my-limits.component').then(
+            (m) => m.MyLimitsComponent,
           ),
       },
       {

@@ -1,7 +1,7 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { Router } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import {
   CATEGORIAS_SOLICITACAO,
   ehDepartamentoTodos,
@@ -16,6 +16,8 @@ import { LimitRuleItem } from '../../limits.models';
 import { LimitsService } from '../../services/limits.service';
 import { FlowQuestionnaireComponent } from '../../components/flow-questionnaire/flow-questionnaire.component';
 import { RequestsService } from '../../../requests/services/requests.service';
+import { AuditComponent } from '../../../audit/audit.component';
+import { SettingsService } from '../../../settings/services/settings.service';
 
 export interface FlowLiveMetrics {
   total: number;
@@ -28,15 +30,31 @@ export interface FlowLiveMetrics {
 @Component({
   selector: 'app-my-limits',
   standalone: true,
-  imports: [CommonModule, FormsModule, PageHeaderComponent, FlowQuestionnaireComponent],
+  imports: [CommonModule, FormsModule, PageHeaderComponent, FlowQuestionnaireComponent, AuditComponent],
   templateUrl: './my-limits.component.html',
   styleUrl: './my-limits.component.scss',
 })
 export class MyLimitsComponent {
   private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute);
   protected readonly limitsService = inject(LimitsService);
   private readonly requestsService = inject(RequestsService, { optional: true });
+  private readonly settingsService = inject(SettingsService, { optional: true });
   private readonly sidebarService = inject(SidebarService);
+
+  readonly canManageFlows = computed<boolean>(() => {
+    const permitidas = this.settingsService?.currentUserAllowedFeatures?.();
+    if (!permitidas || permitidas.length === 0) return true;
+    return permitidas.includes('meus_fluxos');
+  });
+
+  readonly canViewAudit = computed<boolean>(() => {
+    const permitidas = this.settingsService?.currentUserAllowedFeatures?.();
+    if (!permitidas || permitidas.length === 0) return true;
+    return permitidas.includes('trilha') || permitidas.includes('meus_fluxos');
+  });
+
+  readonly moduleView = signal<'flows' | 'audit'>('flows');
 
   readonly flowMetricsById = computed<Record<string, FlowLiveMetrics>>(() => {
     const mapa: Record<string, FlowLiveMetrics> = {};
@@ -135,9 +153,24 @@ export class MyLimitsComponent {
   constructor() {
     this.limitsService.loadFromBackend();
     this.requestsService?.ensureLoaded?.();
+
+    const abaParam = this.route.snapshot?.queryParamMap?.get('aba');
+    const defaultView = this.route.snapshot?.data?.['defaultModuleView'];
+    if (
+      abaParam === 'auditoria' ||
+      defaultView === 'audit' ||
+      (!this.canManageFlows() && this.canViewAudit())
+    ) {
+      this.moduleView.set('audit');
+    }
+
     setTimeout(() => {
       this.isLoading.set(false);
     }, 300);
+  }
+
+  setModuleView(view: 'flows' | 'audit'): void {
+    this.moduleView.set(view);
   }
 
   categoryLabel(category?: string): string {
